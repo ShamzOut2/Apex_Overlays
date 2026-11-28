@@ -299,6 +299,7 @@ listen((t) => {
   }
   if (t === 'update' && (promptKind === 'update' || (!promptMode && current().id === 'general'))) render();
   // Race control lists live flags: refresh every couple of seconds unless the user is typing.
+  if (t === 'bookmarks' && current().id === 'racecontrol' && !(document.activeElement instanceof HTMLInputElement)) render();
   if (t === 'standings' && current().id === 'racecontrol' && Date.now() - lastLive > 2000 && !(document.activeElement instanceof HTMLInputElement)) {
     lastLive = Date.now();
     render();

@@ -35,9 +35,10 @@ export const delta: OverlayDef = {
       options: [
         ['session', 'My best lap this session'],
         ['allTime', 'My all-time best for this car and track'],
+        ['iracing', 'My fastest lap on iRacing (this car and track)'],
       ],
       group: 'Reference lap',
-      help: 'All-time bests are laps you drove with Apex Overlays running, kept per car and track',
+      help: 'All-time bests are laps you drove with Apex Overlays running, kept per car and track. iRacing: your fastest lap from iRacing’s own records (needs the iRacing login: League builder → Import from iRacing); iRacing gives its time only, so where the time goes round the lap is taken from your own best lap here, or an even pace if you have none',
     },
     { key: 'showRef', label: 'Reference lap (who and what time)', type: 'bool', default: true, group: 'What to show' },
     { key: 'showPredicted', label: 'Predicted lap time', type: 'bool', default: true, group: 'What to show' },
@@ -82,6 +83,11 @@ export const delta: OverlayDef = {
     const history: [number, number][] = [];
 
     const pick = (): Pick => {
+      if (s.reference === 'iracing') {
+        const ref = mine?.iracing ?? null;
+        const even = ref?.source === 'iracingEven';
+        return { ref, label: even ? 'My iRacing best (even pace)' : 'My iRacing best', note: ref ? '' : 'no iRacing best for this car and track (or the iRacing login is not set up)' };
+      }
       if (s.reference === 'session') {
         const ref = mine?.session ?? null;
         return { ref, label: 'My best this session', note: ref ? '' : 'no clean lap yet this session' };

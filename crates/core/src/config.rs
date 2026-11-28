@@ -156,6 +156,9 @@ pub fn catalogue() -> Vec<OverlayInstance> {
         OverlayInstance { enabled: false, ..o("pitRejoin", "pitRejoin", 1540, 300, 300, 150) },
         OverlayInstance { enabled: false, ..o("cornerTimes", "cornerTimes", 560, 880, 800, 70) },
         OverlayInstance { enabled: false, ..o("pitStrategy", "pitStrategy", 1540, 480, 360, 190) },
+        OverlayInstance { enabled: false, ..o("rival", "rival", 1540, 160, 340, 230) },
+        OverlayInstance { enabled: false, ..o("sectorCompare", "sectorCompare", 40, 520, 360, 150) },
+        OverlayInstance { enabled: false, ..o("stint", "stint", 1540, 700, 320, 210) },
         o("spotter", "spotter", 850, 520, 220, 200),
         o("pit", "pit", 845, 300, 230, 200),
         o("safety", "safety", 760, 160, 400, 230),
@@ -295,6 +298,10 @@ pub struct Hotkeys {
     pub overlays: std::collections::BTreeMap<String, String>,
     /// Recentre VR (the seated position the overlays fixed in the car are placed from).
     pub vr_recenter: String,
+    /// Mark this moment to watch again (bookmarks, under Race control).
+    pub bookmark: String,
+    /// The car ahead in your class becomes your rival (pressed again: no rival).
+    pub rival: String,
 }
 
 impl Default for Hotkeys {
@@ -306,6 +313,8 @@ impl Default for Hotkeys {
             layouts: Default::default(),
             overlays: Default::default(),
             vr_recenter: String::new(),
+            bookmark: String::new(),
+            rival: String::new(),
         }
     }
 }
@@ -789,6 +798,9 @@ impl Config {
             "pitRejoin",
             "cornerTimes",
             "pitStrategy",
+            "rival",
+            "sectorCompare",
+            "stint",
         ] {
             if self.known_kinds.iter().any(|k| k == kind) {
                 continue;
@@ -1174,10 +1186,13 @@ mod tests {
                 ("shiftlights", "shiftlights", false),
                 ("pitRejoin", "pitRejoin", false),
                 ("cornerTimes", "cornerTimes", false),
-                ("pitStrategy", "pitStrategy", false)
+                ("pitStrategy", "pitStrategy", false),
+                ("rival", "rival", false),
+                ("sectorCompare", "sectorCompare", false),
+                ("stint", "stint", false)
             ]
         );
         c.add_new_kinds();
-        assert_eq!(c.overlays.len(), 15);
+        assert_eq!(c.overlays.len(), 18);
     }
 }

@@ -548,6 +548,8 @@ enum HotkeyAction {
     Layout(String),
     Overlay(String),
     VrRecenter,
+    Bookmark,
+    Rival,
 }
 
 /// The hotkeys in use and what they do (blank ones and ones for missing layouts / overlays left out).
@@ -558,6 +560,8 @@ fn hotkey_bindings(c: &Config) -> Vec<(String, HotkeyAction)> {
         (k.toggle_visibility.clone(), HotkeyAction::ToggleVisible),
         (k.next_layout.clone(), HotkeyAction::NextLayout),
         (k.vr_recenter.clone(), HotkeyAction::VrRecenter),
+        (k.bookmark.clone(), HotkeyAction::Bookmark),
+        (k.rival.clone(), HotkeyAction::Rival),
     ];
     for l in &c.layouts {
         if let Some(key) = k.layouts.get(&l.id) {
@@ -595,6 +599,8 @@ fn register_hotkeys(app: &AppHandle) {
                     HotkeyAction::Layout(id) => format!("layout {id}"),
                     HotkeyAction::Overlay(id) => format!("show / hide overlay {id}"),
                     HotkeyAction::VrRecenter => "VR recentre".to_string(),
+                    HotkeyAction::Bookmark => "bookmark".to_string(),
+                    HotkeyAction::Rival => "rival: car ahead".to_string(),
                 }
             );
             match &action {
@@ -610,6 +616,8 @@ fn register_hotkeys(app: &AppHandle) {
                 }),
                 HotkeyAction::Overlay(id) => config.update(|c| c.toggle_overlay(id)),
                 HotkeyAction::VrRecenter => vr::RECENTER.store(true, Ordering::Relaxed),
+                HotkeyAction::Bookmark => hub.command(apex_core::hub::Command::Bookmark),
+                HotkeyAction::Rival => hub.command(apex_core::hub::Command::RivalAhead),
             }
         });
         if let Err(e) = result {

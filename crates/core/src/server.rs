@@ -349,6 +349,17 @@ enum ClientMsg {
         patch: serde_json::Value,
     },
     ResetTrackMap,
+    /// Mark this moment to watch again; forget one or all.
+    Bookmark,
+    DeleteBookmark {
+        id: u32,
+    },
+    ClearBookmarks,
+    /// Your rival (customer id; 0: none).
+    #[serde(rename_all = "camelCase")]
+    SetRival {
+        user_id: i64,
+    },
     OpenSettings,
     /// Show the folder with the log files (desktop app).
     OpenLogs,
@@ -498,6 +509,10 @@ fn handle(s: &AppState, m: ClientMsg, subs: &mut HashSet<String>, send_now: &mut
             }
         }),
         ClientMsg::ResetTrackMap => s.hub.command(Command::ResetTrackMap),
+        ClientMsg::Bookmark => s.hub.command(Command::Bookmark),
+        ClientMsg::DeleteBookmark { id } => s.hub.command(Command::DeleteBookmark(id)),
+        ClientMsg::ClearBookmarks => s.hub.command(Command::ClearBookmarks),
+        ClientMsg::SetRival { user_id } => s.hub.command(Command::SetRival((user_id > 0).then_some(user_id))),
         ClientMsg::Replay { session_num, session_time } => s.hub.command(Command::Replay { session_num, session_time }),
         ClientMsg::SetInteractive { id, value } => s.hub.host(HostEvent::Interactive { id, value }),
         ClientMsg::OpenSettings => s.hub.host(HostEvent::OpenSettings),

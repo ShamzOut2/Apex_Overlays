@@ -2382,6 +2382,8 @@ const generalPage: Page = {
       [
         hotRow('next', 'Next layout', () => hk.nextLayout ?? '', (v) => (hk.nextLayout = v), '', 'Cycles through your saved layouts'),
         hotRow('recentre', 'Recentre VR', () => hk.vrRecenter ?? '', (v) => (hk.vrRecenter = v), '', 'Resets SteamVR’s seated position, which the overlays fixed in the car are placed from'),
+        hotRow('bookmark', 'Bookmark this moment', () => hk.bookmark ?? '', (v) => (hk.bookmark = v), '', 'Marks the moment to watch again later: the list is under Race control → Bookmarks, a click replays it'),
+        hotRow('rival', 'Rival: the car ahead', () => hk.rival ?? '', (v) => (hk.rival = v), '', 'The car ahead of you in your class becomes your rival (Rival overlay). Pressed again on the same car: no rival'),
         ...layouts.map((l) =>
           hotRow(
             `layout-${l.id}`,

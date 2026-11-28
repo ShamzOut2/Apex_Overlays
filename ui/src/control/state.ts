@@ -3,7 +3,7 @@
 
 import { Client } from '../lib/client';
 import { reportErrors } from '../lib/errors';
-import type { Config, Garage61, Monitor, Player, ScreenMonitor, Session, Standings, Status, TopicName, TrackMap, UpdateState, VrState } from '../lib/types';
+import type { Bookmark, Config, Garage61, RivalData, Monitor, Player, ScreenMonitor, Session, Standings, Status, TopicName, TrackMap, UpdateState, VrState } from '../lib/types';
 
 export const state = {
   config: null as Config | null,
@@ -17,6 +17,9 @@ export const state = {
   monitor: null as Monitor | null,
   monitors: null as ScreenMonitor[] | null,
   vr: null as VrState | null,
+  /** Bookmarked moments and the rival data (Race control). */
+  bookmarks: null as { list: Bookmark[] } | null,
+  rival: null as RivalData | null,
   /** The last track you were at (kept once the session ends), for settings saved per track. */
   lastTrack: null as { trackId: number; trackName: string; connected: boolean } | null,
 };
@@ -56,7 +59,7 @@ reportErrors(client, () => 'settings');
 client.subscribe('config', 'status', 'session', 'update', 'vr', 'monitors');
 
 /** Live data only some pages show: received only while one of them is open. */
-const PAGE_TOPICS: Record<string, TopicName[]> = { leagues: ['standings'], racecontrol: ['standings'], general: ['trackmap', 'monitor'] };
+const PAGE_TOPICS: Record<string, TopicName[]> = { leagues: ['standings'], racecontrol: ['standings', 'bookmarks', 'rival'], general: ['trackmap', 'monitor'] };
 
 /** The newest data of a topic this page does not otherwise watch, fetched once (the app sends
  *  the latest on subscribing): e.g. your car's position for a button, without receiving it 60

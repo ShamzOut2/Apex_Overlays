@@ -89,6 +89,16 @@ pub enum Command {
     SetCountries(std::collections::BTreeMap<i64, String>),
     /// Le Mans Ultimate's weather forecast (from its local REST API), or none.
     SetLmuForecast(Option<crate::source::lmu::extras::Forecast>),
+    /// Mark this moment (hotkey or the settings window); forget one or all.
+    Bookmark,
+    DeleteBookmark(u32),
+    ClearBookmarks,
+    /// Your rival: a driver (customer id) or none; or the car ahead of you in your class (the
+    /// hotkey: pressed again on the same car, no rival).
+    SetRival(Option<i64>),
+    RivalAhead,
+    /// Your fastest lap in a car at a track, from iRacing (car id, track id, seconds).
+    SetIracingBest(i64, i64, Option<f32>),
 }
 
 pub struct Hub {
