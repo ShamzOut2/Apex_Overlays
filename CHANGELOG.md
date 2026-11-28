@@ -10,6 +10,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 - Standings and Relative: Driver column shows (Column style): driver names, team names in team races (endurance: iRacing's team events), or team names always. Short or full team names as set for the Team column; a car with no team name keeps its driver's
 
 ### Fixes
+- Track map: rotation and mirroring set for one track were used on every track. The overlay editor took the track from when it was opened and only while a session was running; otherwise the change went to the default for all tracks. It now always edits the track you are at, or were last at (the one the map shows), follows you when the track changes, and says which track a change is saved for
 - Track map: at Circuit of the Americas (and Mexico City) your car ran ahead of itself on the straights, round the next corner while you were still on the straight. iRacing's drawing of those tracks is not to scale along the lap (turn 1 at 8.5% of the drawing, 12% of the real lap). Where the corner data shows a drawing is out (six corners or more, half of them over 1.5% of the lap away), the outline is fitted to where the corners really are; other tracks are left as they are
 - Standings and Relative (modern look): a car number chip could grow into a tall block over the rows below. Chips now always stay on one line and inside their row
 

@@ -17,6 +17,8 @@ export const state = {
   monitor: null as Monitor | null,
   monitors: null as ScreenMonitor[] | null,
   vr: null as VrState | null,
+  /** The last track you were at (kept once the session ends), for settings saved per track. */
+  lastTrack: null as { trackId: number; trackName: string; connected: boolean } | null,
 };
 
 type Listener = (topic: TopicName) => void;
