@@ -4,6 +4,15 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### New features
+- Standings and Relative: Driver column shows (Column style): driver names, team names in team races (endurance: iRacing's team events), or team names always. Short or full team names as set for the Team column; a car with no team name keeps its driver's
+
+### Fixes
+- Track map: at Circuit of the Americas (and Mexico City) your car ran ahead of itself on the straights, round the next corner while you were still on the straight. iRacing's drawing of those tracks is not to scale along the lap (turn 1 at 8.5% of the drawing, 12% of the real lap). Where the corner data shows a drawing is out (six corners or more, half of them over 1.5% of the lap away), the outline is fitted to where the corners really are; other tracks are left as they are
+- Standings and Relative (modern look): a car number chip could grow into a tall block over the rows below. Chips now always stay on one line and inside their row
+
 ## 1.5.7
 
 ### New features

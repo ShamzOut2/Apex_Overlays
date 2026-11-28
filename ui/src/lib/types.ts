@@ -225,6 +225,8 @@ export interface RelRow extends Driver, Extras {
 
 export interface Relative {
   rows: RelRow[];
+  /** A team event (drivers share cars). */
+  teamRacing?: boolean;
 }
 
 export interface StandRow extends Driver, Extras {
@@ -257,6 +259,8 @@ export interface StandClass extends ClassInfo {
 
 export interface Standings {
   isRace: boolean;
+  /** A team event (drivers share cars). */
+  teamRacing?: boolean;
   focusClass: string | null;
   classes: StandClass[];
 }

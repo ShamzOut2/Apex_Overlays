@@ -966,6 +966,8 @@ pub struct RelRow {
 #[derive(Serialize)]
 pub struct RelativeOut {
     pub rows: Vec<RelRow>,
+    /// A team event: the name column can show team names.
+    pub team_racing: bool,
 }
 
 /// How many cars either side of you the relative needs: as many as the relative overlay showing
@@ -978,7 +980,7 @@ pub fn relative_side(cfg: &crate::config::Config) -> usize {
 
 pub fn relative(e: &Engine) -> RelativeOut {
     let t = &e.tel;
-    let Some(focus) = t.focus_idx() else { return RelativeOut { rows: vec![] } };
+    let Some(focus) = t.focus_idx() else { return RelativeOut { rows: vec![], team_racing: e.info.team_racing } };
     let race = e.is_race();
     let fprog = e.progress(focus);
     let alone = e.alone_on_track();
@@ -1019,7 +1021,7 @@ pub fn relative(e: &Engine) -> RelativeOut {
     let side = relative_side(&e.cfg);
     let start = me.saturating_sub(side);
     let end = (me + side + 1).min(rows.len());
-    RelativeOut { rows: rows.drain(start..end).collect() }
+    RelativeOut { rows: rows.drain(start..end).collect(), team_racing: e.info.team_racing }
 }
 
 #[derive(Serialize)]
@@ -1064,6 +1066,8 @@ pub struct StandClass {
 #[serde(rename_all = "camelCase")]
 pub struct StandingsOut<'a> {
     pub is_race: bool,
+    /// A team event: the name column can show team names.
+    pub team_racing: bool,
     pub focus_class: Option<&'a str>,
     pub classes: Vec<StandClass>,
 }
@@ -1112,7 +1116,7 @@ pub fn standings(e: &Engine) -> StandingsOut<'_> {
     // class, so "my class only" still shows it.
     let player = usize::try_from(t.player_idx).ok();
     let focus_class = t.focus_idx().or(player).and_then(|f| e.static_of(f)).map(|s| s.class.id.as_str());
-    StandingsOut { is_race: e.is_race(), focus_class, classes }
+    StandingsOut { is_race: e.is_race(), team_racing: e.info.team_racing, focus_class, classes }
 }
 
 #[derive(Serialize)]
@@ -1460,7 +1464,8 @@ pub fn car(e: &Engine) -> CarOut<'_> {
 pub struct TrackMapOut<'a> {
     pub track_id: i64,
     pub track_name: &'a str,
-    pub points: Option<&'a [[f32; 2]]>,
+    /// Fitted to the real corners where the official drawing is out of scale (see `LapWarp`).
+    pub points: Option<std::borrow::Cow<'a, [[f32; 2]]>>,
     /// The pit lane as dashes (official maps), in the same unit box as `points`.
     pub pit: &'a [[[f32; 2]; 2]],
     pub source: Option<&'a str>,
@@ -1481,17 +1486,40 @@ pub struct TrackMapOut<'a> {
     pub pit_exit: Option<f32>,
 }
 
+/// The official map's drawing against the real lap, where it is out of scale.
+fn lap_warp(e: &Engine) -> Option<crate::corners::LapWarp> {
+    let m = e.map.official.as_ref().filter(|m| m.track_id == e.info.track_id && !m.turns.is_empty())?;
+    crate::corners::LapWarp::from(&e.corners, &m.turns)
+}
+
 /// The corners numbered as iRacing's own map numbers them (when known; the player's own
-/// corners stay as they made them), and the map's turns no corner covers.
+/// corners stay as they made them), and the map's turns no corner covers (at their real place
+/// on the lap).
 fn numbered_corners(e: &Engine) -> (std::borrow::Cow<'_, [crate::config::Corner]>, Vec<crate::config::Corner>) {
     let official = e.map.official.as_ref().filter(|m| m.track_id == e.info.track_id && !m.turns.is_empty() && e.corners_source != "custom");
     match official {
         Some(m) => {
-            let (c, t) = crate::corners::number_from_map(&e.corners, &m.turns);
+            let warp = lap_warp(e);
+            let turns: Vec<[f32; 2]> = m.turns.iter().map(|t| [t[0], warp.as_ref().map_or(t[1], |w| w.to_real(t[1]))]).collect();
+            let (c, t) = crate::corners::number_from_map(&e.corners, &turns);
             (std::borrow::Cow::Owned(c), t)
         }
         None => (std::borrow::Cow::Borrowed(e.corners.as_slice()), vec![]),
     }
+}
+
+/// An outline (points by lap fraction) redrawn so each point sits where the real lap puts it.
+fn warped(points: &[[f32; 2]], w: &crate::corners::LapWarp) -> Vec<[f32; 2]> {
+    let n = points.len();
+    (0..n)
+        .map(|i| {
+            let x = w.to_drawing(i as f32 / n as f32) * n as f32;
+            let k = (x.floor() as usize) % n;
+            let (a, b) = (points[k], points[(k + 1) % n]);
+            let t = x - x.floor();
+            [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+        })
+        .collect()
 }
 
 pub fn trackmap(e: &Engine) -> TrackMapOut<'_> {
@@ -1499,7 +1527,10 @@ pub fn trackmap(e: &Engine) -> TrackMapOut<'_> {
     TrackMapOut {
         track_id: e.info.track_id,
         track_name: &e.info.track_display_name,
-        points: e.map.shown(e.cfg.track_outline != "recorded").map(|m| m.points.as_slice()),
+        points: e.map.shown(e.cfg.track_outline != "recorded").map(|m| match lap_warp(e).filter(|_| m.source == "iracing") {
+            Some(w) => std::borrow::Cow::Owned(warped(&m.points, &w)),
+            None => std::borrow::Cow::Borrowed(m.points.as_slice()),
+        }),
         pit: e.map.shown(e.cfg.track_outline != "recorded").map(|m| m.pit.as_slice()).unwrap_or(&[]),
         source: e.map.shown(e.cfg.track_outline != "recorded").map(|m| m.source.as_str()),
         recording: e.map.recording(),

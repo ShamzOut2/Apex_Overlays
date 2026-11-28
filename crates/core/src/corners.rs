@@ -171,6 +171,72 @@ pub fn number_from_map(corners: &[Corner], turns: &[[f32; 2]]) -> (Vec<Corner>, 
     (numbered, rest)
 }
 
+/// How far round the lap iRacing's map drawing puts each point, against where it really is.
+/// Some official maps are not drawn to scale along the lap (Circuit of the Americas: turn 1 at
+/// 8.5% of the drawing, 12% of the real lap), so a car shown by its lap distance runs ahead of
+/// itself on the straights. The real places of the corners (from the corner data) pin the
+/// drawing back: `(real, drawing)` lap fractions, from 0 to 1, in order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LapWarp(Vec<(f32, f32)>);
+
+impl LapWarp {
+    /// The pairs of corners numbered in both (the corner data's own numbers and the turn numbers
+    /// on the map), when the drawing is clearly out (half the corners more than 1.5% of the lap
+    /// away, six corners at least); None when it is close enough as it is, or too few corners say.
+    pub fn from(corners: &[Corner], turns: &[[f32; 2]]) -> Option<LapWarp> {
+        let mut pairs: Vec<(f32, f32)> = turns
+            .iter()
+            .filter_map(|t| {
+                let c = corners.iter().find(|c| c.number == t[0] as i32 && c.number > 0)?;
+                let span = (c.end - c.start).rem_euclid(1.0);
+                Some(((c.start + span / 2.0).rem_euclid(1.0), t[1]))
+            })
+            .collect();
+        pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // Keep them in order on both: a pair out of step with the rest is left out.
+        let mut kept: Vec<(f32, f32)> = vec![];
+        for p in pairs {
+            if kept.last().is_none_or(|l| p.1 > l.1 && p.0 > l.0) {
+                kept.push(p);
+            }
+        }
+        // Enough corners agreeing that it is the drawing that is out, not the corner data.
+        if kept.len() < 6 {
+            return None;
+        }
+        let mut off: Vec<f32> = kept.iter().map(|(r, s)| (r - s).abs()).collect();
+        off.sort_by(f32::total_cmp);
+        if off[off.len() / 2] < 0.015 {
+            return None;
+        }
+        let mut pts = vec![(0.0, 0.0)];
+        pts.extend(kept);
+        pts.push((1.0, 1.0));
+        Some(LapWarp(pts))
+    }
+
+    fn map(pts: &[(f32, f32)], x: f32, from_real: bool) -> f32 {
+        let x = x.rem_euclid(1.0);
+        let key = |p: &(f32, f32)| if from_real { p.0 } else { p.1 };
+        let val = |p: &(f32, f32)| if from_real { p.1 } else { p.0 };
+        let k = pts.partition_point(|p| key(p) <= x).clamp(1, pts.len() - 1);
+        let (a, b) = (&pts[k - 1], &pts[k]);
+        let span = key(b) - key(a);
+        let t = if span > 0.0 { (x - key(a)) / span } else { 0.0 };
+        val(a) + (val(b) - val(a)) * t
+    }
+
+    /// Where a real lap fraction is on the drawing.
+    pub fn to_drawing(&self, real: f32) -> f32 {
+        Self::map(&self.0, real, true)
+    }
+
+    /// The real lap fraction of a point of the drawing.
+    pub fn to_real(&self, drawing: f32) -> f32 {
+        Self::map(&self.0, drawing, false)
+    }
+}
+
 /// Words and numbers of a track name ("charlotte 2025 roval2019" → charlotte, roval / 2025, 2019).
 fn tokens(s: &str) -> (Vec<String>, Vec<String>) {
     let (mut words, mut nums) = (vec![], vec![]);
@@ -278,6 +344,22 @@ pub fn spawn(hub: Arc<Hub>, data_dir: PathBuf, track: Arc<Mutex<(i64, String)>>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_map_drawn_out_of_scale_is_pinned_to_the_real_corners() {
+        // Circuit of the Americas: iRacing's drawing against the corner data.
+        let c = |n: i32, a: f32, b: f32| Corner { name: String::new(), number: n, last: 0, start: a, end: b };
+        let corners = [c(1, 0.105, 0.14), c(3, 0.185, 0.22), c(7, 0.298, 0.328), c(11, 0.44, 0.5), c(12, 0.66, 0.708), c(20, 0.945, 0.99)];
+        let turns = [[1.0, 0.085], [3.0, 0.165], [7.0, 0.268], [11.0, 0.43], [12.0, 0.619], [20.0, 0.914]];
+        let w = LapWarp::from(&corners, &turns).unwrap();
+        // Turn 12's real place (68.4%) is where the drawing has it (61.9%), and back.
+        assert!((w.to_drawing(0.684) - 0.619).abs() < 1e-3);
+        assert!((w.to_real(0.619) - 0.684).abs() < 1e-3);
+        assert!((w.to_drawing(0.0)).abs() < 1e-6 && (w.to_drawing(0.9999) - 0.9999).abs() < 1e-2);
+        // A drawing close to the corner data is left alone.
+        let near = [[1.0, 0.12], [3.0, 0.2], [7.0, 0.31], [11.0, 0.47], [12.0, 0.68], [20.0, 0.965]];
+        assert!(LapWarp::from(&corners, &near).is_none());
+    }
 
     #[test]
     fn corners_take_the_official_turn_numbers() {
