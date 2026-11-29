@@ -43,11 +43,17 @@ pub enum Topic {
     CornerTimes,
     /// Your next pit stop as set in iRacing's black box.
     PitPlan,
+    /// Your rival, the cars ahead and behind in your class: gaps, gap history, sectors.
+    Rival,
+    /// Your stint and who has driven the car.
+    Stint,
+    /// Moments marked to watch again.
+    Bookmarks,
 }
 
 impl Topic {
     // Drivers first: when they change, they reach the clients before the rows that use them.
-    pub const ALL: [Topic; 25] = [
+    pub const ALL: [Topic; 28] = [
         Topic::Drivers,
         Topic::Session,
         Topic::Player,
@@ -73,6 +79,9 @@ impl Topic {
         Topic::PitRejoin,
         Topic::CornerTimes,
         Topic::PitPlan,
+        Topic::Rival,
+        Topic::Stint,
+        Topic::Bookmarks,
     ];
 
     pub fn name(self) -> &'static str {
@@ -102,6 +111,9 @@ impl Topic {
             Topic::PitRejoin => "pitrejoin",
             Topic::CornerTimes => "cornertimes",
             Topic::PitPlan => "pitplan",
+            Topic::Rival => "rival",
+            Topic::Stint => "stint",
+            Topic::Bookmarks => "bookmarks",
         }
     }
 
@@ -125,10 +137,12 @@ impl Topic {
             Topic::PitRejoin => 15,
             // A click in the black box shows within a tenth of a second.
             Topic::PitPlan => 6,
+            Topic::Rival => 15,
+            Topic::Stint => 30,
             // Weather changes slowly: once a second.
             Topic::Forecast => 60,
             // Only re-sent when they change (see `publish`).
-            Topic::TrackMap | Topic::Car | Topic::Delta | Topic::Drivers | Topic::CornerTimes => 1,
+            Topic::TrackMap | Topic::Car | Topic::Delta | Topic::Drivers | Topic::CornerTimes | Topic::Bookmarks => 1,
         }
     }
 
@@ -175,7 +189,12 @@ impl Topic {
             Topic::Incidents => serde_json::to_string(&incidents_out(e)),
             Topic::Pit => serde_json::to_string(&e.pit_out),
             Topic::Safety => serde_json::to_string(&crate::safety::build(e)),
-            Topic::Delta => serde_json::to_string(&DeltaOut { session: e.laps.session.as_ref(), all_time: e.laps.all_time.as_ref() }),
+            Topic::Delta => serde_json::to_string(&DeltaOut {
+                session: e.laps.session.as_ref(),
+                all_time: e.laps.all_time.as_ref(),
+                iracing: e.iracing_laps.0.clone().or_else(|| iracing_reference(e)),
+                iracing_optimal: e.iracing_laps.1.as_ref(),
+            }),
             Topic::Forecast => serde_json::to_string(&forecast(e)),
             Topic::Laptimes => serde_json::to_string(&laptimes(e)),
             Topic::Energy => serde_json::to_string(&energy_out(e)),
@@ -185,6 +204,9 @@ impl Topic {
             Topic::PitRejoin => serde_json::to_string(&pit_rejoin(e)),
             Topic::CornerTimes => serde_json::to_string(&corner_times(e)),
             Topic::PitPlan => serde_json::to_string(&pit_plan(e)),
+            Topic::Rival => serde_json::to_string(&rival(e)),
+            Topic::Stint => serde_json::to_string(&stint(e)),
+            Topic::Bookmarks => serde_json::to_string(&BookmarksOut { list: &e.bookmarks.list }),
         };
         r.unwrap_or_else(|_| "null".into())
     }
@@ -292,6 +314,29 @@ pub fn forecast(e: &Engine) -> ForecastOut {
 pub struct DeltaOut<'a> {
     pub session: Option<&'a crate::garage61::Reference>,
     pub all_time: Option<&'a crate::garage61::Reference>,
+    /// Your fastest lap here from iRacing: from its lap file (exact), else its time from the
+    /// Data API with the shape of your own best lap here (or an even pace).
+    pub iracing: Option<crate::garage61::Reference>,
+    /// Your optimal lap from iRacing's lap file (best sectors put together).
+    pub iracing_optimal: Option<&'a crate::garage61::Reference>,
+}
+
+/// Your iRacing best as a reference lap for the delta (see `DeltaOut::iracing`).
+fn iracing_reference(e: &Engine) -> Option<crate::garage61::Reference> {
+    let (car, track, best) = e.iracing_best?;
+    let me = usize::try_from(e.info.player_car_idx).ok()?;
+    if e.info.driver(me).map(|d| d.car_id) != Some(car) || e.info.track_id != track || best <= 0.0 {
+        return None;
+    }
+    let shape = e.laps.all_time.as_ref().or(e.laps.session.as_ref()).filter(|r| r.lap_time > 0.0 && r.times.len() > 10);
+    let (times, source) = match shape {
+        Some(r) => (r.times.iter().map(|t| t * best / r.lap_time as f32).collect(), "iracing"),
+        None => {
+            let n = crate::garage61::REF_STEPS;
+            ((0..=n).map(|k| best * k as f32 / n as f32).collect(), "iracingEven")
+        }
+    };
+    Some(crate::garage61::Reference { driver: "iRacing best".into(), lap_time: best as f64, source: source.into(), times })
 }
 
 fn round(v: f32, digits: i32) -> f32 {
@@ -966,6 +1011,8 @@ pub struct RelRow {
 #[derive(Serialize)]
 pub struct RelativeOut {
     pub rows: Vec<RelRow>,
+    /// A team event: the name column can show team names.
+    pub team_racing: bool,
 }
 
 /// How many cars either side of you the relative needs: as many as the relative overlay showing
@@ -978,7 +1025,7 @@ pub fn relative_side(cfg: &crate::config::Config) -> usize {
 
 pub fn relative(e: &Engine) -> RelativeOut {
     let t = &e.tel;
-    let Some(focus) = t.focus_idx() else { return RelativeOut { rows: vec![] } };
+    let Some(focus) = t.focus_idx() else { return RelativeOut { rows: vec![], team_racing: e.info.team_racing } };
     let race = e.is_race();
     let fprog = e.progress(focus);
     let alone = e.alone_on_track();
@@ -1019,7 +1066,7 @@ pub fn relative(e: &Engine) -> RelativeOut {
     let side = relative_side(&e.cfg);
     let start = me.saturating_sub(side);
     let end = (me + side + 1).min(rows.len());
-    RelativeOut { rows: rows.drain(start..end).collect() }
+    RelativeOut { rows: rows.drain(start..end).collect(), team_racing: e.info.team_racing }
 }
 
 #[derive(Serialize)]
@@ -1064,6 +1111,8 @@ pub struct StandClass {
 #[serde(rename_all = "camelCase")]
 pub struct StandingsOut<'a> {
     pub is_race: bool,
+    /// A team event: the name column can show team names.
+    pub team_racing: bool,
     pub focus_class: Option<&'a str>,
     pub classes: Vec<StandClass>,
 }
@@ -1112,7 +1161,7 @@ pub fn standings(e: &Engine) -> StandingsOut<'_> {
     // class, so "my class only" still shows it.
     let player = usize::try_from(t.player_idx).ok();
     let focus_class = t.focus_idx().or(player).and_then(|f| e.static_of(f)).map(|s| s.class.id.as_str());
-    StandingsOut { is_race: e.is_race(), focus_class, classes }
+    StandingsOut { is_race: e.is_race(), team_racing: e.info.team_racing, focus_class, classes }
 }
 
 #[derive(Serialize)]
@@ -1460,7 +1509,8 @@ pub fn car(e: &Engine) -> CarOut<'_> {
 pub struct TrackMapOut<'a> {
     pub track_id: i64,
     pub track_name: &'a str,
-    pub points: Option<&'a [[f32; 2]]>,
+    /// Fitted to the real corners where the official drawing is out of scale (see `LapWarp`).
+    pub points: Option<std::borrow::Cow<'a, [[f32; 2]]>>,
     /// The pit lane as dashes (official maps), in the same unit box as `points`.
     pub pit: &'a [[[f32; 2]; 2]],
     pub source: Option<&'a str>,
@@ -1481,17 +1531,40 @@ pub struct TrackMapOut<'a> {
     pub pit_exit: Option<f32>,
 }
 
+/// The official map's drawing against the real lap, where it is out of scale.
+fn lap_warp(e: &Engine) -> Option<crate::corners::LapWarp> {
+    let m = e.map.official.as_ref().filter(|m| m.track_id == e.info.track_id && !m.turns.is_empty())?;
+    crate::corners::LapWarp::from(&e.corners, &m.turns)
+}
+
 /// The corners numbered as iRacing's own map numbers them (when known; the player's own
-/// corners stay as they made them), and the map's turns no corner covers.
+/// corners stay as they made them), and the map's turns no corner covers (at their real place
+/// on the lap).
 fn numbered_corners(e: &Engine) -> (std::borrow::Cow<'_, [crate::config::Corner]>, Vec<crate::config::Corner>) {
     let official = e.map.official.as_ref().filter(|m| m.track_id == e.info.track_id && !m.turns.is_empty() && e.corners_source != "custom");
     match official {
         Some(m) => {
-            let (c, t) = crate::corners::number_from_map(&e.corners, &m.turns);
+            let warp = lap_warp(e);
+            let turns: Vec<[f32; 2]> = m.turns.iter().map(|t| [t[0], warp.as_ref().map_or(t[1], |w| w.to_real(t[1]))]).collect();
+            let (c, t) = crate::corners::number_from_map(&e.corners, &turns);
             (std::borrow::Cow::Owned(c), t)
         }
         None => (std::borrow::Cow::Borrowed(e.corners.as_slice()), vec![]),
     }
+}
+
+/// An outline (points by lap fraction) redrawn so each point sits where the real lap puts it.
+fn warped(points: &[[f32; 2]], w: &crate::corners::LapWarp) -> Vec<[f32; 2]> {
+    let n = points.len();
+    (0..n)
+        .map(|i| {
+            let x = w.to_drawing(i as f32 / n as f32) * n as f32;
+            let k = (x.floor() as usize) % n;
+            let (a, b) = (points[k], points[(k + 1) % n]);
+            let t = x - x.floor();
+            [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+        })
+        .collect()
 }
 
 pub fn trackmap(e: &Engine) -> TrackMapOut<'_> {
@@ -1499,7 +1572,10 @@ pub fn trackmap(e: &Engine) -> TrackMapOut<'_> {
     TrackMapOut {
         track_id: e.info.track_id,
         track_name: &e.info.track_display_name,
-        points: e.map.shown(e.cfg.track_outline != "recorded").map(|m| m.points.as_slice()),
+        points: e.map.shown(e.cfg.track_outline != "recorded").map(|m| match lap_warp(e).filter(|_| m.source == "iracing") {
+            Some(w) => std::borrow::Cow::Owned(warped(&m.points, &w)),
+            None => std::borrow::Cow::Borrowed(m.points.as_slice()),
+        }),
         pit: e.map.shown(e.cfg.track_outline != "recorded").map(|m| m.pit.as_slice()).unwrap_or(&[]),
         source: e.map.shown(e.cfg.track_outline != "recorded").map(|m| m.source.as_str()),
         recording: e.map.recording(),
@@ -2367,4 +2443,129 @@ pub fn pit_plan(e: &Engine) -> PitPlanOut {
         repair: round(t.pit_repair_left.max(0.0), 0),
         opt_repair: round(t.pit_opt_repair_left.max(0.0), 0),
     }
+}
+
+/// A car you are racing: where it is against you, its gaps lap by lap, its sector times.
+#[derive(Serialize, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct RivalCar {
+    pub idx: usize,
+    pub number: String,
+    pub name: String,
+    pub class_color: String,
+    pub pos: i32,
+    pub class_pos: i32,
+    /// Seconds ahead of you on the road now (behind: negative).
+    pub gap: f32,
+    /// Change in `gap` per lap over the last few laps (ahead positive): with the car ahead,
+    /// below 0 you are catching it; with the car behind, above 0 it is catching you.
+    pub trend: Option<f32>,
+    pub last_lap: Option<f32>,
+    pub best_lap: Option<f32>,
+    pub sectors_last: Vec<Option<f32>>,
+    pub sectors_now: Vec<Option<f32>>,
+    /// (your lap, gap) at each of your laps: the last 40.
+    pub history: Vec<[f32; 2]>,
+}
+
+#[derive(Serialize, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct RivalOut {
+    pub sectors: usize,
+    pub me: Option<RivalCar>,
+    pub ahead: Option<RivalCar>,
+    pub behind: Option<RivalCar>,
+    /// The rival you picked, when in the session.
+    pub rival: Option<RivalCar>,
+}
+
+pub fn rival(e: &Engine) -> RivalOut {
+    let Some(me) = e.tel.focus_idx() else { return RivalOut::default() };
+    let reference = e.ref_lap(me) as f64;
+    let mine = e.progress(me);
+    let car = |i: usize| -> Option<RivalCar> {
+        let s = e.static_of(i)?;
+        let c = &e.tel.cars[i];
+        let row = e.order.iter().find(|r| r.idx == i);
+        let history = e.gap_history.of(i, 40);
+        let trend = (history.len() >= 3).then(|| {
+            let n = history.len().min(5);
+            let h = &history[history.len() - n..];
+            (h[n - 1][1] - h[0][1]) / (h[n - 1][0] - h[0][0]).max(1.0)
+        });
+        let sec = e.sector_times.cars.get(i);
+        Some(RivalCar {
+            idx: i,
+            number: s.number.clone(),
+            name: s.abbrev.clone(),
+            class_color: hex(s.class.color),
+            pos: row.map_or(0, |r| r.pos),
+            class_pos: row.map_or(0, |r| r.class_pos),
+            gap: round(((e.progress(i) - mine) * reference) as f32, 2),
+            trend: trend.map(|t| round(t, 2)),
+            last_lap: (c.last_lap > 0.0).then(|| round(c.last_lap, 3)),
+            best_lap: (c.best_lap > 0.0).then(|| round(c.best_lap, 3)),
+            sectors_last: sec.map(|x| x.last.iter().map(|v| v.map(|t| round(t, 3))).collect()).unwrap_or_default(),
+            sectors_now: sec.map(|x| x.current.iter().map(|v| v.map(|t| round(t, 3))).collect()).unwrap_or_default(),
+            history,
+        })
+    };
+    let pinned = e.rival.and_then(|id| (0..crate::model::MAX_CARS).find(|&i| e.static_of(i).is_some_and(|s| s.user_id == id)));
+    RivalOut {
+        sectors: e.info.sectors.len().max(1),
+        me: car(me),
+        ahead: e.class_neighbour(-1).and_then(car),
+        behind: e.class_neighbour(1).and_then(car),
+        rival: pinned.filter(|&i| i != me).and_then(car),
+    }
+}
+
+/// Your stint, who has driven the car, and the stints left.
+#[derive(Serialize, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct StintOut {
+    pub available: bool,
+    pub team_racing: bool,
+    pub stint: i32,
+    pub stint_secs: Option<f32>,
+    pub stint_laps: i32,
+    pub stint_avg: Option<f32>,
+    pub on_pit: bool,
+    /// Who drove your car, and for how long (team races: the fair share).
+    pub drivers: Vec<crate::engine::race::DriverTime>,
+    pub current_driver: i64,
+    /// The race left: laps, time, laps on a full tank, stops for fuel, and a stop's cost.
+    pub laps_left: Option<f32>,
+    pub time_left: Option<f32>,
+    pub laps_per_tank: Option<f32>,
+    pub stops: Option<i32>,
+    pub stop_loss: Option<f32>,
+}
+
+pub fn stint(e: &Engine) -> StintOut {
+    let Some(me) = usize::try_from(e.tel.player_idx).ok().filter(|_| e.connected) else { return StintOut::default() };
+    let f = fuel_out(e);
+    let st = &e.stints;
+    let remain = e.tel.session_time_remain;
+    StintOut {
+        available: true,
+        team_racing: e.info.team_racing,
+        stint: st.stint_number,
+        stint_secs: st.stint_start.filter(|_| e.tel.is_on_track).map(|s| round((e.tel.session_time - s) as f32, 0)),
+        stint_laps: st.stint_laps,
+        stint_avg: st.stint_avg().map(|v| round(v, 3)),
+        on_pit: e.tel.on_pit_road,
+        drivers: st.drivers.iter().map(|d| crate::engine::race::DriverTime { secs: round(d.secs, 0), ..d.clone() }).collect(),
+        current_driver: e.static_of(me).map_or(0, |s| s.user_id),
+        laps_left: f.laps_remaining,
+        time_left: (remain > 0.0 && remain < 1e6).then(|| round(remain as f32, 0)),
+        laps_per_tank: f.laps_per_tank,
+        stops: f.stops,
+        stop_loss: Some(pit_rejoin(e)).filter(|r| r.ready).map(|r| r.loss),
+    }
+}
+
+#[derive(Serialize)]
+pub struct BookmarksOut<'a> {
+    pub list: &'a [crate::engine::race::Bookmark],
 }

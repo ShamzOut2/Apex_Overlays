@@ -35,9 +35,11 @@ export const delta: OverlayDef = {
       options: [
         ['session', 'My best lap this session'],
         ['allTime', 'My all-time best for this car and track'],
+        ['iracing', 'My fastest lap on iRacing (this car and track)'],
+        ['iracingOptimal', 'My optimal lap on iRacing (best sectors)'],
       ],
       group: 'Reference lap',
-      help: 'All-time bests are laps you drove with Apex Overlays running, kept per car and track',
+      help: 'All-time bests are laps you drove with Apex Overlays running, kept per car and track. iRacing: your fastest lap from iRacing’s own lap files (Documents\\iRacing\\lapfiles), read with no setup and timed every 2 m round the lap. With no lap file, the time from iRacing’s records (needs the iRacing login: League builder → Import from iRacing), its shape taken from your own best lap here, or an even pace. Optimal: iRacing’s best sectors joined into one lap',
     },
     { key: 'showRef', label: 'Reference lap (who and what time)', type: 'bool', default: true, group: 'What to show' },
     { key: 'showPredicted', label: 'Predicted lap time', type: 'bool', default: true, group: 'What to show' },
@@ -82,6 +84,15 @@ export const delta: OverlayDef = {
     const history: [number, number][] = [];
 
     const pick = (): Pick => {
+      if (s.reference === 'iracingOptimal') {
+        const ref = mine?.iracingOptimal ?? null;
+        return { ref, label: 'My iRacing optimal', note: ref ? '' : 'no iRacing optimal lap file for this car and track' };
+      }
+      if (s.reference === 'iracing') {
+        const ref = mine?.iracing ?? null;
+        const even = ref?.source === 'iracingEven';
+        return { ref, label: even ? 'My iRacing best (even pace)' : ref?.source === 'iracingFile' ? 'My iRacing best (lap file)' : 'My iRacing best', note: ref ? '' : 'no iRacing best for this car and track (or the iRacing login is not set up)' };
+      }
       if (s.reference === 'session') {
         const ref = mine?.session ?? null;
         return { ref, label: 'My best this session', note: ref ? '' : 'no clean lap yet this session' };

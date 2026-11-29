@@ -6,6 +6,7 @@ pub mod incidents;
 pub mod laps;
 pub mod pit;
 pub mod pitservice;
+pub mod race;
 pub mod radar;
 pub mod ratings;
 pub mod sectors;
@@ -299,6 +300,21 @@ pub struct Engine {
     pub pit: pit::PitTracker,
     /// How long your stops take for fuel and tyres, learned per car.
     pub pit_service: pitservice::PitService,
+    /// Every car's sector times, the gap to each car at your laps, your stints, bookmarks.
+    pub sector_times: race::SectorTimes,
+    pub gap_history: race::GapHistory,
+    pub stints: race::Stints,
+    pub bookmarks: race::Bookmarks,
+    /// The driver you picked as your rival (customer id).
+    pub rival: Option<i64>,
+    /// Your fastest lap in this car at this track, from iRacing: (car id, track id, seconds).
+    pub iracing_best: Option<(i64, i64, f32)>,
+    /// Your best and optimal laps from iRacing's lap files (the car and track you are at), and
+    /// a count bumped when they change.
+    pub iracing_laps: (Option<crate::garage61::Reference>, Option<crate::garage61::Reference>),
+    pub iracing_laps_rev: u64,
+    my_completed: i32,
+    bookmarks_subsession: i64,
     /// The player's pit lane state this tick.
     pub pit_out: pit::PitOut,
     /// Corners of the current track (custom > downloaded > source-provided).
@@ -354,6 +370,16 @@ impl Engine {
             incidents: Default::default(),
             pit: pit::PitTracker::new(data_dir.as_ref().map(|d| d.join("pit-lines.json"))),
             pit_service: pitservice::PitService::new(data_dir.as_ref().map(|d| d.join("pit-service.json"))),
+            sector_times: Default::default(),
+            gap_history: Default::default(),
+            stints: Default::default(),
+            bookmarks: Default::default(),
+            rival: None,
+            iracing_best: None,
+            iracing_laps: (None, None),
+            iracing_laps_rev: 0,
+            my_completed: -1,
+            bookmarks_subsession: 0,
             pit_out: Default::default(),
             grid: vec![],
             grid_dir: data_dir.map(|d| d.join("grids")),
@@ -783,6 +809,67 @@ impl Engine {
             })
     }
 
+    /// Every car's sectors, the gaps at your laps, and your stints.
+    fn follow_race(&mut self) {
+        let now = self.tel.session_time;
+        let cars: Vec<(bool, bool, f32)> = self.tel.cars.iter().map(|c| (c.in_world(), c.on_pit_road, c.pct)).collect();
+        self.sector_times.update(&self.info.sectors, now, &cars);
+        let Some(me) = usize::try_from(self.tel.player_idx).ok().filter(|&i| i < MAX_CARS) else { return };
+        let c = &self.tel.cars[me];
+        let completed = self.my_completed >= 0 && c.lap_completed > self.my_completed;
+        if c.in_world() {
+            self.my_completed = c.lap_completed;
+        }
+        if completed {
+            let reference = self.ref_lap(me);
+            let mine = self.progress(me);
+            let gaps: Vec<Option<f32>> = (0..MAX_CARS)
+                .map(|i| {
+                    (i != me && (self.tel.cars[i].in_world() || self.hist[i].seen) && self.static_of(i).is_some())
+                        .then(|| ((self.progress(i) - mine) * reference as f64) as f32)
+                })
+                .collect();
+            self.gap_history.push(c.lap_completed, gaps);
+        }
+        let driver = self.static_of(me).map(|s| (s.user_id, s.name.clone()));
+        let (on_track, on_pit, last) = (self.tel.is_on_track && c.in_world(), self.tel.on_pit_road, c.last_lap);
+        self.stints.update(now, on_track, on_pit, driver.as_ref().map(|(i, n)| (*i, n.as_str())), last, completed);
+    }
+
+    /// The car ahead of you in your class becomes your rival (or, if it already is, no rival).
+    pub fn rival_ahead(&mut self) {
+        let ahead = self.class_neighbour(-1).and_then(|i| self.static_of(i)).map(|s| s.user_id);
+        self.rival = if ahead.is_some() && ahead == self.rival { None } else { ahead };
+        log::info!("rival: {:?}", self.rival);
+    }
+
+    /// The car `dir` places from the focus car in its class (-1 ahead, +1 behind).
+    pub fn class_neighbour(&self, dir: i32) -> Option<usize> {
+        let me = self.tel.focus_idx()?;
+        let cls = &self.static_of(me)?.class.id;
+        let in_class: Vec<usize> = self.order.iter().map(|r| r.idx).filter(|&i| self.static_of(i).is_some_and(|s| &s.class.id == cls)).collect();
+        let k = in_class.iter().position(|&i| i == me)? as i32 + dir;
+        usize::try_from(k).ok().and_then(|k| in_class.get(k).copied())
+    }
+
+    /// Mark this moment to watch again: the car you are watching, where on the lap.
+    pub fn bookmark(&mut self) {
+        let Some(car) = self.tel.focus_idx() else { return };
+        let c = &self.tel.cars[car];
+        let place = self
+            .corners
+            .iter()
+            .find(|k| if k.start <= k.end { (k.start - 0.01..=k.end + 0.01).contains(&c.pct) } else { c.pct >= k.start || c.pct <= k.end })
+            .map(|k| if k.number > 0 { format!("T{}", k.number) } else { k.name.clone() })
+            .unwrap_or_else(|| {
+                let k = self.info.sectors.partition_point(|&s| s <= c.pct).max(1);
+                format!("S{k}")
+            });
+        let number = self.static_of(car).map(|s| s.number.clone()).unwrap_or_default();
+        log::info!("bookmark: lap {} {place}, car #{number}", c.lap);
+        self.bookmarks.add(race::Bookmark { id: 0, session_num: self.tel.session_num, session_time: self.tel.session_time, lap: c.lap, place, car, number });
+    }
+
     /// Le Mans Ultimate qualifying: two cars on track in the same spot (within `GHOST_M` on the
     /// map and along the lap, so not a bridge over the track) can only be ghosts of each other:
     /// private qualifying, where each driver drives alone. Counted until it is sure.
@@ -905,9 +992,18 @@ impl Engine {
             self.energy.new_session();
             self.checkered_at = None;
             self.ghost_hits = 0;
+            self.sector_times = Default::default();
+            self.gap_history = Default::default();
+            self.stints = Default::default();
+            self.my_completed = -1;
+            if self.info.subsession_id != self.bookmarks_subsession {
+                self.bookmarks_subsession = self.info.subsession_id;
+                self.bookmarks.clear();
+            }
         }
         self.update_hist();
         self.watch_ghosts();
+        self.follow_race();
         self.update_slowdowns();
         self.compute_order();
         self.compute_ir();

@@ -225,6 +225,8 @@ export interface RelRow extends Driver, Extras {
 
 export interface Relative {
   rows: RelRow[];
+  /** A team event (drivers share cars). */
+  teamRacing?: boolean;
 }
 
 export interface StandRow extends Driver, Extras {
@@ -257,6 +259,8 @@ export interface StandClass extends ClassInfo {
 
 export interface Standings {
   isRace: boolean;
+  /** A team event (drivers share cars). */
+  teamRacing?: boolean;
   focusClass: string | null;
   classes: StandClass[];
 }
@@ -452,6 +456,10 @@ export interface Garage61 {
 export interface DeltaRefs {
   session: G61Reference | null;
   allTime: G61Reference | null;
+  /** Your fastest lap here from iRacing (its shape from your own best here, else an even pace). */
+  iracing?: G61Reference | null;
+  /** Your optimal lap from iRacing's lap file (best sectors joined). */
+  iracingOptimal?: G61Reference | null;
 }
 
 export interface Status {
@@ -596,6 +604,10 @@ export interface Config {
     overlays: Record<string, string>;
     /** Recentre VR (SteamVR's seated position). */
     vrRecenter: string;
+    /** Mark this moment to watch again. */
+    bookmark?: string;
+    /** The car ahead in your class becomes your rival. */
+    rival?: string;
   };
   /** Saved arrangements of overlays, and the one in use. */
   layouts: SavedLayout[];
@@ -1014,7 +1026,65 @@ export interface PitPlan {
   optRepair: number;
 }
 
+/** A car you are racing (Rival, Sector compare). */
+export interface RivalCar {
+  idx: number;
+  number: string;
+  name: string;
+  classColor: string;
+  pos: number;
+  classPos: number;
+  /** Seconds ahead of you on the road (behind: negative). */
+  gap: number;
+  /** Change in gap per lap, recent laps. */
+  trend: number | null;
+  lastLap: number | null;
+  bestLap: number | null;
+  sectorsLast: (number | null)[];
+  sectorsNow: (number | null)[];
+  /** [your lap, gap] at each of your laps. */
+  history: [number, number][];
+}
+
+export interface RivalData {
+  sectors: number;
+  me: RivalCar | null;
+  ahead: RivalCar | null;
+  behind: RivalCar | null;
+  rival: RivalCar | null;
+}
+
+export interface StintData {
+  available: boolean;
+  teamRacing: boolean;
+  stint: number;
+  stintSecs: number | null;
+  stintLaps: number;
+  stintAvg: number | null;
+  onPit: boolean;
+  drivers: { userId: number; name: string; secs: number; laps: number }[];
+  currentDriver: number;
+  lapsLeft: number | null;
+  timeLeft: number | null;
+  lapsPerTank: number | null;
+  stops: number | null;
+  stopLoss: number | null;
+}
+
+export interface Bookmark {
+  id: number;
+  sessionNum: number;
+  sessionTime: number;
+  lap: number;
+  place: string;
+  car: number;
+  number: string;
+}
+
 export interface TopicMap {
+  rival: RivalData;
+  stint: StintData;
+  bookmarks: { list: Bookmark[] };
   pitplan: PitPlan;
   pitrejoin: PitRejoin;
   cornertimes: CornerTimes;

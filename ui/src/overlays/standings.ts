@@ -6,7 +6,7 @@ import { columns, enabledColumns, NAME_STYLES } from '../lib/settings';
 import { type Col, columnFitter, contrast, Table } from '../lib/table';
 import type { Session, StandClass, StandRow, Standings } from '../lib/types';
 import { classBadge } from '../lib/classBadges';
-import { applyLook, classLogo, COLUMN_STYLE_SETTINGS, lookSettings, driverCols, extraCols, markersCell, markerSettings, STRIPE_COLOR_SETTING, stripeColor, tireCell } from './common';
+import { applyLook, classLogo, COLUMN_STYLE_SETTINGS, lookSettings, driverCols, extraCols, markersCell, markerSettings, STRIPE_COLOR_SETTING, setTeamEvent, stripeColor, tireCell } from './common';
 
 const COLS = [
   { id: 'pos', label: 'Class position — POS' },
@@ -222,6 +222,7 @@ export const standings: OverlayDef = {
         if (topic === 'session') return header.update(data as Session);
         if (topic !== 'standings') return;
         const d = data as Standings;
+        setTeamEvent(d.teamRacing);
         // Your class, remembered for the moments the data has none (a reset, the camera on
         // another car, between sessions), so "My class only" does not empty.
         if (d.focusClass) myClass = d.focusClass;

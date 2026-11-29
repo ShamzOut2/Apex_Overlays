@@ -291,15 +291,19 @@ function overlayEditor(o: OverlayInstance, rerender: () => void): HTMLElement {
     const [obj, k] = sharedAt(s.shared);
     if (obj?.[k] !== undefined) values[s.key] = obj[k];
   }
-  // Settings saved per track (track map orientation): while in a session, these show and edit
-  // the current track's own values; otherwise the overlay's, used on tracks with none.
-  const track = state.session?.connected && state.session.trackId ? state.session : null;
+  // Settings saved per track (track map orientation): these show and edit the track you are at
+  // (or were last at: the map still shows it), and only before any session the overlay's own,
+  // used on tracks with none. The editor is drawn again when the track changes.
+  const track = state.session?.trackId ? { trackId: state.session.trackId, trackName: state.session.trackName, connected: !!state.session.connected } : state.lastTrack;
   const isPerTrack = (k: string) => !!track && !!def.settings.find((s) => s.key === k)?.perTrack;
   const trackOwn = () => ((o.settings.tracks as TrackValues | undefined) ?? {})[String(track?.trackId)] ?? {};
   for (const s of def.settings) if (isPerTrack(s.key)) values[s.key] = trackValue(values, track?.trackId, s.key);
   const shown = def.settings.map((s): SettingDef => {
     if (!s.perTrack) return s;
-    const note = track ? `Saved for ${track.trackName || 'this track'} only` : 'Saved per track: join a session to set it for that track. This is used on tracks without their own';
+    const name = track?.trackName || 'this track';
+    const note = track
+      ? `Saved for ${name} only${track.connected ? '' : ' (the last track you were at)'}`
+      : 'Saved per track: join a session to set it for that track. This is used on tracks without their own';
     return { ...s, help: s.help ? `${s.help}. ${note}` : note };
   });
   // Every setting with its tab and section; Essentials repeats the hand-picked ones.
@@ -2378,6 +2382,8 @@ const generalPage: Page = {
       [
         hotRow('next', 'Next layout', () => hk.nextLayout ?? '', (v) => (hk.nextLayout = v), '', 'Cycles through your saved layouts'),
         hotRow('recentre', 'Recentre VR', () => hk.vrRecenter ?? '', (v) => (hk.vrRecenter = v), '', 'Resets SteamVR’s seated position, which the overlays fixed in the car are placed from'),
+        hotRow('bookmark', 'Bookmark this moment', () => hk.bookmark ?? '', (v) => (hk.bookmark = v), '', 'Marks the moment to watch again later: the list is under Race control → Bookmarks, a click replays it'),
+        hotRow('rival', 'Rival: the car ahead', () => hk.rival ?? '', (v) => (hk.rival = v), '', 'The car ahead of you in your class becomes your rival (Rival overlay). Pressed again on the same car: no rival'),
         ...layouts.map((l) =>
           hotRow(
             `layout-${l.id}`,

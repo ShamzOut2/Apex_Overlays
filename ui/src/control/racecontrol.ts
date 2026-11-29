@@ -6,7 +6,7 @@ import { h } from '../lib/dom';
 import type { Penalty, StandRow } from '../lib/types';
 import { flagEmoji } from '../overlays/common';
 import type { Page } from './pages';
-import { save, state, uid } from './state';
+import { client, save, state, uid } from './state';
 
 const label = (p: Penalty) => {
   const s = Math.round(p.seconds);
@@ -92,7 +92,7 @@ export const raceControlPage: Page = {
     else {
       const t = h('table', 'drivers');
       const head = h('tr');
-      for (const x of ['Pos', '#', 'Flag', 'Driver', 'Now', 'Penalty']) head.append(h('th', '', x));
+      for (const x of ['Pos', '#', 'Flag', 'Driver', 'Now', 'Penalty', 'Rival']) head.append(h('th', '', x));
       t.append(head);
       for (const r of rows) {
         const tr = h('tr');
@@ -121,11 +121,57 @@ export const raceControlPage: Page = {
           ' s ',
         );
         if (existing) pen.append(btn('Clear', () => clear(r.userId), 'mini danger'));
-        tr.append(h('td', '', String(r.position)), h('td', '', r.number), flagTd, h('td', '', r.name), now, pen);
+        // Your rival (the Rival overlay): one driver at a time.
+        const riv = h('td');
+        const isRival = state.rival?.rival?.idx === r.idx;
+        riv.append(
+          btn(isRival ? 'Rival ✓' : 'Set', () => {
+            client.send({ op: 'setRival', userId: isRival ? 0 : r.userId });
+            if (state.rival) state.rival.rival = isRival ? null : ({ idx: r.idx } as never);
+            rerender();
+          }, isRival ? 'mini primary' : 'mini'),
+        );
+        tr.append(h('td', '', String(r.position)), h('td', '', r.number), flagTd, h('td', '', r.name), now, pen, riv);
         t.append(tr);
       }
       drivers.append(t);
     }
-    el.replaceChildren(intro, active, drivers);
+    // Bookmarks: moments marked with the hotkey (or the button), to watch again.
+    const marks = h('section', 'card');
+    const list = state.bookmarks?.list ?? [];
+    const lead = h('input');
+    lead.type = 'number';
+    lead.min = '0';
+    lead.max = '60';
+    lead.value = localStorage.getItem('apex.bookmarkLead') ?? '5';
+    lead.style.width = '56px';
+    lead.onchange = () => localStorage.setItem('apex.bookmarkLead', lead.value);
+    const bar = h('div', 'toolbar');
+    bar.append(btn('Bookmark now', () => client.send({ op: 'bookmark' }), 'primary'), h('span', 'dim small', 'Replay from'), lead, h('span', 'dim small', 's before'));
+    if (list.length) bar.append(btn('Clear all', () => client.send({ op: 'clearBookmarks' }), 'danger'));
+    marks.append(
+      h('h2', '', 'Bookmarks'),
+      h('p', 'dim small', 'Moments marked to watch again: press the bookmark hotkey while driving (General → Hotkeys), or the button. Replay jumps iRacing’s replay there.'),
+      bar,
+    );
+    if (!list.length) marks.append(h('p', 'dim', 'None yet.'));
+    else {
+      const t = h('table', 'drivers');
+      for (const b of [...list].reverse()) {
+        const tr = h('tr');
+        const m = Math.floor(b.sessionTime / 60);
+        const when = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}:${String(Math.floor(b.sessionTime % 60)).padStart(2, '0')}`;
+        const act = h('td');
+        act.append(
+          btn('Replay', () => client.send({ op: 'replay', sessionNum: b.sessionNum, sessionTime: Math.max(0, b.sessionTime - (parseFloat(lead.value) || 0)) }), 'mini'),
+          ' ',
+          btn('✕', () => client.send({ op: 'deleteBookmark', id: b.id }), 'mini'),
+        );
+        tr.append(h('td', '', `Lap ${b.lap}`), h('td', '', b.place), h('td', '', b.number ? `#${b.number}` : ''), h('td', 'dim small', when), act);
+        t.append(tr);
+      }
+      marks.append(t);
+    }
+    el.replaceChildren(intro, marks, active, drivers);
   },
 };

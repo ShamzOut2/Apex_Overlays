@@ -11,6 +11,8 @@ pub mod engine;
 pub mod garage61;
 pub mod hub;
 pub mod iracing_api;
+pub mod irbest;
+pub mod lapfiles;
 pub mod league;
 pub mod licence;
 pub mod logging;
@@ -127,8 +129,14 @@ pub fn start(opts: Options) -> std::io::Result<App> {
     }
     // The shared pool of pit stop times (sending only with the opt-in on).
     let pit_link = Arc::new(Mutex::new(pitshare::Link::default()));
+    // Your iRacing best lap for the car and track (delta bar), with the iRacing login set up.
+    let ir_combo = Arc::new(Mutex::new((0i64, 0i64)));
+    // Your best and optimal laps from iRacing's lap files (on this PC).
+    let lap_files: lapfiles::Wanted = Arc::new(Mutex::new((String::new(), String::new(), 0)));
     if !opts.mock {
+        lapfiles::spawn(hub.clone(), lap_files.clone());
         pitshare::spawn(config.clone(), opts.data_dir.clone(), pit_link.clone());
+        irbest::spawn(hub.clone(), config.clone(), opts.data_dir.clone(), ir_combo.clone());
     }
     let mut source: Box<dyn Source> = if opts.mock { Box::new(source::mock::Mock::new()) } else { Box::new(source::games::Games::new()) };
     source.set_game(&config.read(|c| c.game.clone()));
@@ -139,7 +147,7 @@ pub fn start(opts: Options) -> std::io::Result<App> {
     let mock = opts.mock;
     std::thread::Builder::new()
         .name("telemetry".into())
-        .spawn(move || run(source, h, c, combo, track, lmu_track, wanted, wanted_cars, cmd_rx, d, mock, pit_link))?;
+        .spawn(move || run(source, h, c, combo, track, lmu_track, wanted, wanted_cars, cmd_rx, d, mock, pit_link, ir_combo, lap_files))?;
 
     Ok(App { hub, config, addr, data_dir: opts.data_dir })
 }
@@ -158,6 +166,8 @@ fn run(
     data_dir: PathBuf,
     mock: bool,
     pit_link: Arc<Mutex<pitshare::Link>>,
+    ir_combo: Arc<Mutex<(i64, i64)>>,
+    lap_files: lapfiles::Wanted,
 ) {
     log::info!("overlays: {}", config.read(|c| c.overlay_summary()));
     // Now and then, a line saying what the app is doing, so a log shows it was running.
@@ -185,6 +195,9 @@ fn run(
             let shared = &e.cfg.pit_rejoin;
             let (share, use_shared) = (shared.share, shared.use_shared);
             let car = usize::try_from(e.tel.player_idx).ok().filter(|_| e.source == "iracing").and_then(|i| e.static_of(i)).map_or(0, |s| s.car_id);
+            *ir_combo.lock().unwrap() = (car, if car > 0 { e.info.track_id } else { 0 });
+            let me = usize::try_from(e.tel.player_idx).ok().filter(|_| e.source == "iracing").and_then(|i| e.info.driver(i));
+            *lap_files.lock().unwrap() = me.map_or_else(Default::default, |d| (d.car_path.clone(), e.info.track_name.clone(), d.user_id));
             let mut l = pit_link.lock().unwrap();
             l.car_id = car;
             if share {
@@ -207,6 +220,16 @@ fn run(
             match cmd {
                 Command::SetTrackData { track_id, data, source } => e.set_track_data(track_id, data, source),
                 Command::SetCountries(c) => e.set_remote_countries(c),
+                Command::Bookmark => e.bookmark(),
+                Command::DeleteBookmark(id) => e.bookmarks.remove(id),
+                Command::ClearBookmarks => e.bookmarks.clear(),
+                Command::SetRival(r) => e.rival = r,
+                Command::RivalAhead => e.rival_ahead(),
+                Command::SetIracingBest(car, track, best) => e.iracing_best = best.map(|b| (car, track, b)),
+                Command::SetIracingLaps { best, optimal } => {
+                    e.iracing_laps = (best, optimal);
+                    e.iracing_laps_rev += 1;
+                }
                 Command::SetLmuForecast(f) => e.lmu_forecast = f,
                 Command::SetCarData(d) => e.set_car_data(d),
                 Command::SetOfficialMap(m) => e.map.set_official(m),
@@ -452,6 +475,7 @@ struct Keys {
     car: Option<(u64, i64, i32, i32)>,
     delta: Option<u64>,
     corners: Option<(u64, usize, u64, i64)>,
+    bookmarks: Option<u64>,
     drivers: Option<u64>,
     /// Ticks published, for topics sent at a lower rate.
     tick: u64,
@@ -482,10 +506,16 @@ fn publish(e: &Engine, hub: &Hub, keys: &mut Keys, force: bool) {
             keys.map = Some(key);
         }
         if t == Topic::Delta {
-            if keys.delta == Some(e.laps.revision) && !force {
+            let key = e
+                .laps
+                .revision
+                .wrapping_mul(31)
+                .wrapping_add(e.iracing_best.map_or(0, |b| (b.2 * 1000.0) as u64 ^ b.0 as u64 ^ (b.1 as u64) << 20))
+                .wrapping_add(e.iracing_laps_rev.wrapping_mul(7919));
+            if keys.delta == Some(key) && !force {
                 continue;
             }
-            keys.delta = Some(e.laps.revision);
+            keys.delta = Some(key);
         }
         if t == Topic::CornerTimes {
             // A new lap, or the track's corners or map changing.
@@ -494,6 +524,12 @@ fn publish(e: &Engine, hub: &Hub, keys: &mut Keys, force: bool) {
                 continue;
             }
             keys.corners = Some(key);
+        }
+        if t == Topic::Bookmarks {
+            if keys.bookmarks == Some(e.bookmarks.revision) && !force {
+                continue;
+            }
+            keys.bookmarks = Some(e.bookmarks.revision);
         }
         if t == Topic::Drivers {
             // Rebuilt only when the drivers' details are (each session info update).

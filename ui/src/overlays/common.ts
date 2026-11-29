@@ -189,6 +189,19 @@ function nameWidth(s: Values): string {
   return s.nameFixed === true && w > 0 ? `${w}em` : 'minmax(4em, 1fr)';
 }
 
+/** This window's overlay is in a team event (set from its data): for "team names in team races". */
+let teamEvent = false;
+export const setTeamEvent = (on: boolean | undefined) => {
+  teamEvent = !!on;
+};
+
+/** The name the driver column shows: the driver's, or their team's (Driver column shows). */
+function shownName<R extends Driver>(r: R, s: Values, nameStyle: string): string {
+  const team = s.nameAs === 'team' || (s.nameAs === 'teamEvents' && teamEvent);
+  const t = (s.teamStyle === 'short' && (r as R & { teamShort?: string }).teamShort) || r.team;
+  return team && t ? t : f.name(r.name, nameStyle);
+}
+
 export function driverCols<R extends Driver & Partial<Extras>>(s: Values): Col<R>[] {
   const nameStyle = s.nameStyle as string;
   // No licence column: the iRating pill shows the licence by its colour instead.
@@ -196,7 +209,7 @@ export function driverCols<R extends Driver & Partial<Extras>>(s: Values): Col<R
   return [
     { id: 'number', label: '#', width: '2.9em', align: 'center', render: (c, r) => numberChip(c, r.number, r, s) },
     { id: 'flag', label: 'Nat', width: '2em', align: 'center', render: (c, r) => text(c, s.flagStyle === 'code' && r.country !== 'GLOBE' ? r.country.replace(/^GB-/, '') : flagEmoji(r.country)) },
-    { id: 'name', label: 'Driver', width: nameWidth(s), render: (c, r) => nameCell(c, f.name(r.name, nameStyle), r as NameRow, s) },
+    { id: 'name', label: s.nameAs === 'team' ? 'Team' : 'Driver', width: nameWidth(s), render: (c, r) => nameCell(c, shownName(r, s, nameStyle), r as NameRow, s) },
     { id: 'team', label: 'Team', width: 'minmax(3em, 0.8fr)', render: (c, r) => text(c, r.team === r.name ? '' : s.teamStyle === 'short' && r.teamShort ? r.teamShort : r.team) },
     { id: 'class2', label: '2nd', width: 'minmax(3em, auto)', align: 'center', render: (c, r) => (r.class2Name ? chip(c, r.class2Name, r.class2Color) : c.firstChild && c.replaceChildren()) },
     { id: 'teamLogo', label: '', width: '2.6em', align: 'center', render: (c, r) => teamLogoCell(c, r, s.teamLogoKind === 'small') },
@@ -455,6 +468,20 @@ export const STRIPE_COLOR_SETTING = {
 /** Settings shared by every column-based overlay. */
 export const COLUMN_STYLE_SETTINGS = [
   { ...NUMBER_COLOR_SETTING, when: (v: Values) => columnOn(v, 'number'), group: 'Column style' },
+  {
+    key: 'nameAs',
+    when: (v: Values) => columnOn(v, 'name'),
+    label: 'Driver column shows',
+    type: 'select' as const,
+    default: 'driver',
+    options: [
+      ['driver', 'Driver names'],
+      ['teamEvents', 'Team names in team races (endurance)'],
+      ['team', 'Team names always'],
+    ] as [string, string][],
+    group: 'Column style',
+    help: 'Team races: iRacing’s team events, where drivers share a car. A car with no team name keeps its driver’s. Short or full team names as set below (Team name)',
+  },
   { key: 'nameFixed', when: (v: Values) => columnOn(v, 'name'), label: 'Set the driver column width', type: 'bool' as const, default: false, group: 'Column style', help: 'Off: the driver column takes the room the overlay leaves (with Auto width, the longest name)' },
   { key: 'nameWidth', when: (v: Values) => columnOn(v, 'name') && v.nameFixed === true, label: 'Driver column width', type: 'number' as const, default: 10, min: 3, max: 40, step: 0.5, unit: 'em', group: 'Column style', help: 'Longer names are cut short with …' },
   { key: 'teamStyle', when: (v: Values) => columnOn(v, 'team'), label: 'Team name', type: 'select' as const, default: 'full', options: [['full', 'Full name'], ['short', 'Short name (Team builder), when set']] as [string, string][], group: 'Column style' },

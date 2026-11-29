@@ -477,6 +477,8 @@ pub struct SessionInfo {
     pub league_id: i64,
     pub event_type: String,
     pub incident_limit: Option<i32>,
+    /// A team event (drivers share cars): iRacing's WeekendInfo.TeamRacing.
+    pub team_racing: bool,
     /// Fast repairs allowed per driver: Some(n), Some(-1) unlimited, None not stated.
     pub fast_repairs_limit: Option<i32>,
     /// The player's brake bias (front %) as the car's setup states it (iRacing's CarSetup,
@@ -633,6 +635,7 @@ impl SessionInfo {
             league_id: wi.get("LeagueID").i64().unwrap_or(0),
             event_type: wi.get("EventType").string(),
             incident_limit: wi.path("WeekendOptions.IncidentLimit").i64().map(|v| v as i32),
+            team_racing: wi.get("TeamRacing").i32_or(0) != 0,
             fast_repairs_limit: {
                 let v = wi.path("WeekendOptions.FastRepairs");
                 v.i64().map(|n| n as i32).or_else(|| v.string().to_lowercase().contains("unlimited").then_some(-1))

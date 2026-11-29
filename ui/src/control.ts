@@ -247,6 +247,8 @@ window.addEventListener('keydown', (e) => {
     dialogs[dialogs.length - 1].remove();
   }
 });
+/** Track the overlay editor last drew per-track settings for (-1: none yet). */
+let lastTrackId = -1;
 let leagueKey = '';
 let wasInVr = false;
 let lastGame = '';
@@ -271,6 +273,15 @@ listen((t) => {
   }
   if (t === 'session') {
     renderStatus();
+    // Track map orientation is edited per track: the overlay editor follows the track.
+    const tid = state.session?.trackId ?? 0;
+    if (tid) state.lastTrack = { trackId: tid, trackName: state.session?.trackName ?? '', connected: !!state.session?.connected };
+    else if (state.lastTrack) state.lastTrack.connected = false;
+    if (tid && tid !== lastTrackId) {
+      const was = lastTrackId;
+      lastTrackId = tid;
+      if (was !== -1 && current().id === 'overlays' && !(document.activeElement instanceof HTMLInputElement)) render();
+    }
     // The league builder says which league applies to the session you are in.
     const s = state.session;
     const k = `${s?.connected}|${s?.leagueId}|${s?.league}`;
@@ -288,6 +299,7 @@ listen((t) => {
   }
   if (t === 'update' && (promptKind === 'update' || (!promptMode && current().id === 'general'))) render();
   // Race control lists live flags: refresh every couple of seconds unless the user is typing.
+  if (t === 'bookmarks' && current().id === 'racecontrol' && !(document.activeElement instanceof HTMLInputElement)) render();
   if (t === 'standings' && current().id === 'racecontrol' && Date.now() - lastLive > 2000 && !(document.activeElement instanceof HTMLInputElement)) {
     lastLive = Date.now();
     render();

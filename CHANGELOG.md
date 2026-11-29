@@ -4,6 +4,23 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## 1.5.8
+
+### New features
+- Standings and Relative: Driver column shows (Column style): driver names, team names in team races (endurance: iRacing's team events), or team names always. Short or full team names as set for the Team column; a car with no team name keeps its driver's
+
+- Rival (new overlay): one car you are racing. The gap now and whether you are catching it (and in how many laps), a graph of the gap lap by lap, your sectors against theirs, and their last and best laps. Pick your rival under Race control (Rival column) or with the new “Rival: the car ahead” hotkey; with none, the car ahead in your class (or choose the car ahead or behind)
+- Sector compare (new overlay): your sectors against the car ahead and the car behind in your class, last lap and this lap as you both complete them, with a row for the whole lap
+- Stint planner (new overlay): your stint's time, laps and average, a countdown to your longest stint (amber near it, red past it), who has driven the car and their share in team races (with a fair-share minimum), and the laps, stops and time in the pits left
+- Bookmarks: a hotkey (General → Hotkeys → Bookmark this moment) or a button marks a moment; Race control lists them (lap, where, car) and Replay jumps iRacing's replay there, a few seconds before
+- Delta: “My fastest lap on iRacing” as the lap to compare with, from iRacing's records for this car and track (with the iRacing login set up). iRacing gives only the time, so where it goes round the lap comes from your own best lap here, or an even pace if you have none
+- Delta: your iRacing best now comes from iRacing's own lap files (Documents\iRacing\lapfiles, the .blap iRacing saves for your best lap), no login needed, with your time every 2 m round the lap, so the bar follows that lap exactly. Reloaded when iRacing saves a new best. New “My optimal lap on iRacing” option: iRacing's best sectors joined (the .olap). With no lap file, iRacing's records as before
+
+### Fixes
+- Track map: rotation and mirroring set for one track were used on every track. The overlay editor took the track from when it was opened and only while a session was running; otherwise the change went to the default for all tracks. It now always edits the track you are at, or were last at (the one the map shows), follows you when the track changes, and says which track a change is saved for
+- Track map: at Circuit of the Americas (and Mexico City) your car ran ahead of itself on the straights, round the next corner while you were still on the straight. iRacing's drawing of those tracks is not to scale along the lap (turn 1 at 8.5% of the drawing, 12% of the real lap). Where the corner data shows a drawing is out (six corners or more, half of them over 1.5% of the lap away), the outline is fitted to where the corners really are; other tracks are left as they are
+- Standings and Relative (modern look): a car number chip could grow into a tall block over the rows below. Chips now always stay on one line and inside their row
+
 ## 1.5.7
 
 ### New features

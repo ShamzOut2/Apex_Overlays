@@ -5,7 +5,7 @@ import type { OverlayDef } from '../lib/overlay';
 import { columns, enabledColumns, NAME_STYLES } from '../lib/settings';
 import { type Col, columnFitter, Table } from '../lib/table';
 import type { RelRow, Relative, Session } from '../lib/types';
-import { applyLook, COLUMN_STYLE_SETTINGS, driverCols, lookSettings, markersCell, markerSettings, extraCols, STRIPE_COLOR_SETTING, stripeColor, tireCell, privateQualifyingSetting } from './common';
+import { applyLook, COLUMN_STYLE_SETTINGS, driverCols, lookSettings, markersCell, markerSettings, extraCols, STRIPE_COLOR_SETTING, stripeColor, tireCell, privateQualifyingSetting, setTeamEvent } from './common';
 
 const COLS = [
   { id: 'pos', label: 'Class position — POS' },
@@ -127,6 +127,7 @@ export const relative: OverlayDef = {
         if (topic === 'session') return header.update(data as Session);
         if (topic !== 'relative') return;
         const rows = (data as Relative).rows;
+        setTeamEvent((data as Relative).teamRacing);
         const me = rows.findIndex((r) => r.isFocus);
         const slots: (RelRow | null)[] = [];
         for (let k = -ahead; k <= behind; k++) slots.push(me < 0 ? null : (rows[me + k] ?? null));
