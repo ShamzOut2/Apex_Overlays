@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 1.5.8
 
 ### New features
 - Standings and Relative: Driver column shows (Column style): driver names, team names in team races (endurance: iRacing's team events), or team names always. Short or full team names as set for the Team column; a car with no team name keeps its driver's
