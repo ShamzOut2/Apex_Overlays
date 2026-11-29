@@ -309,6 +309,10 @@ pub struct Engine {
     pub rival: Option<i64>,
     /// Your fastest lap in this car at this track, from iRacing: (car id, track id, seconds).
     pub iracing_best: Option<(i64, i64, f32)>,
+    /// Your best and optimal laps from iRacing's lap files (the car and track you are at), and
+    /// a count bumped when they change.
+    pub iracing_laps: (Option<crate::garage61::Reference>, Option<crate::garage61::Reference>),
+    pub iracing_laps_rev: u64,
     my_completed: i32,
     bookmarks_subsession: i64,
     /// The player's pit lane state this tick.
@@ -372,6 +376,8 @@ impl Engine {
             bookmarks: Default::default(),
             rival: None,
             iracing_best: None,
+            iracing_laps: (None, None),
+            iracing_laps_rev: 0,
             my_completed: -1,
             bookmarks_subsession: 0,
             pit_out: Default::default(),

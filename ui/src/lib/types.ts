@@ -458,6 +458,8 @@ export interface DeltaRefs {
   allTime: G61Reference | null;
   /** Your fastest lap here from iRacing (its shape from your own best here, else an even pace). */
   iracing?: G61Reference | null;
+  /** Your optimal lap from iRacing's lap file (best sectors joined). */
+  iracingOptimal?: G61Reference | null;
 }
 
 export interface Status {

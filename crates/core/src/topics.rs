@@ -189,9 +189,12 @@ impl Topic {
             Topic::Incidents => serde_json::to_string(&incidents_out(e)),
             Topic::Pit => serde_json::to_string(&e.pit_out),
             Topic::Safety => serde_json::to_string(&crate::safety::build(e)),
-            Topic::Delta => {
-                serde_json::to_string(&DeltaOut { session: e.laps.session.as_ref(), all_time: e.laps.all_time.as_ref(), iracing: iracing_reference(e) })
-            }
+            Topic::Delta => serde_json::to_string(&DeltaOut {
+                session: e.laps.session.as_ref(),
+                all_time: e.laps.all_time.as_ref(),
+                iracing: e.iracing_laps.0.clone().or_else(|| iracing_reference(e)),
+                iracing_optimal: e.iracing_laps.1.as_ref(),
+            }),
             Topic::Forecast => serde_json::to_string(&forecast(e)),
             Topic::Laptimes => serde_json::to_string(&laptimes(e)),
             Topic::Energy => serde_json::to_string(&energy_out(e)),
@@ -311,9 +314,11 @@ pub fn forecast(e: &Engine) -> ForecastOut {
 pub struct DeltaOut<'a> {
     pub session: Option<&'a crate::garage61::Reference>,
     pub all_time: Option<&'a crate::garage61::Reference>,
-    /// Your fastest lap here from iRacing: its time, with the shape (where on the lap the
-    /// time goes) of your own best lap here, or an even pace when there is none.
+    /// Your fastest lap here from iRacing: from its lap file (exact), else its time from the
+    /// Data API with the shape of your own best lap here (or an even pace).
     pub iracing: Option<crate::garage61::Reference>,
+    /// Your optimal lap from iRacing's lap file (best sectors put together).
+    pub iracing_optimal: Option<&'a crate::garage61::Reference>,
 }
 
 /// Your iRacing best as a reference lap for the delta (see `DeltaOut::iracing`).

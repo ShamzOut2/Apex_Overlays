@@ -99,6 +99,11 @@ pub enum Command {
     RivalAhead,
     /// Your fastest lap in a car at a track, from iRacing (car id, track id, seconds).
     SetIracingBest(i64, i64, Option<f32>),
+    /// Your best and optimal laps from iRacing's lap files for the car and track you are at.
+    SetIracingLaps {
+        best: Option<crate::garage61::Reference>,
+        optimal: Option<crate::garage61::Reference>,
+    },
 }
 
 pub struct Hub {
