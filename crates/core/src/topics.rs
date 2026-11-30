@@ -689,6 +689,17 @@ pub struct CarsOut<'a> {
     pub cars: Vec<CarDot<'a>>,
     /// Sector times of the focus car for the track map's sector colours.
     pub sector_times: SectorTimesOut<'a>,
+    /// Where a car has caused a yellow, or was given the meatball, until it clears.
+    pub flags: Vec<FlagMark>,
+}
+
+/// A flag on the track map: the car (`i`), where it happened (`p`, lap fraction), and
+/// `k`: "yellow" or "repair" (meatball).
+#[derive(Serialize)]
+pub struct FlagMark {
+    pub i: usize,
+    pub p: f32,
+    pub k: &'static str,
 }
 
 #[derive(Serialize)]
@@ -734,6 +745,17 @@ pub fn cars(e: &Engine) -> CarsOut<'_> {
                     pit: c.on_pit_road,
                     off: c.surface == surface::OFF_TRACK,
                 })
+            })
+            .collect(),
+        flags: e
+            .order
+            .iter()
+            .filter(|r| t.cars[r.idx].in_world() && (!alone || Some(r.idx) == me))
+            .flat_map(|r| {
+                let h = &e.hist[r.idx];
+                let y = h.yellow_at.map(|p| FlagMark { i: r.idx, p: round(p, 4), k: "yellow" });
+                let m = h.repair_at.map(|p| FlagMark { i: r.idx, p: round(p, 4), k: "repair" });
+                y.into_iter().chain(m)
             })
             .collect(),
     }

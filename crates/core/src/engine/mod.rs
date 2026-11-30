@@ -89,6 +89,10 @@ pub struct CarHist {
     pub laps_led_class: i32,
     /// Off track or stopped on track (i.e. causing a local yellow) until this session time.
     pub yellow_until: f64,
+    /// Where on the lap (fraction) the yellow it is causing happened, and where it was given
+    /// the meatball: for the track map, until the yellow clears or the flag is lowered.
+    pub yellow_at: Option<f32>,
+    pub repair_at: Option<f32>,
     speed_at: f64,
     speed_pct: f32,
     tick_at: f64,
@@ -1129,6 +1133,16 @@ impl Engine {
         if off_yellow || h.slow_since.is_some_and(|t| now - t > 1.5) {
             h.yellow_until = now + YELLOW_LINGER;
         }
+        h.yellow_at = if now >= h.yellow_until {
+            None
+        } else {
+            // Pinned where it happened; moved only if the car stops again somewhere else.
+            match h.yellow_at {
+                Some(p) if lap_metres(p, c.pct, track_km) < YELLOW_MOVED => Some(p),
+                _ => Some(c.pct),
+            }
+        };
+        h.repair_at = if c.session_flags & flags::REPAIR != 0 { h.repair_at.or(Some(c.pct)) } else { None };
         let black = c.session_flags & flags::BLACK != 0;
         if black {
             h.pen_pit |= c.on_pit_road;
@@ -1287,6 +1301,8 @@ impl Engine {
             }
             h.lane_on = on_pit;
             if !c.in_world() {
+                h.yellow_at = None;
+                h.repair_at = None;
                 continue;
             }
             if h.seen && c.lap_completed > h.prev_completed {
@@ -1459,6 +1475,14 @@ pub const YELLOW_LINGER: f64 = 5.0;
 /// for a second or two is not a danger to anyone.
 pub const OFF_YELLOW: f64 = 2.5;
 pub const OFF_SLOW: f32 = 12.0;
+/// A car still causing a yellow this far (m) from where it began: the yellow has moved with it.
+pub const YELLOW_MOVED: f32 = 400.0;
+
+/// Metres between two lap fractions, the short way round.
+fn lap_metres(a: f32, b: f32, track_km: f32) -> f32 {
+    let d = (a - b).rem_euclid(1.0);
+    d.min(1.0 - d) * track_km.max(0.5) * 1000.0
+}
 
 /// iRacing's strength-of-field formula.
 pub fn sof(irs: &[i32]) -> i32 {
@@ -1974,6 +1998,43 @@ pub(crate) mod tests {
         cfg.penalties = vec![crate::config::Penalty { customer_id: e.static_of(1).unwrap().user_id, kind: "sg".into(), seconds: 40.0, ..Default::default() }];
         e.set_config(cfg);
         assert_eq!(e.penalty(1).unwrap().0, "S&G 40s");
+    }
+
+    #[test]
+    fn flags_pinned_on_the_map_until_cleared() {
+        let mut e = engine(2, true);
+        let step = |e: &mut Engine, t: f64, pct: f32, surf: i32, flags: u32| {
+            e.tel.session_time = t;
+            place(e, 0, 3, 0.5 + t as f32 * 0.008);
+            place(e, 1, 3, pct);
+            e.tel.cars[1].surface = surf;
+            e.tel.cars[1].session_flags = flags;
+            e.tick();
+        };
+        for k in 0..10 {
+            step(&mut e, k as f64 * 0.25, 0.1 + k as f32 * 0.002, surface::ON_TRACK, 0);
+        }
+        assert_eq!((e.hist[1].yellow_at, e.hist[1].repair_at), (None, None));
+        // Spins into the gravel at 0.13 and is given the meatball.
+        for k in 0..4 {
+            step(&mut e, 3.0 + k as f64 * 0.1, 0.13, surface::OFF_TRACK, flags::REPAIR);
+        }
+        assert_eq!(e.hist[1].yellow_at, Some(0.13));
+        assert_eq!(e.hist[1].repair_at, Some(0.13));
+        // Rejoins and drives on: both stay where it happened while the yellow lingers.
+        step(&mut e, 4.0, 0.135, surface::ON_TRACK, flags::REPAIR);
+        assert_eq!(e.hist[1].yellow_at, Some(0.13));
+        let marks = crate::topics::cars(&e).flags;
+        assert_eq!(marks.iter().map(|m| (m.i, m.k)).collect::<Vec<_>>(), vec![(1, "yellow"), (1, "repair")]);
+        // Yellow cleared once back up to speed; the meatball until the flag is lowered.
+        for k in 0..40 {
+            step(&mut e, 4.25 + k as f64 * 0.25, 0.14 + k as f32 * 0.002, surface::ON_TRACK, flags::REPAIR);
+        }
+        assert_eq!(e.hist[1].yellow_at, None);
+        assert_eq!(e.hist[1].repair_at, Some(0.13));
+        step(&mut e, 15.0, 0.3, surface::ON_TRACK, 0);
+        assert_eq!(e.hist[1].repair_at, None);
+        assert!(crate::topics::cars(&e).flags.is_empty());
     }
 
     #[test]

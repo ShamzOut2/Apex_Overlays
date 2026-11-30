@@ -120,6 +120,14 @@ export interface Cars {
   sectors: number[];
   cars: CarDot[];
   sectorTimes: SectorTimes;
+  /** Where a car caused a yellow, or was given the meatball (`repair`), until it clears. */
+  flags?: FlagMark[];
+}
+
+export interface FlagMark {
+  i: number;
+  p: number;
+  k: 'yellow' | 'repair';
 }
 
 export interface SectorTime {
