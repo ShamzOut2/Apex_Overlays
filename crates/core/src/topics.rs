@@ -194,6 +194,9 @@ impl Topic {
                 all_time: e.laps.all_time.as_ref(),
                 iracing: e.iracing_laps.0.clone().or_else(|| iracing_reference(e)),
                 iracing_optimal: e.iracing_laps.1.as_ref(),
+                optimal_session: e.laps.optimal(false).map(|v| (v * 1000.0).round() / 1000.0),
+                optimal_all_time: e.laps.optimal(true).map(|v| (v * 1000.0).round() / 1000.0),
+                improved: e.laps.improved.map(|(n, kind, lap_time)| Improved { n, kind, lap_time }),
             }),
             Topic::Forecast => serde_json::to_string(&forecast(e)),
             Topic::Laptimes => serde_json::to_string(&laptimes(e)),
@@ -319,6 +322,21 @@ pub struct DeltaOut<'a> {
     pub iracing: Option<crate::garage61::Reference>,
     /// Your optimal lap from iRacing's lap file (best sectors put together).
     pub iracing_optimal: Option<&'a crate::garage61::Reference>,
+    /// Your optimal lap from clean laps (best sectors summed): this session, and ever.
+    pub optimal_session: Option<f64>,
+    pub optimal_all_time: Option<f64>,
+    /// The last lap that beat a best you had (for the delta bar's flash).
+    pub improved: Option<Improved>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Improved {
+    /// Counts up with each one.
+    pub n: u64,
+    /// "session" or "allTime" (a personal best).
+    pub kind: &'static str,
+    pub lap_time: f64,
 }
 
 /// Your iRacing best as a reference lap for the delta (see `DeltaOut::iracing`).
@@ -574,6 +592,9 @@ pub struct PlayerOut {
     pub lap: i32,
     pub lap_pct: f32,
     pub lap_time: f32,
+    /// Seconds into this lap counted from when you crossed the line, as your reference laps
+    /// are recorded (the delta bar's clock). None on an out lap.
+    pub lap_clock: Option<f32>,
     pub last_lap: Option<f32>,
     pub best_lap: Option<f32>,
     pub delta_best: Option<f32>,
@@ -618,6 +639,7 @@ pub fn player(e: &Engine) -> PlayerOut {
         lap: t.lap,
         lap_pct: round(t.lap_dist_pct, 4),
         lap_time: r3(t.lap_current_time),
+        lap_clock: e.laps.lap_clock(t).map(r3),
         last_lap: opt_time(t.lap_last_time),
         best_lap: opt_time(t.lap_best_time),
         delta_best: t.delta_best_ok.then(|| r3(t.delta_best)),

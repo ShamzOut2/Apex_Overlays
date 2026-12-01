@@ -22,9 +22,9 @@ export const delta: OverlayDef = {
   kind: 'delta',
   name: 'Delta bar',
   description:
-    'Live delta to your best lap (this session or all time): the gap, a bar, your predicted lap time and whether you are gaining or losing.',
+    'Live delta to your best lap (this session or all time): the gap, a bar, your predicted lap time and whether you are gaining or losing. Your optimal lap from clean laps, and a flash when you beat your best.',
   topics: ['player', 'delta', 'status'],
-  size: [420, 96],
+  size: [420, 112],
   commonDefaults: { hideWhenNotDriving: true },
   settings: [
     {
@@ -42,6 +42,18 @@ export const delta: OverlayDef = {
       help: 'All-time bests are laps you drove with Apex Overlays running, kept per car and track. iRacing: your fastest lap from iRacing’s own lap files (Documents\\iRacing\\lapfiles), read with no setup and timed every 2 m round the lap. With no lap file, the time from iRacing’s records (needs the iRacing login: League builder → Import from iRacing), its shape taken from your own best lap here, or an even pace. Optimal: iRacing’s best sectors joined into one lap',
     },
     { key: 'showRef', label: 'Reference lap (who and what time)', type: 'bool', default: true, group: 'What to show' },
+    {
+      key: 'showOptimal',
+      label: 'Optimal lap (clean laps, best sectors)',
+      type: 'select',
+      default: 'session',
+      options: [['off', 'Off'], ['session', 'This session'], ['allTime', 'All time (this car and track)'], ['both', 'Both']],
+      group: 'What to show',
+      help: 'Your best time in each sector from clean laps, added up: the lap you could do',
+    },
+    { key: 'flashBest', label: 'Flash when you beat your best', type: 'select', default: 'pb', options: [['pb', 'Personal best (all time)'], ['any', 'Personal or session best'], ['off', 'Off']], group: 'Best lap flash' },
+    { key: 'flashColor', when: (v) => v.flashBest !== 'off', label: 'Flash colour', type: 'color', default: '#b84dff', group: 'Best lap flash' },
+    { key: 'flashSeconds', when: (v) => v.flashBest !== 'off', label: 'Flash for', type: 'number', default: 5, min: 1, max: 20, unit: 's', group: 'Best lap flash' },
     { key: 'showPredicted', label: 'Predicted lap time', type: 'bool', default: true, group: 'What to show' },
     { key: 'showTrend', label: 'Gaining / losing arrow', type: 'bool', default: true, group: 'What to show' },
     { key: 'showBar', label: 'Delta bar', type: 'bool', default: true, group: 'What to show' },
@@ -60,6 +72,7 @@ export const delta: OverlayDef = {
     style(root, '--faster', s.fasterColor as string);
     style(root, '--slower', s.slowerColor as string);
     style(root, '--bar-h', `${s.barHeight}px`);
+    style(root, '--pb', (s.flashColor as string) || '#b84dff');
     toggle(root, 'faster-right', s.fasterSide === 'right');
 
     const top = h('div', 'dl-top');
@@ -71,13 +84,42 @@ export const delta: OverlayDef = {
     const fill = h('div', 'dl-fill');
     bar.append(fill);
     const ref = h('div', 'dl-ref');
-    root.append(top, bar, ref);
+    const opt = h('div', 'dl-opt');
+    root.append(top, bar, ref, opt);
+    show(opt, false);
     show(bar, !!s.showBar);
     show(pred, !!s.showPredicted);
     show(trend, !!s.showTrend);
     show(ref, !!s.showRef);
 
     let mine: DeltaRefs | null = null;
+    /** The best-lap flash: the last improvement seen, and until when it shows. */
+    let seenImproved: number | null = null;
+    let flashUntil = 0;
+    let flashText = '';
+    let flashTimer = 0;
+    const onRefs = (d: DeltaRefs) => {
+      const imp = d.improved;
+      // The first message only tells where the count stands.
+      if (imp && seenImproved != null && imp.n > seenImproved && (s.flashBest === 'any' || (s.flashBest !== 'off' && imp.kind === 'allTime'))) {
+        flashUntil = performance.now() + (s.flashSeconds as number) * 1000;
+        flashText = `${imp.kind === 'allTime' ? 'PERSONAL BEST' : 'SESSION BEST'} ${f.lapTime(imp.lapTime)}`;
+        toggle(root, 'pb', true);
+        clearTimeout(flashTimer);
+        flashTimer = window.setTimeout(() => {
+          toggle(root, 'pb', false);
+          flashText = '';
+        }, (s.flashSeconds as number) * 1000);
+      }
+      seenImproved = imp?.n ?? seenImproved ?? 0;
+      mine = d;
+      const parts: string[] = [];
+      const o = s.showOptimal;
+      if ((o === 'session' || o === 'both') && d.optimalSession) parts.push(`${o === 'both' ? 'Optimal (session)' : 'Optimal'} ${f.lapTime(d.optimalSession)}`);
+      if ((o === 'allTime' || o === 'both') && d.optimalAllTime) parts.push(`${o === 'both' ? 'Optimal (ever)' : 'Optimal'} ${f.lapTime(d.optimalAllTime)}`);
+      text(opt, parts.join(' · '));
+      show(opt, parts.length > 0);
+    };
     let editing = false;
     let lap = -1;
     let invalid = true;
@@ -127,7 +169,8 @@ export const delta: OverlayDef = {
       text(trend, Math.abs(change) < 0.01 ? '' : change < 0 ? '▼' : '▲');
       toggle(trend, 'gain', change < 0);
       toggle(trend, 'loss', change > 0);
-      text(ref, p.ref ? `vs ${p.label.replace(/ · $/, '')} ${f.lapTime(p.ref.lapTime)}${p.note ? ' *' : ''}` : `No reference lap: ${p.note}`);
+      const flashing = flashText && performance.now() < flashUntil;
+      text(ref, flashing ? flashText : p.ref ? `vs ${p.label.replace(/ · $/, '')} ${f.lapTime(p.ref.lapTime)}${p.note ? ' *' : ''}` : `No reference lap: ${p.note}`);
       ref.title = p.note;
     };
 
@@ -140,9 +183,12 @@ export const delta: OverlayDef = {
         history.length = 0;
       }
       if (pl.onPitRoad || !pl.onTrack) invalid = true;
-      const live = p.ref && !invalid && pl.lapTime > 0 ? pl.lapTime - refAt(p.ref, pl.lapPct) : null;
-      // Just after the line iRacing's lap timer still shows the previous lap's time for a
-      // moment: keep the last delta rather than flash a delta of a whole lap.
+      // Time into the lap from the moment you crossed the line, counted as the reference laps
+      // were recorded, so the delta at the line is the gap between the lap times. (iRacing's
+      // own lap timer runs a little apart from where the car is, and shows the previous lap's
+      // time for a moment after the line.)
+      const clock = pl.lapClock === undefined ? (pl.lapTime > 0 ? pl.lapTime : null) : pl.lapClock;
+      const live = p.ref && !invalid && clock != null ? clock - refAt(p.ref, pl.lapPct) : null;
       if (live != null && p.ref && pl.lapPct < 0.1 && live > p.ref.lapTime * 0.5) return;
       draw(live, p);
     };
@@ -150,13 +196,17 @@ export const delta: OverlayDef = {
     const sample = () => {
       if (!(editing || preview) || ctx.latest.player?.onTrack) return;
       draw(-0.234, { ref: { driver: '', lapTime: 92.481, source: 'allTime', times: [] }, label: 'My all-time best', note: '' });
+      if (s.showOptimal !== 'off' && !mine?.optimalSession && !mine?.optimalAllTime) {
+        text(opt, 'Optimal 1:31.906');
+        show(opt, true);
+      }
       text(trend, '▼');
       toggle(trend, 'gain', true);
     };
 
     return {
       update(topic, data) {
-        if (topic === 'delta') mine = data as DeltaRefs;
+        if (topic === 'delta') onRefs(data as DeltaRefs);
         if (topic === 'status') editing = !!(data as Status).editMode;
         if (topic === 'player') onPlayer(data as Player);
         sample();

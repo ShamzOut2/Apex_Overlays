@@ -595,6 +595,14 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dl-bar::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--dim); }
 .dl-fill { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: left center; transform: scaleX(0); background: var(--tone); transition: transform 0.08s linear; }
 .dl-ref { font-size: 0.8em; color: var(--dim); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-opt { font-size: 0.8em; color: var(--dim); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+/* A new best lap: the delta, bar and best line in purple, the panel pulsing. */
+.panel.delta.pb { --tone: var(--pb, #b84dff); animation: dl-pb 0.45s ease-in-out infinite alternate; }
+.panel.delta.pb .dl-ref { color: var(--pb, #b84dff); font-weight: 800; letter-spacing: 0.04em; }
+@keyframes dl-pb {
+  from { box-shadow: inset 0 0 0 2px var(--pb, #b84dff), inset 0 0 0 999px color-mix(in srgb, var(--pb, #b84dff) 18%, transparent); }
+  to { box-shadow: inset 0 0 0 2px transparent, inset 0 0 0 999px transparent; }
+}
 
 /* SLOW: a car serving a slow-down penalty (iRacing's furled black flag). */
 .slow-tag { display: inline-flex; align-items: center; justify-content: center; padding: 0.3em 0.32em 0.3em 0.36em; border-radius: 3px; background: #ff9f1a; color: #111; font-size: 0.72em; font-weight: 800; letter-spacing: 0.04em; line-height: 1; text-box: trim-both cap alphabetic; text-shadow: none; flex: none; }

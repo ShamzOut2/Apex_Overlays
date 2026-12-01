@@ -82,6 +82,8 @@ export interface Player {
   lap: number;
   lapPct: number;
   lapTime: number;
+  /** Seconds into this lap from when you crossed the line (the delta bar's clock); null on an out lap. */
+  lapClock?: number | null;
   lastLap: number | null;
   bestLap: number | null;
   deltaBest: number | null;
@@ -470,6 +472,11 @@ export interface DeltaRefs {
   iracing?: G61Reference | null;
   /** Your optimal lap from iRacing's lap file (best sectors joined). */
   iracingOptimal?: G61Reference | null;
+  /** Your optimal lap from clean laps (best sectors summed): this session, and ever. */
+  optimalSession?: number | null;
+  optimalAllTime?: number | null;
+  /** The last lap that beat a best you had: `n` counts up with each. */
+  improved?: { n: number; kind: 'session' | 'allTime'; lapTime: number } | null;
 }
 
 export interface Status {

@@ -11,10 +11,13 @@ Each version groups its changes under `### New features`, `### Improvements` and
 - Lap races show laps left, not time: the session's time / laps left and the lap counter (Lap 12/20) go by whatever ends the session. iRacing gives most lap races a time cap as well; the app now works out which comes first at racing pace and counts down the laps (the time in timed races, as before)
 - Theme: your car on the track map can have a colour of its own (Theme → Colours), apart from the highlight colour used in the standings and relative. A track map can still pick its own in its settings
 - Theme: the settings window can have an accent colour of its own (Theme → Settings window), apart from the overlays' accent. Kept when you pick a preset
+- Delta bar: your optimal lap, the best time you have driven in each sector on clean laps added up, this session, ever (this car and track) or both (What to show → Optimal lap)
+- Delta bar: flashes purple when you beat your best: a personal best, or a session best too (Best lap flash). The new time shows in the bar while it flashes
 
 ### Fixes
 - Fuel: a safety car no longer makes the calculator ask for too little fuel in timed races. The laps left were worked out from the leader's last few laps, so after a few laps behind the safety car the race looked laps shorter than it would be once it went green. Laps under a caution or safety car (and through the pits) are now left out of the leader's pace, your lap time and the race length; the race is planned at racing pace, so a caution still out only leaves fuel spare. Caution laps no longer go into the fuel kept for this car and track either. In iRacing and Le Mans Ultimate (its full course yellow and safety car)
 - Session: the estimated laps left and race length in timed races leave laps behind the safety car out of the leader's pace too
+- Delta bar: the delta jumped at the line, to a gap other than the one it showed just before. It timed your lap with iRacing's lap timer but your best laps by the moment the lap counter turned over, and the two run apart. Both now count from the moment you crossed the line (placed between the two ticks either side of it), so the delta at the line is the gap between your lap and your best
 
 ## 1.5.8
 

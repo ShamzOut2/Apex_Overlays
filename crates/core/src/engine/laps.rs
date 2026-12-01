@@ -20,8 +20,24 @@ pub struct LapRecorder {
     combo: String,
     session_key: (i64, i32),
     lap: i32,
-    /// Session time when the lap in progress began (the lap counter ticking over).
+    /// Session time the lap in progress began: when the car crossed the line, worked out
+    /// between the ticks either side of it. The live delta and the recorded laps both count
+    /// from it, so the delta at the line is the gap between the lap times.
     lap_start: f64,
+    /// `lap_start` was seen (the line crossed while driving), so the lap clock runs.
+    clock_ok: bool,
+    /// The last tick: session time, lap distance and lap, to place the line between ticks.
+    prev: Option<(f64, f32, i32)>,
+    /// Sector starts (lap fractions, beginning with 0) for the optimal lap.
+    starts: Vec<f32>,
+    /// Your best time in each sector from clean laps: this session and ever (this car and
+    /// track, kept on disk). The optimal lap is their sum.
+    pub best_sectors: Vec<Option<f64>>,
+    pub best_sectors_ever: Vec<Option<f64>>,
+    /// A lap that beat a best you already had: how many so far, which best ("session" or
+    /// "allTime") and the lap time. Only bests that replaced an earlier one count.
+    pub improved: Option<(u64, &'static str, f64)>,
+    improved_n: u64,
     /// (lap distance, seconds into the lap) of the lap in progress.
     samples: Vec<(f32, f32)>,
     valid: bool,
@@ -76,6 +92,18 @@ pub fn resample(samples: &[(f32, f32)], lap_time: f32) -> Option<Vec<f32>> {
     Some(out)
 }
 
+/// Seconds spent in each sector of a lap (`times` as `Reference::times`, `starts` the sector
+/// starts beginning with 0).
+pub fn sector_times(times: &[f32], starts: &[f32]) -> Vec<f64> {
+    let n = times.len().saturating_sub(1).max(1);
+    let at = |x: f32| -> f64 {
+        let x = x.clamp(0.0, 1.0) * n as f32;
+        let i = (x as usize).min(n - 1);
+        (times[i] + (times[(i + 1).min(n)] - times[i]) * (x - i as f32)) as f64
+    };
+    (0..starts.len()).map(|k| at(starts.get(k + 1).copied().unwrap_or(1.0)) - at(starts[k])).collect()
+}
+
 /// A reference lap that makes sense: starts at 0, keeps rising, and reaches each part of the
 /// lap in a believable share of the lap time. Laps recorded before 0.9.6 could take the
 /// previous lap's time for their first moments (iRacing's lap timer resets a little after the
@@ -122,7 +150,16 @@ impl LapRecorder {
                 }
             }
             self.session = None;
+            self.best_sectors = vec![None; self.starts.len()];
+            self.best_sectors_ever = self.load_sectors();
             self.restart(t.lap);
+            self.revision += 1;
+        }
+        let starts = crate::engine::sectors::SectorTracker::starts_from(&info.sectors);
+        if starts != self.starts {
+            self.starts = starts;
+            self.best_sectors = vec![None; self.starts.len()];
+            self.best_sectors_ever = self.load_sectors();
             self.revision += 1;
         }
         let key = (info.subsession_id, t.session_num);
@@ -131,6 +168,7 @@ impl LapRecorder {
             if self.session.take().is_some() {
                 self.revision += 1;
             }
+            self.best_sectors = vec![None; self.starts.len()];
             self.restart(t.lap);
         }
         if self.pending.as_ref().is_some_and(|(_, at, _)| t.session_time - at >= SETTLE) {
@@ -140,6 +178,7 @@ impl LapRecorder {
         }
         if !t.driving() {
             self.restart(t.lap);
+            self.prev = None;
             return;
         }
         if t.lap != self.lap {
@@ -147,10 +186,22 @@ impl LapRecorder {
                 self.pending = Some((std::mem::take(&mut self.samples), t.session_time, self.valid));
             }
             self.restart(t.lap);
-            self.lap_start = t.session_time;
+            // The line lies between the last tick of the old lap and this one: at the share
+            // of that distance before it (a tick is 1/60 s, a few metres at speed).
+            self.lap_start = match self.prev {
+                Some((pt, pp, pl)) if pl == t.lap - 1 && pp > 0.9 && t.lap_dist_pct < 0.1 && t.session_time > pt => {
+                    let before = 1.0 - pp;
+                    let share = before / (before + t.lap_dist_pct).max(1e-6);
+                    pt + (t.session_time - pt) * share as f64
+                }
+                _ => t.session_time,
+            };
+            self.clock_ok = true;
         }
+        self.prev = Some((t.session_time, t.lap_dist_pct, t.lap));
         let surf = me.map(|i| t.cars[i].surface).unwrap_or(surface::ON_TRACK);
-        if t.on_pit_road || surf == surface::OFF_TRACK || surf == surface::NOT_IN_WORLD {
+        // A lap counts only from a line crossing seen while driving: its clock starts there.
+        if t.on_pit_road || surf == surface::OFF_TRACK || surf == surface::NOT_IN_WORLD || !self.clock_ok {
             self.valid = false;
         }
         // Time into the lap by the sim clock from the moment the lap began: iRacing's own lap
@@ -169,6 +220,38 @@ impl LapRecorder {
         self.lap = lap;
         self.samples.clear();
         self.valid = true;
+        self.clock_ok = false;
+    }
+
+    /// Seconds into the lap in progress, from the moment the line was crossed (None until
+    /// the line has been crossed while driving: an out lap, or just after a reset).
+    pub fn lap_clock(&self, t: &Telemetry) -> Option<f32> {
+        (self.clock_ok && t.lap == self.lap && t.driving()).then(|| (t.session_time - self.lap_start).max(0.0) as f32)
+    }
+
+    /// The best sectors summed: your optimal lap from clean laps (this session, or ever).
+    pub fn optimal(&self, ever: bool) -> Option<f64> {
+        let b = if ever { &self.best_sectors_ever } else { &self.best_sectors };
+        (!b.is_empty() && b.iter().all(Option::is_some)).then(|| b.iter().flatten().sum())
+    }
+
+    fn sectors_file(&self) -> Option<PathBuf> {
+        self.dir.as_ref().map(|d| d.join(format!("{}-sectors.json", self.combo)))
+    }
+
+    /// Best sectors ever for this car and track, if saved with the same sector starts; else
+    /// those of the all-time best lap.
+    fn load_sectors(&self) -> Vec<Option<f64>> {
+        let saved =
+            self.sectors_file().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|s| serde_json::from_str::<(Vec<f32>, Vec<Option<f64>>)>(&s).ok());
+        match saved {
+            Some((starts, best)) if starts == self.starts && best.len() == starts.len() => best,
+            _ => self
+                .all_time
+                .as_ref()
+                .map(|r| sector_times(&r.times, &self.starts).into_iter().map(Some).collect())
+                .unwrap_or_else(|| vec![None; self.starts.len()]),
+        }
     }
 
     /// A full lap: kept as the last lap (for the corner times), and if clean, as the session
@@ -187,7 +270,38 @@ impl LapRecorder {
         if !valid {
             return;
         }
+        // Best sectors from this clean lap.
+        let mut ever_changed = false;
+        if self.best_sectors.len() == self.starts.len() && self.best_sectors_ever.len() == self.starts.len() {
+            for (k, v) in sector_times(&times, &self.starts).into_iter().enumerate() {
+                if self.best_sectors[k].is_none_or(|b| v < b) {
+                    self.best_sectors[k] = Some(v);
+                }
+                if self.best_sectors_ever[k].is_none_or(|b| v < b) {
+                    self.best_sectors_ever[k] = Some(v);
+                    ever_changed = true;
+                }
+            }
+            self.revision += 1;
+        }
+        if ever_changed {
+            if let (Some(f), Ok(json)) = (self.sectors_file(), serde_json::to_string(&(&self.starts, &self.best_sectors_ever))) {
+                if let Some(d) = f.parent() {
+                    let _ = std::fs::create_dir_all(d);
+                }
+                let _ = std::fs::write(f, json);
+            }
+        }
         let r = |source: &str| Reference { driver: driver.to_string(), lap_time: lap_time as f64, source: source.into(), times: times.clone() };
+        let lap = lap_time as f64;
+        if self.session.as_ref().is_some_and(|s| lap < s.lap_time) {
+            self.improved_n += 1;
+            self.improved = Some((self.improved_n, "session", lap));
+        }
+        if self.all_time.as_ref().is_some_and(|s| lap < s.lap_time) {
+            self.improved_n += 1;
+            self.improved = Some((self.improved_n, "allTime", lap));
+        }
         if self.session.as_ref().is_none_or(|s| (lap_time as f64) < s.lap_time) {
             self.session = Some(r("session"));
             self.revision += 1;
@@ -260,6 +374,94 @@ mod tests {
         again.update(&t, &info, "Me");
         assert!(again.session.is_none());
         assert!((again.all_time.as_ref().unwrap().lap_time - 98.0).abs() < 0.01);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delta_at_the_line_is_the_gap_between_lap_times() {
+        use crate::model::SessionInfo;
+        let dir = std::env::temp_dir().join(format!("apex-laps-line-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut rec = LapRecorder::new(Some(dir.clone()));
+        let mut info = SessionInfo::parse("WeekendInfo:\n TrackID: 7\nDriverInfo:\n DriverCarIdx: 0\n Drivers:\n - CarIdx: 0\n   UserName: Me\n   CarID: 33\n");
+        info.sectors = vec![0.0, 1.0 / 3.0, 2.0 / 3.0];
+        let mut t = Telemetry { is_on_track: true, player_idx: 0, ..Default::default() };
+        t.cars[0].surface = surface::ON_TRACK;
+        // Laps by their sector times; the line never falls on a tick.
+        let laps: [[f64; 3]; 4] = [[33.0, 33.0, 34.0], [33.0, 33.0, 34.0], [32.0, 34.0, 33.0], [34.0, 32.0, 33.5]];
+        let ends: Vec<f64> = laps
+            .iter()
+            .scan(7.3, |acc, l| {
+                *acc += l.iter().sum::<f64>();
+                Some(*acc)
+            })
+            .collect();
+        let at = |time: f64| -> Option<(i32, f32)> {
+            let mut start = 7.3;
+            for (k, l) in laps.iter().enumerate() {
+                if time < ends[k] {
+                    let mut into = time - start;
+                    for (j, sec) in l.iter().enumerate() {
+                        if into < *sec {
+                            return Some((k as i32 + 1, ((j as f64 + into / sec) / 3.0) as f32));
+                        }
+                        into -= sec;
+                    }
+                }
+                start = ends[k];
+            }
+            None
+        };
+        let dt = 1.0 / 60.0;
+        let mut now = 7.3 + 0.0041;
+        let mut ref_last: Option<Vec<f32>> = None;
+        let mut before_line: Option<(f32, f32)> = None;
+        let mut events = vec![];
+        while let Some((lap, pct)) = at(now) {
+            if lap > 1 && t.lap != lap {
+                t.lap_last_time = laps[(lap - 2) as usize].iter().sum::<f64>() as f32;
+            }
+            t.lap = lap;
+            t.lap_dist_pct = pct;
+            t.session_time = now;
+            rec.update(&t, &info, "Me");
+            if let Some(ev) = rec.improved.filter(|e| events.last() != Some(&e.0)) {
+                events.push(ev.0);
+            }
+            // The last tick of lap 4 before the line, against the best lap (lap 3).
+            if lap == 4 {
+                ref_last = rec.session.as_ref().map(|r| r.times.clone());
+                before_line = rec.lap_clock(&t).map(|c| (pct, c));
+            }
+            now += dt;
+        }
+        // Let lap 4's official time settle.
+        t.lap = 5;
+        t.lap_dist_pct = 0.01;
+        t.lap_last_time = 99.5;
+        for _ in 0..90 {
+            now += dt;
+            t.session_time = now;
+            rec.update(&t, &info, "Me");
+        }
+        let (pct, clock) = before_line.unwrap();
+        let times = ref_last.unwrap();
+        let n = times.len() - 1;
+        let x = pct * n as f32;
+        let i = (x as usize).min(n - 1);
+        let reference = times[i] + (times[i + 1] - times[i]) * (x - i as f32);
+        // Lap 4 (99.5 s) against lap 3 (99 s): +0.5 at the line, not a jump to it.
+        let delta = clock - reference;
+        assert!((delta - 0.5).abs() < 0.02, "delta at the line {delta}");
+        assert!((rec.session.as_ref().unwrap().lap_time - 99.0).abs() < 1e-3);
+        // Lap 3 beat the session and the all-time best (lap 2's 100 s); lap 4 nothing.
+        assert_eq!(rec.improved.map(|i| (i.1, (i.2 * 1000.0).round())), Some(("allTime", 99000.0)));
+        assert_eq!(events.len(), 1, "{:?} {:?}", events, rec.improved);
+        // Optimal from the best sectors of clean laps: 32 + 32 + 33.
+        let opt = rec.optimal(false).unwrap();
+        assert!((opt - 97.0).abs() < 0.05, "{opt}");
+        assert!((rec.optimal(true).unwrap() - opt).abs() < 1e-9);
+        assert!(dir.join("33-7-sectors.json").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
