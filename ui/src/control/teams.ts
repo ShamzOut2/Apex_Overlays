@@ -2,6 +2,7 @@
 // drives for each, and teams kept in step across leagues. Opened from the League builder;
 // edits the same league. A driver's team is their roster Team field.
 
+import { colourInput } from './colorPicker';
 import { h } from '../lib/dom';
 import type { DriverOverride, League, LeagueTeam } from '../lib/types';
 import { selectedLeague, selectLeague } from './leagues';
@@ -193,7 +194,7 @@ function btn(label: string, fn: () => void, cls = '', title = '') {
   return b;
 }
 
-function pickFile(accept: string): Promise<File | null> {
+export function pickFile(accept: string): Promise<File | null> {
   return new Promise((resolve) => {
     const i = document.createElement('input');
     i.type = 'file';
@@ -264,7 +265,7 @@ export function arrowNav(container: HTMLElement) {
 
 // -- sign-up sheet ----------------------------------------------------------------------------
 
-function csvDialog(l: League, done: (msg: string) => void) {
+export function csvDialog(l: League, done: (msg: string) => void) {
   pickFile('.csv,text/csv,.txt').then(async (file) => {
     if (!file) return;
     let sheet: { headers: string[]; rows: string[][] };
@@ -408,14 +409,11 @@ function teamCard(l: League, t: LeagueTeam, i: number, rerender: () => void): HT
     t.short = short.value.trim();
     changed();
   };
-  const color = h('input') as HTMLInputElement;
-  color.type = 'color';
-  color.value = t.color || '#3a4150';
-  color.title = 'Team colour';
-  color.onchange = () => {
-    t.color = color.value;
+  const color = colourInput(t.color || '#3a4150', (hex, done) => {
+    if (!done) return;
+    t.color = hex;
     changed();
-  };
+  }, { title: 'Team colour' });
   const row = h('div', 'row');
   row.append(short, color);
   if (t.color) row.append(btn('No colour', () => ((t.color = ''), changed()), 'mini', 'Use the class colour instead'));

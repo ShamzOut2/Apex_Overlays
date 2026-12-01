@@ -49,11 +49,19 @@ impl Resolver {
             color: parse_color(&c.color).unwrap_or(0xffffff),
             order: i as f32,
         };
-        // A main class picked for the driver on the league roster wins over the rules.
+        // A main class picked for the driver on the league roster wins over the rules; "—"
+        // picked there is no main class at all.
         if let Some(o) = league.driver_overrides.iter().find(|o| o.customer_id == d.user_id && !o.class_id.is_empty()) {
+            if o.class_id == NO_CLASS {
+                return ClassKey { id: "none".into(), name: "No class".into(), color: 0x888888, order: 950.0 };
+            }
             if let Some((i, c)) = league.classes.iter().enumerate().find(|(_, c)| c.id == o.class_id) {
                 return key(i, c);
             }
+        }
+        // A class tag in front of the name, "(P) Dave Price": the class it names.
+        if let Some((i, c)) = class_from_tag(&league.classes, &d.name) {
+            return key(i, c);
         }
         for (i, c) in league.classes.iter().enumerate() {
             if matches(c, d) {
@@ -102,10 +110,38 @@ impl Resolver {
         if let Some(o) = self.league.as_ref().and_then(|l| l.driver_overrides.iter().find(|o| o.customer_id == d.user_id)) {
             let name = if o.display_name.is_empty() { clean(&d.name) } else { o.display_name.clone() };
             let team = if o.team_name.is_empty() { d.team_name.clone() } else { o.team_name.clone() };
-            return (name, team, o.hidden);
+            // No class at all ("—" and no 2nd class): off the overlays unless the league shows them.
+            let unclassed = o.class_id == NO_CLASS && o.class2_id.is_empty() && !self.league.as_ref().is_some_and(|l| l.show_unclassed);
+            return (name, team, o.hidden || unclassed);
         }
         (clean(&d.name), d.team_name.clone(), false)
     }
+}
+
+/// A roster's "—" in the Class column: no main class, whatever the rules say.
+pub const NO_CLASS: &str = "-";
+
+/// The class a tag in a driver's name puts them in: "(P) Dave Price", "Dave Price (PA)". The
+/// tag names the class (its name, or an entry in its iRacing classes), or its initials: P is
+/// Pro, SP Semi-Pro, PA Pro-Am, AM Am, G Gold, S Silver, B Bronze.
+fn class_from_tag<'a>(classes: &'a [LeagueClass], name: &str) -> Option<(usize, &'a LeagueClass)> {
+    let start = name.find('(')?;
+    let end = start + name[start..].find(')')?;
+    let tag: String = name[start + 1..end].chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_uppercase();
+    if tag.is_empty() {
+        return None;
+    }
+    let squash = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_uppercase();
+    let initials = |s: &str| {
+        let words: Vec<&str> = s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+        // "Am" is AM, not A: a one-word name is its first two letters as well.
+        match words.as_slice() {
+            [one] => vec![one.chars().take(1).collect::<String>().to_uppercase(), one.chars().take(2).collect::<String>().to_uppercase()],
+            many => vec![many.iter().filter_map(|w| w.chars().next()).collect::<String>().to_uppercase()],
+        }
+    };
+    let by = |f: &dyn Fn(&LeagueClass) -> bool| classes.iter().enumerate().find(|(_, c)| f(c));
+    by(&|c| squash(&c.name) == tag || c.rules.iracing_class_names.iter().any(|n| squash(n) == tag)).or_else(|| by(&|c| initials(&c.name).contains(&tag)))
 }
 
 /// A name without the class tags leagues add in brackets: "(P) Max Power", "(PA)Max Power"
@@ -134,6 +170,7 @@ fn matches(c: &LeagueClass, d: &Driver) -> bool {
     r.car_ids.contains(&d.car_id)
         || r.customer_ids.contains(&d.user_id)
         || r.iracing_class_ids.contains(&d.class_id)
+        || r.iracing_class_names.iter().any(|p| !d.class_name.is_empty() && glob(p, &d.class_name))
         || r.car_numbers.iter().any(|n| n.trim() == d.car_number)
         || r.car_names.iter().any(|p| glob(p, &d.car_name) || glob(p, &d.car_short) || glob(p, &d.car_path))
         || r.team_names.iter().any(|p| glob(p, &d.team_name))
@@ -271,6 +308,39 @@ mod tests {
         assert_eq!(r.class_of(&d(8)).name, "Pro");
         let l = r.league().unwrap();
         assert!(l.classes.iter().all(|c| c.role.is_empty()));
+    }
+
+    #[test]
+    fn classes_by_iracing_class_name_name_tag_or_none() {
+        let class = |id: &str, name: &str, ir: &[&str]| LeagueClass {
+            id: id.into(),
+            name: name.into(),
+            color: "#fff".into(),
+            rules: ClassRules { iracing_class_names: ir.iter().map(|s| s.to_string()).collect(), ..Default::default() },
+            ..Default::default()
+        };
+        let league = League {
+            classes: vec![class("gt3", "GT3", &["GT3*"]), class("pro", "Pro", &[]), class("pa", "Pro-Am", &[]), class("am", "Am", &[])],
+            driver_overrides: vec![
+                DriverOverride { customer_id: 9, class_id: NO_CLASS.into(), ..Default::default() },
+                DriverOverride { customer_id: 10, class_id: NO_CLASS.into(), class2_id: "am".into(), ..Default::default() },
+            ],
+            ..Default::default()
+        };
+        let r = Resolver::new(Some(league.clone()));
+        let d = |id: i64, name: &str, class: &str| Driver { user_id: id, name: name.into(), class_name: class.into(), ..Default::default() };
+        assert_eq!(r.class_of(&d(1, "Max", "GT3 Class")).id, "lggt3");
+        // Name tags: the class's initials, or its name.
+        assert_eq!(r.class_of(&d(2, "(P) Dave Price", "GT3 Class")).id, "lgpro");
+        assert_eq!(r.class_of(&d(3, "(PA) Mat Gatter", "")).id, "lgpa");
+        assert_eq!(r.class_of(&d(4, "Jo Am (AM)", "")).id, "lgam");
+        assert_eq!(r.class_of(&d(5, "(Pro-Am) Jo", "")).id, "lgpa");
+        // "—" on the roster: no class; with no 2nd class either, off the overlays.
+        assert_eq!(r.class_of(&d(9, "(P) Safety Car", "GT3 Class")).id, "none");
+        assert!(r.display(&d(9, "Safety Car", "")).2);
+        assert!(!r.display(&d(10, "Rookie", "")).2);
+        let shown = Resolver::new(Some(League { show_unclassed: true, ..league }));
+        assert!(!shown.display(&d(9, "Safety Car", "")).2);
     }
 
     #[test]

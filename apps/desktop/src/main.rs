@@ -21,6 +21,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 const SETTINGS: &str = "settings";
 const UPDATE_PROMPT: &str = "update-prompt";
 const CLOSE_PROMPT: &str = "close-prompt";
+const SPLASH: &str = "splash";
 const PREFIX: &str = "ov-";
 
 /// Pending (position, size) of an overlay window, in logical pixels.
@@ -124,6 +125,36 @@ fn show_update_prompt(app: &AppHandle) {
         .center()
         .focused(true)
         .build();
+}
+
+/// The start-up screen: the logo for a moment as the app starts from closed, then the settings
+/// window in its place. Not when the window is opened again later (tray, second launch).
+fn show_splash_then_settings(app: &AppHandle) {
+    let url = format!("http://127.0.0.1:{}/splash.html", app.state::<Core>().port).parse().expect("valid url");
+    let built = WebviewWindowBuilder::new(app, SPLASH, WebviewUrl::External(url))
+        .title("Apex Overlays")
+        .inner_size(520.0, 320.0)
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .resizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .center()
+        .focused(true)
+        .build();
+    if built.is_err() {
+        show_settings(app);
+        return;
+    }
+    let h = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(2700)).await;
+        show_settings(&h);
+        if let Some(w) = h.get_webview_window(SPLASH) {
+            let _ = w.destroy();
+        }
+    });
 }
 
 /// "Close the overlays too, or keep them running?" — asked when the settings window closes.
@@ -700,7 +731,11 @@ fn main() {
             vr::spawn(handle.clone());
             // Start with the settings window unless launched to the tray (e.g. at Windows start-up).
             if !std::env::args().any(|a| a == "--tray") {
-                show_settings(&handle);
+                if handle.state::<Core>().config.read(|c| c.startup_splash) {
+                    show_splash_then_settings(&handle);
+                } else {
+                    show_settings(&handle);
+                }
             }
             // React to config edits and requests coming from the overlay/settings pages.
             let (hub, config) = {

@@ -10,6 +10,8 @@ interface CClass {
   name?: string;
   color?: string;
   role?: string;
+  /** iRacing car classes that join it ("GT3"). */
+  match?: string[] | string;
 }
 interface CDriver {
   cust_id?: number | string;
@@ -63,6 +65,7 @@ export interface CommentatorLeague {
     classes?: CClass[];
     drivers?: CDriver[];
     strip_class_prefix?: boolean;
+    hide_unclassed?: boolean;
     championship?: { rules?: CRules; rounds?: CRound[]; penalties?: CPenalty[] };
   };
 }
@@ -161,7 +164,16 @@ export function fromCommentator(file: CommentatorLeague, base: League): League {
       id: c.id,
       name: c.name || 'Class',
       color: /^#[0-9a-f]{6}$/i.test(c.color ?? '') ? c.color! : '#888888',
-      rules: { carIds: [], carNames: [], carNumbers: [], customerIds: [], teamNames: [], driverNames: [], iracingClassIds: [] },
+      rules: {
+        carIds: [],
+        carNames: [],
+        carNumbers: [],
+        customerIds: [],
+        teamNames: [],
+        driverNames: [],
+        iracingClassIds: [],
+        iracingClassNames: (Array.isArray(c.match) ? c.match : String(c.match ?? '').split(',')).map((m) => String(m).trim()).filter(Boolean),
+      },
     }));
   // A class the commentator app keeps for secondary classes is nobody's main class.
   const secondary = new Set((src.classes ?? []).filter((c) => c?.role === 'secondary').map((c) => c.id));
@@ -176,7 +188,8 @@ export function fromCommentator(file: CommentatorLeague, base: League): League {
       customerId: id,
       name: d.name ?? '',
       carNumber: d.car_number ?? '',
-      classId: known.has(d.class_id ?? '') && !secondary.has(d.class_id!) ? d.class_id! : '',
+      // "-": no class at all, picked by hand (as here).
+      classId: d.class_id === '-' ? '-' : known.has(d.class_id ?? '') && !secondary.has(d.class_id!) ? d.class_id! : '',
       class2Id: known.has(d.class2_id ?? '') ? d.class2_id! : '',
       displayName: d.nickname ?? '',
       teamName: d.team ?? '',
@@ -232,5 +245,6 @@ export function fromCommentator(file: CommentatorLeague, base: League): League {
     points,
     seasonPoints,
     stripNameClass: !!src.strip_class_prefix,
+    showUnclassed: src.hide_unclassed === false,
   };
 }

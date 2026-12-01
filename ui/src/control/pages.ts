@@ -2007,6 +2007,7 @@ const generalPage: Page = {
       trayOnPitExit: cfg.trayOnPitExit ?? true,
       lmuPrivateQualifying: cfg.lmuPrivateQualifying ?? true,
       uiAnimations: cfg.uiAnimations ?? true,
+      startupSplash: cfg.startupSplash ?? true,
       pitShare: cfg.pitRejoin?.share ?? false,
       pitUseShared: cfg.pitRejoin?.useShared ?? true,
     };
@@ -2071,6 +2072,7 @@ const generalPage: Page = {
               help: 'The lights as the game connects, pages settling in, the “saved” board. Each plays once and stops; Windows’ “Animation effects: off” turns them off too',
               group: 'Display',
             },
+            { key: 'startupSplash', label: 'Start-up screen', type: 'bool', default: true, help: 'The Apex Overlays logo for a moment when the app starts from closed (not when you open this window again from the tray)', group: 'Display' },
             {
               key: 'trayOnPitExit',
               label: 'Minimise to the tray when I leave the pits',
@@ -2095,6 +2097,7 @@ const generalPage: Page = {
       if (k === 'updateRate') cfg.updateRate = v as 'fast' | 'balanced' | 'full';
       if (k === 'closeAction') cfg.closeAction = v as 'ask' | 'quit' | 'keep';
       if (k === 'trayOnPitExit') cfg.trayOnPitExit = v as boolean;
+      if (k === 'startupSplash') cfg.startupSplash = v as boolean;
       if (k === 'uiAnimations') {
         cfg.uiAnimations = v as boolean;
         document.body.classList.toggle('no-motion', v === false);
@@ -2370,7 +2373,7 @@ const generalPage: Page = {
     monitorView.sparks.clear();
     const tiles = headlineTiles();
     section('Performance', 'rate', 'Overlay update rate', [rateRow()]);
-    section('Performance', 'window', 'This window', [settingRow('trayOnPitExit'), settingRow('closeAction'), settingRow('uiAnimations')]);
+    section('Performance', 'window', 'This window', [settingRow('trayOnPitExit'), settingRow('closeAction'), settingRow('uiAnimations'), settingRow('startupSplash')]);
     section('Performance', 'monitoring', 'Monitoring', [], cardBody(monitoringCard()));
 
     // Hotkeys.

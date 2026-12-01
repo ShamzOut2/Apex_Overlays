@@ -670,3 +670,80 @@ button.sec-fold { display: inline-flex; align-items: center; justify-content: ce
 .danger-zone { margin-top: 14px; padding-top: 10px; border-top: 1px dashed color-mix(in srgb, var(--bad) 45%, transparent); }
 .danger-zone > p { margin: 0 0 8px; }
 .gen-page .help.bad { color: var(--bad); }
+
+/* The app's colour picker (control/colorPicker.ts). */
+.colour-swatch { width: 36px; height: 30px; padding: 3px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel-2); cursor: pointer; flex: none; }
+.colour-swatch::before { content: ''; display: block; width: 100%; height: 100%; border-radius: 4px; background: var(--swatch, #fff); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25); }
+.colour-swatch:hover { border-color: var(--accent); }
+.colour-panel { position: fixed; z-index: 80; width: 244px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; gap: 10px; animation: fade 0.12s ease-out; }
+.cp-sv { position: relative; height: 150px; border-radius: 8px; cursor: crosshair; touch-action: none; }
+.cp-thumb, .cp-hthumb { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 1px 4px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.cp-hue { position: relative; height: 14px; border-radius: 7px; cursor: pointer; touch-action: none; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.cp-hthumb { top: 50%; }
+.cp-row { display: flex; gap: 8px; align-items: center; }
+.cp-preview { width: 30px; height: 30px; border-radius: 7px; flex: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15); }
+.cp-hex { flex: 1; min-width: 0; font-family: ui-monospace, monospace; text-transform: lowercase; }
+.cp-drop { flex: none; width: 32px; padding: 0; font-size: 17px; }
+.cp-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.cp-sw { height: 24px; padding: 0; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.12); cursor: pointer; }
+.cp-sw:hover { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cp-label { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: -4px; }
+.cp-foot { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* League builder (laid out as Apex Commentator's): saved leagues down the side, the league on tabs. */
+.lb { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 18px; align-items: start; }
+.lb-side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.lb-side-h { margin-top: 10px; font-family: var(--display); font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+.lb-side-h:first-child { margin-top: 0; }
+.lb-side-p { margin: 0; font-size: 12px; color: var(--dim); line-height: 1.4; }
+.lb-side select { width: 100%; }
+.lb-row { display: flex; gap: 6px; }
+.lb-row > input { flex: 1; min-width: 0; }
+.lb-row > button { flex: none; }
+.lb-item { position: relative; padding: 9px 64px 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; transition: border-color var(--ease); }
+.lb-item:hover { border-color: var(--hover-line, var(--line)); }
+.lb-item.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.lb-item-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 600; overflow-wrap: anywhere; }
+.lb-item-meta { margin-top: 2px; font-size: 11.5px; color: var(--dim); }
+.lb-item-tools { position: absolute; top: 7px; right: 7px; display: flex; gap: 4px; }
+.lb-item-tools button { min-height: 24px; padding: 0 7px; }
+.lb-badge { padding: 1px 7px; border-radius: 999px; background: #2fd36b; color: #08140c; font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.lb-main { min-width: 0; }
+.lb-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lb-name { flex: 1 1 260px; min-width: 0; font-size: 17px; font-weight: 600; }
+.lb-copy { width: auto; }
+.lb-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 14px 0 10px; }
+.lb-tab-btn { min-height: 30px; padding: 3px 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 7px; }
+.lb-tab-btn.sel { background: var(--accent); border-color: var(--accent); color: var(--accent-text, #fff); font-weight: 600; }
+.lb-count { font-size: 11px; opacity: 0.75; font-variant-numeric: tabular-nums; }
+.lb-tab { display: flex; flex-direction: column; gap: 10px; }
+.lb-help { margin: 0; font-size: 12.5px; color: var(--dim); line-height: 1.5; }
+.lb-help b { color: var(--text); }
+.lb-opts { display: flex; flex-direction: column; gap: 6px; }
+.lb-check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.lb-check select { width: auto; }
+.lb-roster { width: 100%; }
+.lb-roster th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.lb-roster th.sortable:hover { color: var(--text); }
+.lb-roster td { padding: 3px 4px; }
+.lb-roster input:not([type='checkbox']) { width: 100%; min-width: 0; }
+.lb-roster .lb-w-name { min-width: 140px; }
+.lb-roster .lb-w-id { width: 92px; }
+.lb-roster .lb-w-num { width: 56px; }
+.lb-roster .lb-w-flag { width: 64px; }
+.lb-roster .lb-w-nick, .lb-roster .lb-w-team { min-width: 110px; }
+.lb-foot { margin: 6px 0 0; }
+.lb-class { border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); overflow: hidden; }
+.lb-class-bar { padding: 7px 12px; background: var(--class, #888); color: #fff; font-family: var(--display); font-size: 17px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
+.lb-class-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px 4px; }
+.lb-class-row > input { flex: 1 1 140px; min-width: 0; }
+.lb-k { font-size: 12px; color: var(--dim); }
+.lb-rules { padding: 2px 12px 10px; }
+.lb-rules summary { cursor: pointer; font-size: 12px; color: var(--dim); padding: 4px 0; }
+.lb-info { max-width: 640px; }
+.lb-import { max-width: 520px; display: flex; flex-direction: column; gap: 12px; }
+.lb-import .toolbar { margin: 0; }
+@media (max-width: 1050px) { .lb { grid-template-columns: 1fr; } .lb-side { position: static; } }
+.lb-main.card { max-width: none; margin-bottom: 0; }
+.lb-main .card { border: none; padding: 0; margin: 0; background: none; max-width: none; }
+.lb-tab > button { align-self: flex-start; }
