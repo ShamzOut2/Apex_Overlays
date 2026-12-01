@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 1.5.9
 
 ### New features
 - Track map: flags where they happened. A yellow flag where a car is causing a yellow (off track, stopped or crawling), pinned to that spot and gone once it clears; a meatball flag where a car was given the meatball, until the flag is lowered. Each can be turned off, and sized (Track map → Flags)
