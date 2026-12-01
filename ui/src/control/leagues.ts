@@ -994,7 +994,7 @@ export const leaguesPage: Page = {
       }
       save(true);
       rerender();
-    }, on ? 'primary' : '');
+    }, on ? 'lb-on' : '');
     use.title = on ? 'Every session uses this league. Click to go back to choosing by the session’s iRacing league' : 'Use this league in every session';
     const copyFrom = h('select', 'lb-copy') as HTMLSelectElement;
     copyFrom.append(Object.assign(h('option', '', '⇆ Copy from…'), { value: '' }));
@@ -1025,7 +1025,18 @@ export const leaguesPage: Page = {
       save();
       rerender();
     };
-    head.append(name, use, copyFrom, btn('⤓ Export league', () => download(`${l.name || 'league'}.json`, l)));
+    // Changes are kept as you go; Save writes them now and says so.
+    const saveBtn = btn('Save', () => {
+      save(true);
+      saveBtn.textContent = 'Saved ✓';
+      saveBtn.classList.add('done');
+      setTimeout(() => {
+        saveBtn.textContent = 'Save';
+        saveBtn.classList.remove('done');
+      }, 1600);
+    }, 'primary lb-save');
+    saveBtn.title = 'Save the league now (changes are also saved as you make them)';
+    head.append(name, saveBtn, use, copyFrom, btn('⤓ Export league', () => download(`${l.name || 'league'}.json`, l)));
     // Tabs.
     let tab = loadTab();
     const tabs = h('div', 'lb-tabs');

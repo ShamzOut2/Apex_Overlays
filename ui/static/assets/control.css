@@ -747,3 +747,6 @@ button.sec-fold { display: inline-flex; align-items: center; justify-content: ce
 .lb-main.card { max-width: none; margin-bottom: 0; }
 .lb-main .card { border: none; padding: 0; margin: 0; background: none; max-width: none; }
 .lb-tab > button { align-self: flex-start; }
+.lb-save { min-width: 84px; }
+button.primary.lb-save.done, button.primary.lb-save.done:hover { background: #2fd36b; border-color: #2fd36b; color: #08140c; }
+.lb-on { border-color: #2fd36b; color: #2fd36b; }

@@ -127,8 +127,9 @@ fn show_update_prompt(app: &AppHandle) {
         .build();
 }
 
-/// The start-up screen: the logo for a moment as the app starts from closed, then the settings
-/// window in its place. Not when the window is opened again later (tray, second launch).
+/// The start-up screen as the app starts from closed: the logo and start lights (red one by
+/// one, then all green, green until the settings window opens in its place). Not when the
+/// window is opened again later (tray, second launch).
 fn show_splash_then_settings(app: &AppHandle) {
     let url = format!("http://127.0.0.1:{}/splash.html", app.state::<Core>().port).parse().expect("valid url");
     let built = WebviewWindowBuilder::new(app, SPLASH, WebviewUrl::External(url))
@@ -149,7 +150,7 @@ fn show_splash_then_settings(app: &AppHandle) {
     }
     let h = app.clone();
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(2700)).await;
+        tokio::time::sleep(Duration::from_millis(3100)).await;
         show_settings(&h);
         if let Some(w) = h.get_webview_window(SPLASH) {
             let _ = w.destroy();
