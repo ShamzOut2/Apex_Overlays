@@ -60,7 +60,7 @@ impl SectorTracker {
     }
 
     /// Sector starts from the session info; three equal sectors when the track has none.
-    fn starts_from(sectors: &[f32]) -> Vec<f32> {
+    pub fn starts_from(sectors: &[f32]) -> Vec<f32> {
         let mut s: Vec<f32> = sectors.iter().copied().filter(|p| (0.0..1.0).contains(p)).collect();
         s.sort_by(f32::total_cmp);
         s.dedup();

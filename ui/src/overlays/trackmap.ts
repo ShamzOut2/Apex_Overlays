@@ -66,7 +66,7 @@ export const trackmap: OverlayDef = {
     { key: 'pitColor', when: (v) => v.showPitLane !== false, label: 'Pit entry/exit colour', type: 'color', default: '#4da3ff', group: 'Track' },
     { key: 'dotSize', label: 'Car size', type: 'number', default: 7, min: 2, max: 30, unit: 'px', group: 'Cars' },
     { key: 'playerScale', label: 'Your car size', type: 'number', default: 1.45, min: 1, max: 3, step: 0.05, unit: '×', group: 'Cars' },
-    { key: 'playerThemeColor', label: 'Your car: use the theme’s highlight colour', type: 'bool', default: true, group: 'Cars', help: 'Turn off to pick your own colour for your car’s dot (or the car you are watching)' },
+    { key: 'playerThemeColor', label: 'Your car: use the theme’s highlight colour', type: 'bool', default: true, group: 'Cars', help: 'The theme’s colour for your car on the track map (Theme → Colours), else its highlight colour. Turn off to pick a colour for this map only' },
     { key: 'playerColor', when: (v) => v.playerThemeColor === false, label: 'Your car colour', type: 'color', default: '#ffd84d', group: 'Cars' },
     { key: 'showRejoin', label: 'Where you would rejoin after a stop', type: 'bool', default: false, group: 'Cars', help: 'A ring on the track where you would come out if you pitted now (from the time a stop costs here: see the Pit rejoin overlay)' },
     { key: 'rejoinColor', when: (v) => v.showRejoin === true, label: 'Rejoin ring colour', type: 'color', default: '#ffffff', group: 'Cars' },
@@ -77,6 +77,9 @@ export const trackmap: OverlayDef = {
     { key: 'hidePitCars', label: 'Hide cars in the pits', type: 'bool', default: false, group: 'Cars', help: 'Cars on pit road disappear from the map until they rejoin. Your own car always shows' },
     { key: 'dimPitCars', when: (v) => !v.hidePitCars, label: 'Dim cars in the pits', type: 'bool', default: true, group: 'Cars' },
     { key: 'showPanel', label: 'Background panel', type: 'bool', default: false, group: 'Style' },
+    { key: 'showYellowFlags', label: 'Yellow flags', type: 'bool', default: true, group: 'Flags', help: 'A yellow flag where a car is causing a yellow (off track, stopped or crawling), pinned where it happened, gone once it clears' },
+    { key: 'showMeatballFlags', label: 'Meatball flags', type: 'bool', default: true, group: 'Flags', help: 'Where a car was given the meatball (damage to repair), until the flag is lowered' },
+    { key: 'flagSize', when: (v) => v.showYellowFlags !== false || v.showMeatballFlags !== false, label: 'Flag size', type: 'number', default: 14, min: 6, max: 40, unit: 'px', group: 'Flags' },
   ],
   create(root, ctx) {
     const s = ctx.settings;
@@ -401,7 +404,8 @@ export const trackmap: OverlayDef = {
       }
       const focus = cars.focus;
       // Your car (or the one being watched): the theme's highlight or a colour of your own.
-      const mine = s.playerThemeColor === false && s.playerColor ? (s.playerColor as string) : (t.playerColor as string);
+      // The theme can give it a colour of its own for the track map (Theme → Colours).
+      const mine = s.playerThemeColor === false && s.playerColor ? (s.playerColor as string) : ((t.mapPlayerOwn === true ? t.mapPlayerColor : t.playerColor) as string);
       // Focus car last so it is drawn on top (one list, reused every frame).
       list.length = 0;
       for (const c of cars.cars) if (!(s.hidePitCars && c.pit && c.i !== focus)) list.push(c);
@@ -464,6 +468,68 @@ export const trackmap: OverlayDef = {
         }
       }
       g.globalAlpha = 1;
+      drawFlags(nl, laneIds);
+    };
+
+    /** A flag on a pole planted where it happened: yellow, or black with an orange disc (meatball). */
+    const placed: [number, number, string][] = [];
+    const drawFlags = (nl: number, laneIds: string[]) => {
+      const marks = cars?.flags;
+      if (!marks?.length) return;
+      const k = dpr();
+      const size = (s.flagSize as number) * k;
+      const fw = size;
+      const fh = size * 0.68;
+      const pole = size * 1.15;
+      placed.length = 0;
+      for (const m of marks) {
+        if (m.k === 'yellow' ? s.showYellowFlags === false : s.showMeatballFlags === false) continue;
+        const car = cars?.cars.find((c) => c.i === m.i);
+        let [x, y] = locate(m.p, nl > 1 && car ? Math.max(0, laneIds.indexOf(car.cls)) : 0, nl);
+        // One flag of a kind per place (a pile-up), the other kind beside it.
+        if (placed.some(([px, py, kind]) => kind === m.k && Math.hypot(px - x, py - y) < size)) continue;
+        while (placed.some(([px, py]) => Math.abs(px - x) < fw && Math.abs(py - y) < size)) x += fw + 2 * k;
+        placed.push([x, y, m.k]);
+        const top = y - pole;
+        g.save();
+        g.shadowColor = 'rgba(0,0,0,0.85)';
+        g.shadowBlur = 4 * k;
+        // Pole: white over a dark edge, so it shows on any track colour.
+        g.lineCap = 'round';
+        g.strokeStyle = '#000';
+        g.lineWidth = Math.max(3, size / 5);
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x, top);
+        g.stroke();
+        g.shadowBlur = 0;
+        g.strokeStyle = '#fff';
+        g.lineWidth = Math.max(1.5, size / 10);
+        g.stroke();
+        g.shadowBlur = 4 * k;
+        g.fillStyle = '#000';
+        g.fillRect(x - k, top - k, fw + 2 * k, fh + 2 * k);
+        g.shadowBlur = 0;
+        g.fillStyle = m.k === 'yellow' ? '#ffd400' : '#000';
+        g.fillRect(x, top, fw, fh);
+        if (m.k === 'repair') {
+          g.strokeStyle = '#fff';
+          g.lineWidth = Math.max(1, size / 16);
+          g.strokeRect(x, top, fw, fh);
+          g.fillStyle = '#ff7a00';
+          g.beginPath();
+          g.arc(x + fw / 2, top + fh / 2, fh * 0.32, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.fillStyle = '#fff';
+        g.strokeStyle = '#000';
+        g.lineWidth = 1.5 * k;
+        g.beginPath();
+        g.arc(x, y, Math.max(2, size / 7), 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.restore();
+      }
     };
 
     new ResizeObserver(() => {

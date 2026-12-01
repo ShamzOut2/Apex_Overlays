@@ -83,6 +83,9 @@ pub struct Config {
     pub tray_on_pit_exit: bool,
     /// Animations in the settings window (the lights at connecting, pages settling in...).
     pub ui_animations: bool,
+    /// The Apex Overlays start-up screen, when the app starts from closed (not when the window
+    /// is opened again from the tray).
+    pub startup_splash: bool,
     /// "Remind me later" / "skip this version" for the update pop-up.
     pub update_postpone: Option<UpdatePostpone>,
 }
@@ -208,6 +211,7 @@ impl Default for Config {
             close_action: "ask".into(),
             tray_on_pit_exit: true,
             ui_animations: true,
+            startup_splash: true,
             lmu_private_qualifying: true,
         }
     }
@@ -470,6 +474,9 @@ pub struct League {
     /// Leave out the class tags some leagues put in names ("(P) Max Power" shows as
     /// "Max Power").
     pub strip_name_class: bool,
+    /// Show drivers with no class at all (no main class, "—" picked on the roster, and no
+    /// secondary class): off leaves them off every overlay, e.g. a safety car.
+    pub show_unclassed: bool,
     /// Teams (Team builder): a driver is in the team named on their roster row (or the
     /// team iRacing gives them), matched by name.
     pub teams: Vec<LeagueTeam>,
@@ -618,6 +625,8 @@ pub struct ClassRules {
     pub team_names: Vec<String>,
     pub driver_names: Vec<String>,
     pub iracing_class_ids: Vec<i64>,
+    /// iRacing car classes by name ("GT3", "*LMP2*"), as the session shows them.
+    pub iracing_class_names: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

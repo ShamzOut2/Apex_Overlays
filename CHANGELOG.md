@@ -4,6 +4,26 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## 1.5.9
+
+### New features
+- Track map: flags where they happened. A yellow flag where a car is causing a yellow (off track, stopped or crawling), pinned to that spot and gone once it clears; a meatball flag where a car was given the meatball, until the flag is lowered. Each can be turned off, and sized (Track map → Flags)
+- Lap races show laps left, not time: the session's time / laps left and the lap counter (Lap 12/20) go by whatever ends the session. iRacing gives most lap races a time cap as well; the app now works out which comes first at racing pace and counts down the laps (the time in timed races, as before)
+- Theme: your car on the track map can have a colour of its own (Theme → Colours), apart from the highlight colour used in the standings and relative. A track map can still pick its own in its settings
+- Theme: the settings window can have an accent colour of its own (Theme → Settings window), apart from the overlays' accent. Kept when you pick a preset
+- Delta bar: your optimal lap, the best time you have driven in each sector on clean laps added up, this session, ever (this car and track) or both (What to show → Optimal lap)
+- Delta bar: flashes purple when you beat your best: a personal best, or a session best too (Best lap flash). The new time shows in the bar while it flashes
+- League builder rebuilt as Apex Commentator's: your leagues down the side (the one in use marked Active, drivers and classes counted, duplicate ⧉ for a new season, delete), and the league open on tabs: Drivers, Classes, Points and League info, with Teams one click away. Build a league from the session (named as you like), start a blank one, or import one as a new league or in place of one you have. Save, Use in overlays, Copy from… (another league's classes and points) and Export league along the top (changes are also saved as you make them)
+- League builder, Drivers: sort by any column (again for Z to A, a third time as added; remembered), add drivers from the session, import a sign-up sheet, and the roster out to a spreadsheet (CSV) and back. A driver's Class can be — (no class): with no 2nd class either, they are left off every overlay (a safety car), unless the league shows them
+- League builder, Classes: each class on a card in its colour, with the iRacing classes it takes (GT3, LMP2) by name. A tag in front of a name picks the class it names: (P) Pro, (SP) Semi-Pro, (PA) Pro-Am, (AM) Am, (G) Gold, (S) Silver, (B) Bronze, or the class's own name. The other ways to match (car numbers, customer IDs, names, teams, cars) under More. Apex Commentator league files bring their iRacing classes, — picks and no-class setting across
+- Start-up screen: the Apex Overlays logo and start lights (red one by one, then all green, green until the app opens) when the app starts from closed, then the settings window (not when it is opened again from the tray). General → This window → Start-up screen turns it off
+
+### Fixes
+- Fuel: a safety car no longer makes the calculator ask for too little fuel in timed races. The laps left were worked out from the leader's last few laps, so after a few laps behind the safety car the race looked laps shorter than it would be once it went green. Laps under a caution or safety car (and through the pits) are now left out of the leader's pace, your lap time and the race length; the race is planned at racing pace, so a caution still out only leaves fuel spare. Caution laps no longer go into the fuel kept for this car and track either. In iRacing and Le Mans Ultimate (its full course yellow and safety car)
+- Session: the estimated laps left and race length in timed races leave laps behind the safety car out of the leader's pace too
+- Delta bar: the delta jumped at the line, to a gap other than the one it showed just before. It timed your lap with iRacing's lap timer but your best laps by the moment the lap counter turned over, and the two run apart. Both now count from the moment you crossed the line (placed between the two ticks either side of it), so the delta at the line is the gap between your lap and your best
+- Colour pickers: picking a colour could do nothing in the desktop app, which hands the picker to Windows. Every colour box (overlay settings, theme, classes, teams) now opens the app's own picker: a colour square, a hue bar, the hex code, the eyedropper, a palette and your recent colours
+
 ## 1.5.8
 
 ### New features

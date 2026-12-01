@@ -2,6 +2,7 @@
 
 import { lmuBadge } from '../lib/badges';
 import { h } from '../lib/dom';
+import { colourInput, normHex } from './colorPicker';
 import type { ColumnSetting, SettingDef, Values } from '../lib/settings';
 
 export type OnChange = (key: string, value: unknown) => void;
@@ -185,19 +186,18 @@ function control(s: SettingDef, value: unknown, onChange: OnChange): HTMLElement
     }
     case 'color': {
       const wrap = h('span', 'color');
-      const c = h('input');
-      c.type = 'color';
-      c.value = String(value);
       const t = h('input');
       t.value = String(value);
       t.size = 8;
-      c.oninput = () => {
-        t.value = c.value;
-        onChange(s.key, c.value);
-      };
+      const c = colourInput(String(value), (hex) => {
+        t.value = hex;
+        onChange(s.key, hex);
+      });
       t.onchange = () => {
-        c.value = t.value;
-        onChange(s.key, t.value);
+        const v = normHex(t.value);
+        if (!v) return;
+        c.setValue(v);
+        onChange(s.key, v);
       };
       wrap.append(c, t);
       return wrap;

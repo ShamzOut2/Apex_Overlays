@@ -28,6 +28,8 @@ export interface Session {
   timeTotal: number | null;
   lapsRemain: number | null;
   lapsTotal: number | null;
+  /** What ends the session: its laps (they run out before the clock), its time, or ''. */
+  limitedBy?: 'laps' | 'time' | '';
   leaderLap: number;
   /** Timed sessions: laps left at your pace (time left over your lap time), and the lap the
    *  session should end on (the leader's in a race). */
@@ -80,6 +82,8 @@ export interface Player {
   lap: number;
   lapPct: number;
   lapTime: number;
+  /** Seconds into this lap from when you crossed the line (the delta bar's clock); null on an out lap. */
+  lapClock?: number | null;
   lastLap: number | null;
   bestLap: number | null;
   deltaBest: number | null;
@@ -120,6 +124,14 @@ export interface Cars {
   sectors: number[];
   cars: CarDot[];
   sectorTimes: SectorTimes;
+  /** Where a car caused a yellow, or was given the meatball (`repair`), until it clears. */
+  flags?: FlagMark[];
+}
+
+export interface FlagMark {
+  i: number;
+  p: number;
+  k: 'yellow' | 'repair';
 }
 
 export interface SectorTime {
@@ -460,6 +472,11 @@ export interface DeltaRefs {
   iracing?: G61Reference | null;
   /** Your optimal lap from iRacing's lap file (best sectors joined). */
   iracingOptimal?: G61Reference | null;
+  /** Your optimal lap from clean laps (best sectors summed): this session, and ever. */
+  optimalSession?: number | null;
+  optimalAllTime?: number | null;
+  /** The last lap that beat a best you had: `n` counts up with each. */
+  improved?: { n: number; kind: 'session' | 'allTime'; lapTime: number } | null;
 }
 
 export interface Status {
@@ -493,6 +510,8 @@ export interface ClassRules {
   teamNames: string[];
   driverNames: string[];
   iracingClassIds: number[];
+  /** iRacing car classes by name ("GT3", "*LMP2*"). */
+  iracingClassNames?: string[];
 }
 
 export interface LeagueClass {
@@ -511,7 +530,7 @@ export interface DriverOverride {
   name: string;
   /** League car number; replaces the sim number in overlays when set. */
   carNumber: string;
-  /** Their main class: a league class id (overrides class rules), '' to go by the rules. */
+  /** Their main class: a league class id (overrides class rules), '' to go by the rules, '-' for none. */
   classId: string;
   /** Their secondary class (any league class: a Rookie Cup, a Pro-Am trophy), '' for none. */
   class2Id?: string;
@@ -555,6 +574,8 @@ export interface League {
   importedAt: string;
   /** Leave out class tags in names: "(P) Max Power" shows as "Max Power". */
   stripNameClass: boolean;
+  /** Show drivers with no class at all ("—" picked and no 2nd class); off leaves them off every overlay. */
+  showUnclassed?: boolean;
   /** Team builder: a driver is in the team named on their roster row (or iRacing's team name). */
   teams: LeagueTeam[];
 }
@@ -657,6 +678,7 @@ export interface Config {
   trayOnPitExit?: boolean;
   /** Animations in the settings window (off: none). */
   uiAnimations?: boolean;
+  startupSplash?: boolean;
 }
 
 export interface Penalty {

@@ -1087,7 +1087,8 @@ function swatch(name: string, theme: Record<string, unknown>, onApply: () => voi
   return el;
 }
 
-const COLOUR_KEYS = THEME.filter((x) => x.type === 'color').map((x) => x.key);
+// Colours a preset replaces: not the ones you gave a colour of their own (app accent, your car on the map).
+const COLOUR_KEYS = THEME.filter((x) => x.type === 'color' && x.key !== 'appAccent' && x.key !== 'mapPlayerColor').map((x) => x.key);
 
 const themePage: Page = {
   id: 'theme',
@@ -1209,8 +1210,8 @@ const strategyPage: Page = {
           { key: 'raceMinutes', label: 'Race length (minutes)', type: 'number', default: 0, min: 0, max: 1440, unit: 'min', help: 'For the race estimate before the start, when the game does not say (Le Mans Ultimate before the race session). 0: none' },
           { key: 'raceLaps', label: 'Race length (laps)', type: 'number', default: 0, min: 0, max: 2000, unit: 'laps', help: 'For a race set by laps. 0: none' },
           { key: 'includePitLaps', label: 'Include in/out laps', type: 'bool', default: false },
-          { key: 'includeCautionLaps', label: 'Include caution laps', type: 'bool', default: false },
-          { key: 'anyLaps', label: 'Average every lap, clean or not', type: 'bool', default: false, help: 'Off: clean laps only. On: pit-lane and caution laps count too; a lap you refuelled on never does' },
+          { key: 'includeCautionLaps', label: 'Include caution laps', type: 'bool', default: false, help: 'Best left off: laps behind the safety car use far less fuel, so counting them makes the calculator ask for too little once it goes green. Either way, they never set your lap time or the race length' },
+          { key: 'anyLaps', label: 'Average every lap, clean or not', type: 'bool', default: false, help: 'Off: clean laps only. On: pit-lane and caution laps count too; a lap you refuelled on never does. Your lap time and the race length always come from racing laps' },
         ],
         'Consumption is measured per lap. Laps with refuelling, off-track resets or (optionally) pit/caution laps are ignored.',
       ),
@@ -2006,6 +2007,7 @@ const generalPage: Page = {
       trayOnPitExit: cfg.trayOnPitExit ?? true,
       lmuPrivateQualifying: cfg.lmuPrivateQualifying ?? true,
       uiAnimations: cfg.uiAnimations ?? true,
+      startupSplash: cfg.startupSplash ?? true,
       pitShare: cfg.pitRejoin?.share ?? false,
       pitUseShared: cfg.pitRejoin?.useShared ?? true,
     };
@@ -2070,6 +2072,7 @@ const generalPage: Page = {
               help: 'The lights as the game connects, pages settling in, the “saved” board. Each plays once and stops; Windows’ “Animation effects: off” turns them off too',
               group: 'Display',
             },
+            { key: 'startupSplash', label: 'Start-up screen', type: 'bool', default: true, help: 'The Apex Overlays logo for a moment when the app starts from closed (not when you open this window again from the tray)', group: 'Display' },
             {
               key: 'trayOnPitExit',
               label: 'Minimise to the tray when I leave the pits',
@@ -2094,6 +2097,7 @@ const generalPage: Page = {
       if (k === 'updateRate') cfg.updateRate = v as 'fast' | 'balanced' | 'full';
       if (k === 'closeAction') cfg.closeAction = v as 'ask' | 'quit' | 'keep';
       if (k === 'trayOnPitExit') cfg.trayOnPitExit = v as boolean;
+      if (k === 'startupSplash') cfg.startupSplash = v as boolean;
       if (k === 'uiAnimations') {
         cfg.uiAnimations = v as boolean;
         document.body.classList.toggle('no-motion', v === false);
@@ -2369,7 +2373,7 @@ const generalPage: Page = {
     monitorView.sparks.clear();
     const tiles = headlineTiles();
     section('Performance', 'rate', 'Overlay update rate', [rateRow()]);
-    section('Performance', 'window', 'This window', [settingRow('trayOnPitExit'), settingRow('closeAction'), settingRow('uiAnimations')]);
+    section('Performance', 'window', 'This window', [settingRow('trayOnPitExit'), settingRow('closeAction'), settingRow('uiAnimations'), settingRow('startupSplash')]);
     section('Performance', 'monitoring', 'Monitoring', [], cardBody(monitoringCard()));
 
     // Hotkeys.

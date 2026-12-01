@@ -16,6 +16,10 @@ pub struct FuelLap {
     pub end: f32,
     /// Why the lap is left out of the average ("" when it counts).
     pub why: &'static str,
+    /// Under a caution or safety car, or through the pit lane, at some point of the lap
+    /// (whether or not such laps go in the average).
+    pub caution: bool,
+    pub pit: bool,
 }
 
 #[derive(Debug, Default)]
@@ -93,7 +97,16 @@ impl FuelTracker {
                             self.shape = Some(shape);
                         }
                     }
-                    self.laps.push_back(FuelLap { used, time: self.prev_lap_time, valid: why.is_empty(), start, end: fuel, why });
+                    self.laps.push_back(FuelLap {
+                        used,
+                        time: self.prev_lap_time,
+                        valid: why.is_empty(),
+                        start,
+                        end: fuel,
+                        why,
+                        caution: self.caution,
+                        pit: self.pit,
+                    });
                     self.counted += 1;
                     if self.laps.len() > 50 {
                         self.laps.pop_front();
@@ -155,8 +168,10 @@ impl FuelTracker {
         self.valid(n).map(|l| l.used).reduce(f32::max)
     }
 
+    /// Your lap time at racing speed: clean laps only, never one behind the safety car or
+    /// through the pits, even where those count for the fuel average.
     pub fn lap_time(&self, n: usize) -> Option<f32> {
-        let v: Vec<f32> = self.valid(n).map(|l| l.time).filter(|&t| t > 0.0).collect();
+        let v: Vec<f32> = self.laps.iter().rev().filter(|l| l.valid && !l.caution && !l.pit && l.time > 0.0).take(n.max(1)).map(|l| l.time).collect();
         (!v.is_empty()).then(|| v.iter().sum::<f32>() / v.len() as f32)
     }
 }
@@ -384,7 +399,13 @@ mod tests {
         let mut h = History::load(Some(path.clone()));
         let key = History::key(132, 18);
         for (i, used) in [3.0, 3.2, 2.8, 3.0].iter().enumerate() {
-            h.add(&key, "BMW M4 GT3", "Road America", &FuelLap { used: *used, time: 140.0, valid: true, start: 0.0, end: 0.0, why: "" }, i as i64);
+            h.add(
+                &key,
+                "BMW M4 GT3",
+                "Road America",
+                &FuelLap { used: *used, time: 140.0, valid: true, start: 0.0, end: 0.0, why: "", caution: false, pit: false },
+                i as i64,
+            );
         }
         let c = h.get(&key).unwrap();
         assert!((c.per_lap - 3.0).abs() < 1e-4 && c.laps == 4 && c.max > 3.1 && c.max < 3.2);
@@ -394,7 +415,13 @@ mod tests {
         // Older laps fade out of the running average.
         let mut h = again;
         for i in 0..60 {
-            h.add(&key, "BMW M4 GT3", "Road America", &FuelLap { used: 2.5, time: 140.0, valid: true, start: 0.0, end: 0.0, why: "" }, 10 + i);
+            h.add(
+                &key,
+                "BMW M4 GT3",
+                "Road America",
+                &FuelLap { used: 2.5, time: 140.0, valid: true, start: 0.0, end: 0.0, why: "", caution: false, pit: false },
+                10 + i,
+            );
         }
         assert!((h.get(&key).unwrap().per_lap - 2.5).abs() < 0.05);
         let _ = std::fs::remove_dir_all(dir);
@@ -444,7 +471,16 @@ mod tests {
 
     #[test]
     fn every_lap_or_clean_laps_only() {
-        let lap = |used: f32, why: &'static str| FuelLap { used, time: 90.0, valid: why.is_empty(), start: 0.0, end: 0.0, why };
+        let lap = |used: f32, why: &'static str| FuelLap {
+            used,
+            time: 90.0,
+            valid: why.is_empty(),
+            start: 0.0,
+            end: 0.0,
+            why,
+            caution: why == "caution",
+            pit: why == "pit lane",
+        };
         let mut f = FuelTracker::default();
         f.laps.extend([lap(3.0, ""), lap(2.0, "pit lane"), lap(2.4, "caution"), lap(0.0, "refuelled"), lap(3.2, "")]);
         // Clean laps only: 3.0 and 3.2.

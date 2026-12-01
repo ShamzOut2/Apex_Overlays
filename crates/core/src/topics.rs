@@ -194,6 +194,9 @@ impl Topic {
                 all_time: e.laps.all_time.as_ref(),
                 iracing: e.iracing_laps.0.clone().or_else(|| iracing_reference(e)),
                 iracing_optimal: e.iracing_laps.1.as_ref(),
+                optimal_session: e.laps.optimal(false).map(|v| (v * 1000.0).round() / 1000.0),
+                optimal_all_time: e.laps.optimal(true).map(|v| (v * 1000.0).round() / 1000.0),
+                improved: e.laps.improved.map(|(n, kind, lap_time)| Improved { n, kind, lap_time }),
             }),
             Topic::Forecast => serde_json::to_string(&forecast(e)),
             Topic::Laptimes => serde_json::to_string(&laptimes(e)),
@@ -319,6 +322,21 @@ pub struct DeltaOut<'a> {
     pub iracing: Option<crate::garage61::Reference>,
     /// Your optimal lap from iRacing's lap file (best sectors put together).
     pub iracing_optimal: Option<&'a crate::garage61::Reference>,
+    /// Your optimal lap from clean laps (best sectors summed): this session, and ever.
+    pub optimal_session: Option<f64>,
+    pub optimal_all_time: Option<f64>,
+    /// The last lap that beat a best you had (for the delta bar's flash).
+    pub improved: Option<Improved>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Improved {
+    /// Counts up with each one.
+    pub n: u64,
+    /// "session" or "allTime" (a personal best).
+    pub kind: &'static str,
+    pub lap_time: f64,
 }
 
 /// Your iRacing best as a reference lap for the delta (see `DeltaOut::iracing`).
@@ -393,6 +411,8 @@ pub struct SessionOut<'a> {
     pub time_remain: Option<f32>,
     pub time_total: Option<f32>,
     pub laps_remain: Option<i32>,
+    /// What ends the session: "laps" (its lap count comes first), "time", or "" (neither).
+    pub limited_by: &'static str,
     pub laps_total: Option<i32>,
     pub leader_lap: i32,
     /// Timed sessions: laps left at your pace (the time left over your lap time), and the
@@ -453,7 +473,7 @@ fn estimated_laps(e: &Engine) -> Option<(f32, Option<i32>, Option<f32>)> {
     }
     let left = (remain / lap as f64) as f32;
     let car = if e.is_race() { e.order.first().map(|r| r.idx).unwrap_or(focus) } else { focus };
-    let pace = if car == focus { lap } else { e.ref_lap(car) };
+    let pace = if car == focus { lap } else { e.green_lap(car) };
     // Progress counts the lap the car is on (lap 12, halfway: 12.5), so the lap the clock runs
     // out on is the whole part of where it will be then; reaching the line just as it does
     // ends the session there.
@@ -461,6 +481,33 @@ fn estimated_laps(e: &Engine) -> Option<(f32, Option<i32>, Option<f32>)> {
     // Laps done (lap 12, halfway: 11.5) plus the laps the time left allows at their pace.
     let length = (pace > 0.0 && t.cars[car].lap > 0).then(|| ((e.progress(car) - 1.0).max(0.0) + remain / pace as f64) as f32);
     Some((left, total, length))
+}
+
+/// What ends the session: its laps or its time. With both set (a lap race with a time cap,
+/// as iRacing gives most), whichever the leader reaches first at racing pace.
+pub fn limited_by(e: &Engine) -> &'static str {
+    let t = &e.tel;
+    let Some(def) = e.session_def() else { return "" };
+    let laps = def.laps.filter(|&l| l > 0);
+    let time = def.time.filter(|&v| v > 0.0 && v < 1e6);
+    match (laps, time) {
+        (Some(_), None) => "laps",
+        (None, Some(_)) => "time",
+        (None, None) => "",
+        (Some(total), Some(secs)) => {
+            let car = e.order.first().map(|r| r.idx).or(t.focus_idx()).unwrap_or(0);
+            let pace = e.green_lap(car) as f64;
+            // Under way: the laps left against the clock; before it: the whole race.
+            let racing =
+                t.session_state >= crate::engine::STATE_RACING && (0..30000).contains(&t.session_laps_remain) && (0.0..1e6).contains(&t.session_time_remain);
+            let (laps_left, time_left) = if racing { (t.session_laps_remain as f64, t.session_time_remain) } else { (total as f64, secs) };
+            if laps_left * pace <= time_left {
+                "laps"
+            } else {
+                "time"
+            }
+        }
+    }
 }
 
 pub fn session(e: &Engine) -> SessionOut<'_> {
@@ -488,6 +535,7 @@ pub fn session(e: &Engine) -> SessionOut<'_> {
         time_total,
         laps_remain: (def.and_then(|d| d.laps).is_some() && t.session_laps_remain >= 0 && t.session_laps_remain < 30000).then_some(t.session_laps_remain),
         laps_total: def.and_then(|d| d.laps),
+        limited_by: limited_by(e),
         // Cars in the garage are on lap -1: no lap then.
         leader_lap: e.order.first().map(|r| t.cars[r.idx].lap.max(0)).unwrap_or(0),
         est_laps_left: est.map(|(left, _, _)| round(left, 2)),
@@ -544,6 +592,9 @@ pub struct PlayerOut {
     pub lap: i32,
     pub lap_pct: f32,
     pub lap_time: f32,
+    /// Seconds into this lap counted from when you crossed the line, as your reference laps
+    /// are recorded (the delta bar's clock). None on an out lap.
+    pub lap_clock: Option<f32>,
     pub last_lap: Option<f32>,
     pub best_lap: Option<f32>,
     pub delta_best: Option<f32>,
@@ -588,6 +639,7 @@ pub fn player(e: &Engine) -> PlayerOut {
         lap: t.lap,
         lap_pct: round(t.lap_dist_pct, 4),
         lap_time: r3(t.lap_current_time),
+        lap_clock: e.laps.lap_clock(t).map(r3),
         last_lap: opt_time(t.lap_last_time),
         best_lap: opt_time(t.lap_best_time),
         delta_best: t.delta_best_ok.then(|| r3(t.delta_best)),
@@ -689,6 +741,17 @@ pub struct CarsOut<'a> {
     pub cars: Vec<CarDot<'a>>,
     /// Sector times of the focus car for the track map's sector colours.
     pub sector_times: SectorTimesOut<'a>,
+    /// Where a car has caused a yellow, or was given the meatball, until it clears.
+    pub flags: Vec<FlagMark>,
+}
+
+/// A flag on the track map: the car (`i`), where it happened (`p`, lap fraction), and
+/// `k`: "yellow" or "repair" (meatball).
+#[derive(Serialize)]
+pub struct FlagMark {
+    pub i: usize,
+    pub p: f32,
+    pub k: &'static str,
 }
 
 #[derive(Serialize)]
@@ -734,6 +797,17 @@ pub fn cars(e: &Engine) -> CarsOut<'_> {
                     pit: c.on_pit_road,
                     off: c.surface == surface::OFF_TRACK,
                 })
+            })
+            .collect(),
+        flags: e
+            .order
+            .iter()
+            .filter(|r| t.cars[r.idx].in_world() && (!alone || Some(r.idx) == me))
+            .flat_map(|r| {
+                let h = &e.hist[r.idx];
+                let y = h.yellow_at.map(|p| FlagMark { i: r.idx, p: round(p, 4), k: "yellow" });
+                let m = h.repair_at.map(|p| FlagMark { i: r.idx, p: round(p, 4), k: "repair" });
+                y.into_iter().chain(m)
             })
             .collect(),
     }
@@ -1260,13 +1334,15 @@ pub fn race_clock(e: &Engine, focus: usize) -> fuel::RaceClock {
     let leader = e.order.first().map(|r| r.idx).unwrap_or(focus);
     let n = e.cfg.fuel.avg_laps;
     let earlier = e.fuel_history.get(&e.fuel_key()).map(|x| x.lap_time).filter(|t| *t > 0.0);
-    let player_lap = e.fuel.lap_time(n).or(earlier).unwrap_or_else(|| e.ref_lap(focus));
+    // Racing pace, never laps behind the safety car: the race is planned as if it went green
+    // now (a caution still out only leaves fuel spare).
+    let player_lap = e.fuel.lap_time(n).or(earlier).unwrap_or_else(|| e.green_lap(focus));
     let race = e.is_race();
     fuel::RaceClock {
         laps_total: def.and_then(|d| d.laps).filter(|_| race),
         time_remaining: def.and_then(|d| d.time).map(|_| t.session_time_remain),
         leader_progress: if race { e.progress(leader) } else { e.progress(focus) },
-        leader_lap: if race && leader != focus { e.ref_lap(leader) } else { player_lap },
+        leader_lap: if race && leader != focus { e.green_lap(leader) } else { player_lap },
         player_progress: e.progress(focus),
         player_lap,
     }
@@ -1748,6 +1824,28 @@ mod tests {
     }
 
     #[test]
+    fn lap_races_count_laps_even_with_a_time_cap() {
+        // 20 laps of about 100 s.
+        let mut e = engine(2, true);
+        place(&mut e, 0, 3, 0.5);
+        place(&mut e, 1, 3, 0.4);
+        e.tick();
+        assert_eq!(limited_by(&e), "laps");
+        // A time cap the laps fit in (iRacing gives most lap races one): still laps.
+        e.info.sessions[0].time = Some(3600.0);
+        e.tel.session_laps_remain = 15;
+        e.tel.session_time_remain = 2400.0;
+        assert_eq!(limited_by(&e), "laps");
+        assert_eq!(session(&e).limited_by, "laps");
+        // The clock runs out first (15 laps of 100 s need 1500 s, 1000 left): time.
+        e.tel.session_time_remain = 1000.0;
+        assert_eq!(limited_by(&e), "time");
+        // Timed only.
+        e.info.sessions[0].laps = None;
+        assert_eq!(limited_by(&e), "time");
+    }
+
+    #[test]
     fn race_length_estimated_before_the_start() {
         // An iRacing event: 30 minutes of practice, then a 40-minute race.
         let yaml = crate::engine::tests::session_yaml(2, false).replace(
@@ -1769,7 +1867,7 @@ mod tests {
         assert!(r.fuel.is_none());
         // Laps of 1:36 using 2.5 L: 25 laps, (25 + 1 margin) x 2.5 = 65 L, one stop from a 50 L tank.
         for _ in 0..3 {
-            e.fuel.laps.push_back(fuel::FuelLap { used: 2.5, time: 96.0, valid: true, start: 0.0, end: 0.0, why: "" });
+            e.fuel.laps.push_back(fuel::FuelLap { used: 2.5, time: 96.0, valid: true, start: 0.0, end: 0.0, why: "", caution: false, pit: false });
         }
         let r = fuel_out(&e).race.unwrap();
         assert_eq!((r.laps, r.fuel, r.stops, r.start_fuel), (25.0, Some(65.0), Some(1), Some(50.0)));

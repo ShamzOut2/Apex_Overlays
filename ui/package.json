@@ -1,7 +1,7 @@
 {
   "name": "apex-overlays-ui",
   "private": true,
-  "version": "1.5.8",
+  "version": "1.5.9",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
