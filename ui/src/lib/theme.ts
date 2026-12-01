@@ -60,6 +60,8 @@ export const THEME: SettingDef[] = [
   { key: 'headerBackground', label: 'Header background', type: 'color', default: '#161b24', group: 'Colours' },
   { key: 'accent', label: 'Accent', type: 'color', default: '#ff3d57', group: 'Colours' },
   { key: 'playerColor', label: 'Your car highlight', type: 'color', default: '#ffd84d', group: 'Colours' },
+  { key: 'mapPlayerOwn', label: 'Your car on the track map: a colour of its own', type: 'bool', default: false, group: 'Colours', help: 'Off: the highlight colour above. A track map can still pick its own in its settings' },
+  { key: 'mapPlayerColor', when: (v) => v.mapPlayerOwn === true, label: 'Your car on the track map', type: 'color', default: '#ffd84d', group: 'Colours' },
   { key: 'lapAheadColor', label: 'Car a lap ahead of you', type: 'color', default: '#ff7a7a', group: 'Colours' },
   { key: 'lapBehindColor', label: 'Car a lap behind you', type: 'color', default: '#6cb4ff', group: 'Colours' },
   { key: 'pitColor', label: 'Car in pits', type: 'color', default: '#7d8593', group: 'Colours' },
@@ -84,6 +86,8 @@ export const THEME: SettingDef[] = [
   { key: 'rowAlt', label: 'Alternate row shading', type: 'number', default: 4, min: 0, max: 30, unit: '%', group: 'Shape' },
   { key: 'rowPadding', label: 'Row padding', type: 'number', default: 0.22, min: 0, max: 1, step: 0.02, unit: 'em', group: 'Shape' },
   { key: 'border', label: 'Outline', type: 'bool', default: true, group: 'Shape' },
+  { key: 'appAccentOwn', label: 'Settings window: an accent colour of its own', type: 'bool', default: false, group: 'Settings window', help: 'Off: the overlays’ accent colour. On: buttons, tabs and highlights in this window take their own' },
+  { key: 'appAccent', when: (v) => v.appAccentOwn === true, label: 'Settings window accent', type: 'color', default: '#3d8bff', group: 'Settings window' },
   { key: 'shadow', label: 'Text shadow (better on bright scenes)', type: 'bool', default: true, group: 'Shape' },
 ];
 
@@ -360,10 +364,11 @@ export function applyUiTheme(stored: Values | undefined, el: HTMLElement) {
   s.setProperty('--line', light ? mix(bg, '#000000', 0.12) : mix(bg, text, 0.15));
   s.setProperty('--text', text);
   s.setProperty('--dim', t.dimColor as string);
-  s.setProperty('--accent', t.accent as string);
+  const accent = (t.appAccentOwn === true ? t.appAccent : t.accent) as string;
+  s.setProperty('--accent', accent);
   s.setProperty('--good', t.goodColor as string);
   s.setProperty('--bad', t.badColor as string);
-  s.setProperty('--accent-text', onColor(t.accent as string));
+  s.setProperty('--accent-text', onColor(accent));
   s.setProperty('--shade', light ? 'rgba(20, 30, 45, 0.10)' : 'rgba(0, 0, 0, 0.35)');
   s.setProperty('color-scheme', light ? 'light' : 'dark');
   el.classList.toggle('ui-light', light);

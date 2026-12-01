@@ -8,9 +8,13 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ### New features
 - Track map: flags where they happened. A yellow flag where a car is causing a yellow (off track, stopped or crawling), pinned to that spot and gone once it clears; a meatball flag where a car was given the meatball, until the flag is lowered. Each can be turned off, and sized (Track map → Flags)
+- Lap races show laps left, not time: the session's time / laps left and the lap counter (Lap 12/20) go by whatever ends the session. iRacing gives most lap races a time cap as well; the app now works out which comes first at racing pace and counts down the laps (the time in timed races, as before)
+- Theme: your car on the track map can have a colour of its own (Theme → Colours), apart from the highlight colour used in the standings and relative. A track map can still pick its own in its settings
+- Theme: the settings window can have an accent colour of its own (Theme → Settings window), apart from the overlays' accent. Kept when you pick a preset
 
 ### Fixes
-- Fuel: a safety car no longer makes the calculator ask for too little fuel in timed races. The laps left were worked out from the leader's last few laps, so after a few laps behind the safety car the race looked laps shorter than it would be once it went green. Laps under a caution or safety car (and through the pits) are now left out of the leader's pace, your lap time and the race length; the race is planned at racing pace, so a caution still out only leaves fuel spare. Caution laps no longer go into the fuel kept for this car and track either
+- Fuel: a safety car no longer makes the calculator ask for too little fuel in timed races. The laps left were worked out from the leader's last few laps, so after a few laps behind the safety car the race looked laps shorter than it would be once it went green. Laps under a caution or safety car (and through the pits) are now left out of the leader's pace, your lap time and the race length; the race is planned at racing pace, so a caution still out only leaves fuel spare. Caution laps no longer go into the fuel kept for this car and track either. In iRacing and Le Mans Ultimate (its full course yellow and safety car)
+- Session: the estimated laps left and race length in timed races leave laps behind the safety car out of the leader's pace too
 
 ## 1.5.8
 

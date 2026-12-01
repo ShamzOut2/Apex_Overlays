@@ -1087,7 +1087,8 @@ function swatch(name: string, theme: Record<string, unknown>, onApply: () => voi
   return el;
 }
 
-const COLOUR_KEYS = THEME.filter((x) => x.type === 'color').map((x) => x.key);
+// Colours a preset replaces: not the ones you gave a colour of their own (app accent, your car on the map).
+const COLOUR_KEYS = THEME.filter((x) => x.type === 'color' && x.key !== 'appAccent' && x.key !== 'mapPlayerColor').map((x) => x.key);
 
 const themePage: Page = {
   id: 'theme',

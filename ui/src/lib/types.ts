@@ -28,6 +28,8 @@ export interface Session {
   timeTotal: number | null;
   lapsRemain: number | null;
   lapsTotal: number | null;
+  /** What ends the session: its laps (they run out before the clock), its time, or ''. */
+  limitedBy?: 'laps' | 'time' | '';
   leaderLap: number;
   /** Timed sessions: laps left at your pace (time left over your lap time), and the lap the
    *  session should end on (the leader's in a race). */

@@ -66,7 +66,7 @@ export const trackmap: OverlayDef = {
     { key: 'pitColor', when: (v) => v.showPitLane !== false, label: 'Pit entry/exit colour', type: 'color', default: '#4da3ff', group: 'Track' },
     { key: 'dotSize', label: 'Car size', type: 'number', default: 7, min: 2, max: 30, unit: 'px', group: 'Cars' },
     { key: 'playerScale', label: 'Your car size', type: 'number', default: 1.45, min: 1, max: 3, step: 0.05, unit: '×', group: 'Cars' },
-    { key: 'playerThemeColor', label: 'Your car: use the theme’s highlight colour', type: 'bool', default: true, group: 'Cars', help: 'Turn off to pick your own colour for your car’s dot (or the car you are watching)' },
+    { key: 'playerThemeColor', label: 'Your car: use the theme’s highlight colour', type: 'bool', default: true, group: 'Cars', help: 'The theme’s colour for your car on the track map (Theme → Colours), else its highlight colour. Turn off to pick a colour for this map only' },
     { key: 'playerColor', when: (v) => v.playerThemeColor === false, label: 'Your car colour', type: 'color', default: '#ffd84d', group: 'Cars' },
     { key: 'showRejoin', label: 'Where you would rejoin after a stop', type: 'bool', default: false, group: 'Cars', help: 'A ring on the track where you would come out if you pitted now (from the time a stop costs here: see the Pit rejoin overlay)' },
     { key: 'rejoinColor', when: (v) => v.showRejoin === true, label: 'Rejoin ring colour', type: 'color', default: '#ffffff', group: 'Cars' },
@@ -404,7 +404,8 @@ export const trackmap: OverlayDef = {
       }
       const focus = cars.focus;
       // Your car (or the one being watched): the theme's highlight or a colour of your own.
-      const mine = s.playerThemeColor === false && s.playerColor ? (s.playerColor as string) : (t.playerColor as string);
+      // The theme can give it a colour of its own for the track map (Theme → Colours).
+      const mine = s.playerThemeColor === false && s.playerColor ? (s.playerColor as string) : ((t.mapPlayerOwn === true ? t.mapPlayerColor : t.playerColor) as string);
       // Focus car last so it is drawn on top (one list, reused every frame).
       list.length = 0;
       for (const c of cars.cars) if (!(s.hidePitCars && c.pit && c.i !== focus)) list.push(c);

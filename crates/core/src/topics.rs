@@ -393,6 +393,8 @@ pub struct SessionOut<'a> {
     pub time_remain: Option<f32>,
     pub time_total: Option<f32>,
     pub laps_remain: Option<i32>,
+    /// What ends the session: "laps" (its lap count comes first), "time", or "" (neither).
+    pub limited_by: &'static str,
     pub laps_total: Option<i32>,
     pub leader_lap: i32,
     /// Timed sessions: laps left at your pace (the time left over your lap time), and the
@@ -453,7 +455,7 @@ fn estimated_laps(e: &Engine) -> Option<(f32, Option<i32>, Option<f32>)> {
     }
     let left = (remain / lap as f64) as f32;
     let car = if e.is_race() { e.order.first().map(|r| r.idx).unwrap_or(focus) } else { focus };
-    let pace = if car == focus { lap } else { e.ref_lap(car) };
+    let pace = if car == focus { lap } else { e.green_lap(car) };
     // Progress counts the lap the car is on (lap 12, halfway: 12.5), so the lap the clock runs
     // out on is the whole part of where it will be then; reaching the line just as it does
     // ends the session there.
@@ -461,6 +463,33 @@ fn estimated_laps(e: &Engine) -> Option<(f32, Option<i32>, Option<f32>)> {
     // Laps done (lap 12, halfway: 11.5) plus the laps the time left allows at their pace.
     let length = (pace > 0.0 && t.cars[car].lap > 0).then(|| ((e.progress(car) - 1.0).max(0.0) + remain / pace as f64) as f32);
     Some((left, total, length))
+}
+
+/// What ends the session: its laps or its time. With both set (a lap race with a time cap,
+/// as iRacing gives most), whichever the leader reaches first at racing pace.
+pub fn limited_by(e: &Engine) -> &'static str {
+    let t = &e.tel;
+    let Some(def) = e.session_def() else { return "" };
+    let laps = def.laps.filter(|&l| l > 0);
+    let time = def.time.filter(|&v| v > 0.0 && v < 1e6);
+    match (laps, time) {
+        (Some(_), None) => "laps",
+        (None, Some(_)) => "time",
+        (None, None) => "",
+        (Some(total), Some(secs)) => {
+            let car = e.order.first().map(|r| r.idx).or(t.focus_idx()).unwrap_or(0);
+            let pace = e.green_lap(car) as f64;
+            // Under way: the laps left against the clock; before it: the whole race.
+            let racing =
+                t.session_state >= crate::engine::STATE_RACING && (0..30000).contains(&t.session_laps_remain) && (0.0..1e6).contains(&t.session_time_remain);
+            let (laps_left, time_left) = if racing { (t.session_laps_remain as f64, t.session_time_remain) } else { (total as f64, secs) };
+            if laps_left * pace <= time_left {
+                "laps"
+            } else {
+                "time"
+            }
+        }
+    }
 }
 
 pub fn session(e: &Engine) -> SessionOut<'_> {
@@ -488,6 +517,7 @@ pub fn session(e: &Engine) -> SessionOut<'_> {
         time_total,
         laps_remain: (def.and_then(|d| d.laps).is_some() && t.session_laps_remain >= 0 && t.session_laps_remain < 30000).then_some(t.session_laps_remain),
         laps_total: def.and_then(|d| d.laps),
+        limited_by: limited_by(e),
         // Cars in the garage are on lap -1: no lap then.
         leader_lap: e.order.first().map(|r| t.cars[r.idx].lap.max(0)).unwrap_or(0),
         est_laps_left: est.map(|(left, _, _)| round(left, 2)),
@@ -1769,6 +1799,28 @@ mod tests {
         e.tel.cars[0].lap = -1;
         e.tick();
         assert!(session(&e).leader_lap >= 0);
+    }
+
+    #[test]
+    fn lap_races_count_laps_even_with_a_time_cap() {
+        // 20 laps of about 100 s.
+        let mut e = engine(2, true);
+        place(&mut e, 0, 3, 0.5);
+        place(&mut e, 1, 3, 0.4);
+        e.tick();
+        assert_eq!(limited_by(&e), "laps");
+        // A time cap the laps fit in (iRacing gives most lap races one): still laps.
+        e.info.sessions[0].time = Some(3600.0);
+        e.tel.session_laps_remain = 15;
+        e.tel.session_time_remain = 2400.0;
+        assert_eq!(limited_by(&e), "laps");
+        assert_eq!(session(&e).limited_by, "laps");
+        // The clock runs out first (15 laps of 100 s need 1500 s, 1000 left): time.
+        e.tel.session_time_remain = 1000.0;
+        assert_eq!(limited_by(&e), "time");
+        // Timed only.
+        e.info.sessions[0].laps = None;
+        assert_eq!(limited_by(&e), "time");
     }
 
     #[test]

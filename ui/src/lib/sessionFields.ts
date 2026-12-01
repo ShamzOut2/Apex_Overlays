@@ -135,13 +135,17 @@ export function fieldValue(id: string, d: Session, u: f.Units, o: FieldOpts = {}
     case 'track':
       return d.trackName + (d.trackConfig && !o.compact ? ` – ${d.trackConfig}` : '');
     case 'time':
-      return d.timeRemain != null ? f.duration(d.timeRemain) : d.lapsRemain != null ? `${d.lapsRemain} laps` : '';
+      // A lap race (even one with a time cap) counts down its laps; a timed one its time.
+      if (d.lapsRemain != null && (d.limitedBy === 'laps' || d.timeRemain == null)) return `${d.lapsRemain} ${d.lapsRemain === 1 ? 'lap' : 'laps'}`;
+      return d.timeRemain != null ? f.duration(d.timeRemain) : '';
     case 'lap': {
       if (!d.leaderLap) return '';
       // In a timed race the lap count is open-ended even if iRacing reports a lap cap.
       const timed = o.timedLaps ?? 'infinity';
       const total =
-        d.timeTotal != null
+        d.limitedBy === 'laps' && d.lapsTotal
+          ? `/${d.lapsTotal}`
+          : d.timeTotal != null
           ? timed === 'estimate' && d.estLapsTotal != null
             ? `/~${d.estLapsTotal}`
             : timed === 'length' && d.estRaceLaps != null
@@ -155,7 +159,8 @@ export function fieldValue(id: string, d: Session, u: f.Units, o: FieldOpts = {}
       return `${o.compact ? 'Lap ' : ''}${d.leaderLap}${total}`;
     }
     case 'estLaps':
-      return d.estLapsLeft == null ? '' : `~${d.estLapsLeft.toFixed(o.estDecimals ?? 1)}${o.compact ? ' laps' : ''}`;
+      // A lap race knows its laps: nothing to estimate.
+      return d.estLapsLeft == null || d.limitedBy === 'laps' ? '' : `~${d.estLapsLeft.toFixed(o.estDecimals ?? 1)}${o.compact ? ' laps' : ''}`;
     case 'clock':
       return f.clock(d.timeOfDay, o.clock24 ?? true);
     case 'trackTemp': {
