@@ -9,6 +9,9 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ### New features
 - Track map: flags where they happened. A yellow flag where a car is causing a yellow (off track, stopped or crawling), pinned to that spot and gone once it clears; a meatball flag where a car was given the meatball, until the flag is lowered. Each can be turned off, and sized (Track map → Flags)
 
+### Fixes
+- Fuel: a safety car no longer makes the calculator ask for too little fuel in timed races. The laps left were worked out from the leader's last few laps, so after a few laps behind the safety car the race looked laps shorter than it would be once it went green. Laps under a caution or safety car (and through the pits) are now left out of the leader's pace, your lap time and the race length; the race is planned at racing pace, so a caution still out only leaves fuel spare. Caution laps no longer go into the fuel kept for this car and track either
+
 ## 1.5.8
 
 ### New features

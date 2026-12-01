@@ -1282,13 +1282,15 @@ pub fn race_clock(e: &Engine, focus: usize) -> fuel::RaceClock {
     let leader = e.order.first().map(|r| r.idx).unwrap_or(focus);
     let n = e.cfg.fuel.avg_laps;
     let earlier = e.fuel_history.get(&e.fuel_key()).map(|x| x.lap_time).filter(|t| *t > 0.0);
-    let player_lap = e.fuel.lap_time(n).or(earlier).unwrap_or_else(|| e.ref_lap(focus));
+    // Racing pace, never laps behind the safety car: the race is planned as if it went green
+    // now (a caution still out only leaves fuel spare).
+    let player_lap = e.fuel.lap_time(n).or(earlier).unwrap_or_else(|| e.green_lap(focus));
     let race = e.is_race();
     fuel::RaceClock {
         laps_total: def.and_then(|d| d.laps).filter(|_| race),
         time_remaining: def.and_then(|d| d.time).map(|_| t.session_time_remain),
         leader_progress: if race { e.progress(leader) } else { e.progress(focus) },
-        leader_lap: if race && leader != focus { e.ref_lap(leader) } else { player_lap },
+        leader_lap: if race && leader != focus { e.green_lap(leader) } else { player_lap },
         player_progress: e.progress(focus),
         player_lap,
     }
@@ -1791,7 +1793,7 @@ mod tests {
         assert!(r.fuel.is_none());
         // Laps of 1:36 using 2.5 L: 25 laps, (25 + 1 margin) x 2.5 = 65 L, one stop from a 50 L tank.
         for _ in 0..3 {
-            e.fuel.laps.push_back(fuel::FuelLap { used: 2.5, time: 96.0, valid: true, start: 0.0, end: 0.0, why: "" });
+            e.fuel.laps.push_back(fuel::FuelLap { used: 2.5, time: 96.0, valid: true, start: 0.0, end: 0.0, why: "", caution: false, pit: false });
         }
         let r = fuel_out(&e).race.unwrap();
         assert_eq!((r.laps, r.fuel, r.stops, r.start_fuel), (25.0, Some(65.0), Some(1), Some(50.0)));

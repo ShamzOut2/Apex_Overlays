@@ -65,6 +65,8 @@ pub struct LapRec {
     pub wet: Option<bool>,
     pub at: f64,
     pub pit: bool,
+    /// Driven (in part) under a caution or safety car: not the car's pace.
+    pub caution: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -78,6 +80,8 @@ pub struct CarHist {
     pub start_class_pos: i32,
     pub last_lap_seen: f32,
     pub pit_this_lap: bool,
+    /// A caution was out at some point of this lap.
+    pub caution_this_lap: bool,
     pub laps: VecDeque<LapRec>,
     /// Left the pits and has not crossed the line yet.
     pub out_lap: bool,
@@ -238,6 +242,17 @@ impl CarHist {
     /// Median of the last few non-pit laps; a robust pace estimate.
     pub fn pace(&self) -> Option<f32> {
         let mut v: Vec<f32> = self.laps.iter().rev().filter(|l| !l.pit && l.time > 0.0).take(5).map(|l| l.time).collect();
+        if v.is_empty() {
+            return None;
+        }
+        v.sort_by(|a, b| a.total_cmp(b));
+        Some(v[v.len() / 2])
+    }
+    /// The same over laps driven at racing speed: no pit lane, no caution or safety car.
+    /// What the race clock and fuel calculator need: a few laps behind the safety car would
+    /// otherwise make the race look laps shorter than it will be once it goes green.
+    pub fn green_pace(&self) -> Option<f32> {
+        let mut v: Vec<f32> = self.laps.iter().rev().filter(|l| !l.pit && !l.caution && l.time > 0.0).take(5).map(|l| l.time).collect();
         if v.is_empty() {
             return None;
         }
@@ -931,6 +946,16 @@ impl Engine {
         if let Some(p) = self.hist.get(idx).and_then(|h| h.pace()) {
             return p;
         }
+        self.est_lap(idx)
+    }
+
+    /// A car's racing pace (laps under caution or in the pits left out), else its class's
+    /// estimate: for how many laps a race has left.
+    pub fn green_lap(&self, idx: usize) -> f32 {
+        self.hist.get(idx).and_then(|h| h.green_pace()).unwrap_or_else(|| self.est_lap(idx))
+    }
+
+    fn est_lap(&self, idx: usize) -> f32 {
         let est = self.info.driver(idx).map(|d| d.class_est_lap).unwrap_or(0.0);
         if est > 0.0 {
             est
@@ -1059,7 +1084,7 @@ impl Engine {
             }
         }
         if self.fuel.counted != counted && !combo.is_empty() {
-            if let Some(lap) = self.fuel.laps.back().copied().filter(|l| l.valid) {
+            if let Some(lap) = self.fuel.laps.back().copied().filter(|l| l.valid && !l.caution && !l.pit) {
                 let me = self.info.driver(self.info.player_car_idx.max(0) as usize);
                 let car = me.map(|d| d.car_name.clone()).unwrap_or_default();
                 let track = format!("{} {}", self.info.track_display_name, self.info.track_config).trim().to_string();
@@ -1250,6 +1275,7 @@ impl Engine {
 
     fn update_hist(&mut self) {
         let now = self.tel.session_time;
+        let caution = self.under_caution();
         let racing = self.is_race() && self.tel.session_state >= STATE_RACING;
         // Running order from the previous tick decides who led the lap that just ended.
         let overall_leader = self.order.first().map(|r| r.idx);
@@ -1322,6 +1348,7 @@ impl Engine {
             if c.on_pit_road {
                 h.pit_this_lap = true;
             }
+            h.caution_this_lap |= caution;
             if c.on_pit_road && !h.was_on_pit {
                 h.pit_stops += 1;
                 h.last_pit_lap = c.lap;
@@ -1338,8 +1365,9 @@ impl Engine {
             h.was_on_pit = c.on_pit_road;
             if c.last_lap > 0.0 && (c.last_lap - h.last_lap_seen).abs() > 1e-4 {
                 h.last_lap_seen = c.last_lap;
-                h.laps.push_back(LapRec { time: c.last_lap, wet, at: now, pit: h.pit_this_lap });
+                h.laps.push_back(LapRec { time: c.last_lap, wet, at: now, pit: h.pit_this_lap, caution: h.caution_this_lap });
                 h.pit_this_lap = c.on_pit_road;
+                h.caution_this_lap = caution;
                 if h.laps.len() > 30 {
                     h.laps.pop_front();
                 }
@@ -1841,7 +1869,7 @@ pub(crate) mod tests {
         let mut e = engine(2, true);
         e.tick();
         // Real pace (110 s) differs from the sim's class estimate (100 s, used by est_time).
-        e.hist[0].laps.push_back(LapRec { time: 110.0, wet: None, at: 0.0, pit: false });
+        e.hist[0].laps.push_back(LapRec { time: 110.0, wet: None, at: 0.0, pit: false, caution: false });
         let mut last: Option<(f32, f32)> = None;
         // Car 1 runs 4% ahead of car 0 and crosses the line during this.
         for k in 0..40 {
@@ -1998,6 +2026,40 @@ pub(crate) mod tests {
         cfg.penalties = vec![crate::config::Penalty { customer_id: e.static_of(1).unwrap().user_id, kind: "sg".into(), seconds: 40.0, ..Default::default() }];
         e.set_config(cfg);
         assert_eq!(e.penalty(1).unwrap().0, "S&G 40s");
+    }
+
+    #[test]
+    fn safety_car_laps_do_not_shorten_the_race() {
+        let mut e = engine(2, true);
+        // Car 1 leads: five green laps of 100 s, then three behind the safety car of 160 s.
+        let mut t = 0.0;
+        for (k, (lap, sc)) in [(100.0, false); 5].into_iter().chain([(160.0, true); 3]).enumerate() {
+            t += 1.0;
+            e.tel.session_time = t;
+            e.tel.session_flags = if sc { flags::CAUTION } else { 0 };
+            place(&mut e, 0, 3 + k as i32, 0.4);
+            place(&mut e, 1, 3 + k as i32, 0.5);
+            e.tick();
+            // The lap ends (its time shows a moment later), still under the same flag.
+            e.tel.cars[1].last_lap = lap + k as f32 * 0.001;
+            e.tick();
+        }
+        let laps: Vec<bool> = e.hist[1].laps.iter().map(|l| l.caution).collect();
+        assert_eq!(laps, [false, false, false, false, false, true, true, true]);
+        // Its recent laps are the safety car's; its racing pace is still 100 s.
+        assert!(e.ref_lap(1) > 159.0);
+        assert!((e.green_lap(1) - 100.0).abs() < 0.01, "{}", e.green_lap(1));
+        // Your fuel laps: the safety car's are left out of your lap time even when counted.
+        e.cfg.fuel.any_laps = true;
+        e.fuel.any_laps = true;
+        for (time, caution) in [(100.0, false), (100.0, false), (150.0, true), (150.0, true)] {
+            let why = if caution { "caution" } else { "" };
+            e.fuel.laps.push_back(fuel::FuelLap { used: 2.0, time, valid: !caution, start: 0.0, end: 0.0, why, caution, pit: false });
+        }
+        assert_eq!(e.fuel.lap_time(5), Some(100.0));
+        // A 30-minute race with 1000 s left: planned at 100 s laps, not 160 s.
+        let clock = crate::topics::race_clock(&e, 0);
+        assert!((clock.leader_lap - 100.0).abs() < 0.01 && (clock.player_lap - 100.0).abs() < 0.01);
     }
 
     #[test]
