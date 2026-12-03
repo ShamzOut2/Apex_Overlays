@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Fixes
+- Standings and Relative, Pit time: a stop could read too short or too long. A jump of a few metres in another car's reported position while it was serviced split the stop, and only the last part was shown; a wait in a queue in the pit lane, the last metres rolling into the box and the first rolling out counted as standing; and a car that started the session in its box (or was towed or reset there) showed all the time it sat there. Now only time stood in the car's own pit stall after driving in counts, from the moment it stopped to the moment it rolled away, and a brief jump in its position no longer splits the stop
+
 ## 1.5.9
 
 ### New features
