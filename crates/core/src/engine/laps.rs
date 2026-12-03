@@ -10,8 +10,9 @@ use std::path::PathBuf;
 /// How long after the line to wait for iRacing's official lap time.
 const SETTLE: f64 = 1.0;
 
-/// A finished lap's samples, when it finished, and whether it was clean.
-type Pending = (Vec<(f32, f32)>, f64, bool);
+/// A finished lap's samples, when it finished, whether it was clean, and its time from line to
+/// line by the sim clock (when both crossings were seen).
+type Pending = (Vec<(f32, f32)>, f64, bool, Option<f32>);
 
 #[derive(Default)]
 pub struct LapRecorder {
@@ -171,9 +172,9 @@ impl LapRecorder {
             self.best_sectors = vec![None; self.starts.len()];
             self.restart(t.lap);
         }
-        if self.pending.as_ref().is_some_and(|(_, at, _)| t.session_time - at >= SETTLE) {
-            if let Some((samples, _, valid)) = self.pending.take() {
-                self.finish(&samples, t.lap_last_time, driver, valid);
+        if self.pending.as_ref().is_some_and(|(_, at, _, _)| t.session_time - at >= SETTLE) {
+            if let Some((samples, _, valid, timed)) = self.pending.take() {
+                self.finish(&samples, t.lap_last_time, timed, driver, valid);
             }
         }
         if !t.driving() {
@@ -182,20 +183,23 @@ impl LapRecorder {
             return;
         }
         if t.lap != self.lap {
-            if self.samples.len() > 20 {
-                self.pending = Some((std::mem::take(&mut self.samples), t.session_time, self.valid));
-            }
-            self.restart(t.lap);
             // The line lies between the last tick of the old lap and this one: at the share
             // of that distance before it (a tick is 1/60 s, a few metres at speed).
-            self.lap_start = match self.prev {
+            let crossed = match self.prev {
                 Some((pt, pp, pl)) if pl == t.lap - 1 && pp > 0.9 && t.lap_dist_pct < 0.1 && t.session_time > pt => {
                     let before = 1.0 - pp;
                     let share = before / (before + t.lap_dist_pct).max(1e-6);
-                    pt + (t.session_time - pt) * share as f64
+                    Some(pt + (t.session_time - pt) * share as f64)
                 }
-                _ => t.session_time,
+                _ => None,
             };
+            if self.samples.len() > 20 {
+                // Line to line, when the lap began at a crossing too.
+                let timed = crossed.filter(|_| self.clock_ok).map(|c| (c - self.lap_start) as f32);
+                self.pending = Some((std::mem::take(&mut self.samples), t.session_time, self.valid, timed));
+            }
+            self.restart(t.lap);
+            self.lap_start = crossed.unwrap_or(t.session_time);
             self.clock_ok = true;
         }
         self.prev = Some((t.session_time, t.lap_dist_pct, t.lap));
@@ -256,11 +260,14 @@ impl LapRecorder {
 
     /// A full lap: kept as the last lap (for the corner times), and if clean, as the session
     /// or all-time best when it beats them.
-    fn finish(&mut self, samples: &[(f32, f32)], official: f32, driver: &str, valid: bool) {
+    fn finish(&mut self, samples: &[(f32, f32)], official: f32, timed: Option<f32>, driver: &str, valid: bool) {
         let Some(&(pct, time)) = samples.last() else { return };
-        let estimate = time / pct.max(0.5);
-        // iRacing's time for the lap, unless it does not belong to this lap.
-        let lap_time = if official > 0.0 && (official - estimate).abs() < estimate * 0.02 { official } else { estimate };
+        // The lap's own time, line to line; else from its last moment.
+        let estimate = timed.unwrap_or(time / pct.max(0.5));
+        // iRacing's time for the lap, when it is this lap's: it shows the previous lap's for a
+        // while after the line, often within a few tenths of this one's.
+        let tolerance = if timed.is_some() { 0.05 } else { estimate * 0.02 };
+        let lap_time = if official > 0.0 && (official - estimate).abs() < tolerance { official } else { estimate };
         let Some(times) = resample(samples, lap_time) else { return };
         if !plausible(&times, lap_time) {
             return;
@@ -346,6 +353,8 @@ mod tests {
         let mut t = Telemetry { is_on_track: true, player_idx: 0, ..Default::default() };
         t.cars[0].surface = surface::ON_TRACK;
         let mut now = 0.0;
+        // The step onto the line is at the pace of the lap that ends there.
+        let mut step = 0.5f64;
         // Out lap from the middle of the track, then laps of 100 s, 95 s (off track) and 98 s.
         let mut drive = |t: &mut Telemetry, lap: i32, from: f32, secs: f32, off: bool| {
             let n = 200;
@@ -355,7 +364,8 @@ mod tests {
                 t.lap_dist_pct = pct;
                 t.lap_current_time = secs * pct;
                 t.cars[0].surface = if off && i == 50 { surface::OFF_TRACK } else { surface::ON_TRACK };
-                now += (secs / n as f32) as f64;
+                now += if i == 0 { step } else { (secs / n as f32) as f64 };
+                step = (secs / n as f32) as f64;
                 t.session_time = now;
                 rec.update(t, &info, "Me");
             }
@@ -463,6 +473,47 @@ mod tests {
         assert!((rec.optimal(true).unwrap() - opt).abs() < 1e-9);
         assert!(dir.join("33-7-sectors.json").exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_new_best_counts_as_soon_as_it_is_driven() {
+        use crate::model::SessionInfo;
+        let mut rec = LapRecorder::new(None);
+        let info = SessionInfo::parse("WeekendInfo:\n TrackID: 7\nDriverInfo:\n DriverCarIdx: 0\n Drivers:\n - CarIdx: 0\n   UserName: Me\n   CarID: 33\n");
+        let mut t = Telemetry { is_on_track: true, player_idx: 0, ..Default::default() };
+        t.cars[0].surface = surface::ON_TRACK;
+        // 60 ticks a second; laps of 100.0, 99.6 and 99.8 s. iRacing's last lap time still
+        // shows the lap before for a few seconds after the line.
+        let laps = [100.0f64, 100.0, 99.6, 99.8];
+        let mut now = 0.0;
+        let mut shown = 0.0f32;
+        let mut done: Vec<f64> = vec![];
+        let mut seen = vec![];
+        for (k, secs) in laps.iter().enumerate() {
+            let start = now;
+            while now - start < *secs {
+                t.lap = k as i32 + 1;
+                t.lap_dist_pct = ((now - start) / secs) as f32;
+                t.session_time = now;
+                // The official time arrives 3 s after the line.
+                if let Some(&d) = done.last() {
+                    if now - start > 3.0 {
+                        shown = d as f32;
+                    }
+                }
+                t.lap_last_time = shown;
+                rec.update(&t, &info, "Me");
+                if now - start > 1.5 && seen.len() == k {
+                    seen.push(rec.session.as_ref().map(|r| r.lap_time));
+                }
+                now += 1.0 / 60.0;
+            }
+            done.push(*secs);
+        }
+        // Lap 1 began mid-air (no line crossing): lap 2's 100 s is the first best, 1.5 s after
+        // its line; lap 3's 99.6 s 1.5 s after its own, not a lap later with the wrong time.
+        assert_eq!(seen[2].map(|v| (v * 10.0).round()), Some(1000.0));
+        assert_eq!(seen[3].map(|v| (v * 10.0).round()), Some(996.0));
     }
 
     #[test]
