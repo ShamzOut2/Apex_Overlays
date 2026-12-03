@@ -61,6 +61,10 @@ pub struct Recorder {
     bins: Vec<Option<[f64; 2]>>,
     pos: [f64; 2],
     active: bool,
+    /// Where on the lap the recording began, and how much of a lap it covers so far: it starts
+    /// wherever you are (not only at the line) and ends a lap later.
+    start_bin: usize,
+    span: f32,
     last_dist: f32,
     last_pct: f32,
     /// Incremented whenever `map` changes so the topic can be re-sent.
@@ -81,6 +85,8 @@ impl Recorder {
             bins: vec![None; BINS],
             pos: [0.0; 2],
             active: false,
+            start_bin: 0,
+            span: 0.0,
             last_dist: 0.0,
             last_pct: 0.0,
             revision: 0,
@@ -127,6 +133,11 @@ impl Recorder {
     /// recorded one (or the official one while nothing has been recorded).
     pub fn shown(&self, prefer_official: bool) -> Option<&TrackMap> {
         let official = self.official.as_ref().filter(|m| m.track_id == self.track_id);
+        // An earlier version's map standing in for a rebuilt track: only until there is an
+        // outline of the track itself (yours, or the shared library's).
+        if official.is_some_and(|m| m.source == crate::svgmap::STAND_IN) {
+            return self.map.as_ref().or(official);
+        }
         if prefer_official {
             official.or(self.map.as_ref())
         } else {
@@ -200,28 +211,45 @@ impl Recorder {
             self.active = false;
             return;
         }
-        let pct = t.lap_dist_pct;
-        let crossed = self.last_pct > 0.9 && pct < 0.1;
-        if crossed {
-            if self.active && self.bins.iter().filter(|b| b.is_some()).count() > BINS * 9 / 10 {
-                self.finish();
-                return;
-            }
+        let pct = t.lap_dist_pct.clamp(0.0, 0.9999);
+        let bin = (pct * BINS as f32) as usize;
+        if !self.active {
+            // From here: a clean lap from wherever you are, not only from the line.
             self.bins.iter_mut().for_each(|b| *b = None);
             self.pos = [0.0; 2];
+            self.bins[bin] = Some(self.pos);
+            self.start_bin = bin;
+            self.span = 0.0;
             self.active = true;
-        } else if self.active {
-            let ds = (t.lap_dist - self.last_dist) as f64;
-            if !(0.0..=60.0).contains(&ds) {
-                // Teleport / reset to pits: abandon this lap.
+        } else {
+            let mut dp = pct - self.last_pct;
+            if dp < -0.5 {
+                dp += 1.0;
+            }
+            // Over the line the distance starts again from 0.
+            let ds = if t.lap_dist >= self.last_dist && dp < 0.5 {
+                (t.lap_dist - self.last_dist) as f64
+            } else {
+                dp as f64 * (info.track_length_km.max(0.5) as f64 * 1000.0)
+            };
+            if !(0.0..0.05).contains(&dp) || !(0.0..=60.0).contains(&ds) {
+                // Teleport, reset to the pits or backwards: start again from here.
                 self.active = false;
             } else {
                 // YawNorth is a compass heading (0 = north, clockwise): east is sin, north cos.
                 let yaw = t.yaw_north as f64;
                 self.pos[0] += ds * yaw.sin();
                 self.pos[1] += ds * yaw.cos();
-                let bin = ((pct.clamp(0.0, 0.9999)) * BINS as f32) as usize;
-                self.bins[bin] = Some(self.pos);
+                self.span += dp;
+                if self.span >= 1.0 {
+                    if self.bins.iter().filter(|b| b.is_some()).count() > BINS * 9 / 10 {
+                        self.finish();
+                        return;
+                    }
+                    self.active = false;
+                } else {
+                    self.bins[bin] = Some(self.pos);
+                }
             }
         }
         self.last_pct = pct;
@@ -229,12 +257,14 @@ impl Recorder {
     }
 
     fn finish(&mut self) {
-        // Close the loop: the end should coincide with the start (origin).
+        // Close the loop: back where it began, the position should be the start's (the
+        // origin). What it is out by builds up over the lap, so each point is moved back by
+        // its share of the way round from the start.
         let mut pts: Vec<[f64; 2]> = fill_gaps(&self.bins);
         let err = self.pos;
-        let n = pts.len() as f64;
+        let n = pts.len();
         for (i, p) in pts.iter_mut().enumerate() {
-            let k = (i as f64 + 1.0) / n;
+            let k = ((i + n - self.start_bin) % n) as f64 / n as f64;
             p[0] -= err[0] * k;
             p[1] -= err[1] * k;
         }
@@ -369,6 +399,37 @@ mod tests {
             let diff = (got - want).rem_euclid(std::f32::consts::TAU);
             assert!(diff.min(std::f32::consts::TAU - diff) < 0.05, "{f}: {got} vs {want}");
         }
+    }
+
+    #[test]
+    fn records_from_wherever_you_are_in_one_lap() {
+        // Out of the pits a third of the way round: one lap from there, not from the line.
+        let info = SessionInfo { track_id: 9, track_length_km: 1.0, ..Default::default() };
+        let mut r = Recorder::new(None);
+        r.load(9, "Circle");
+        let mut t = Telemetry { is_on_track: true, speed: 50.0, player_idx: 0, ..Default::default() };
+        t.cars[0] = CarTel { surface: surface::ON_TRACK, pct: 0.0, ..Default::default() };
+        let steps = 4000;
+        let mut done_at = None;
+        for s in 0..steps * 2 {
+            let f = ((s + steps / 3) % steps) as f32 / steps as f32;
+            t.lap_dist_pct = f;
+            t.lap_dist = f * 1000.0;
+            t.yaw_north = std::f32::consts::FRAC_PI_2 + f * std::f32::consts::TAU;
+            r.update(&t, &info);
+            if r.map.is_some() && done_at.is_none() {
+                done_at = Some(s);
+            }
+        }
+        let done_at = done_at.expect("recorded");
+        assert!(done_at <= steps + 2, "done after {done_at} of {steps} steps");
+        // The same outline as from the line: a circle, starting at the top heading right.
+        let m = r.map.clone().unwrap();
+        for p in &m.points {
+            let d = ((p[0] - 0.5).powi(2) + (p[1] - 0.5).powi(2)).sqrt();
+            assert!((d - 0.5).abs() < 0.02, "{d}");
+        }
+        assert!(m.points[0][1] < 0.05 && (m.points[0][0] - 0.5).abs() < 0.05, "{:?}", m.points[0]);
     }
 
     #[test]

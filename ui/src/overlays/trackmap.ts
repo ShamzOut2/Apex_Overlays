@@ -550,7 +550,7 @@ export const trackmap: OverlayDef = {
               ? `Mapping the track from the cars on it… ${Math.round(map.progress * 100)}%`
               : map.recording
                 ? `Recording track outline… ${Math.round(map.progress * 100)}%`
-                : 'Drive a clean lap to record the track outline',
+                : 'Drive one clean lap (from anywhere) to record the track outline',
           );
         } else if (topic === 'pitrejoin') {
           rejoin = data as PitRejoin;

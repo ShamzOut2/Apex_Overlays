@@ -824,6 +824,77 @@ pub fn bundled_outline(outlines: &serde_json::Value, track_id: i64, name: &str) 
     Some(TrackMap { track_id, name: name.to_string(), points, source: "iracing".into(), version: MAP_VERSION, pit: pit.as_chunks::<2>().0.to_vec(), turns })
 }
 
+/// Where iRacing keeps its track maps (public files, no login).
+const MAPS_URL: &str = "https://members-assets.iracing.com/public/track-maps";
+
+/// The words of a track's folder name, without years and versions: "midohio 2026 full",
+/// "midohio2026 full" and "153-midohio-full" all give midohio, full.
+fn name_words(s: &str) -> Vec<String> {
+    s.split(|c: char| !c.is_ascii_alphanumeric())
+        .map(|w| w.chars().filter(|c| c.is_ascii_alphabetic()).collect::<String>().to_ascii_lowercase())
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+/// The source of a map standing in for a rebuilt track (see `stand_in`).
+pub const STAND_IN: &str = "iracingEarlier";
+
+/// The folder a map is in, from an index entry: "…/tracks_midohio/153-midohio-full/" →
+/// ("tracks_midohio", "153-midohio-full").
+fn map_folder(entry: &serde_json::Value) -> Option<(String, String)> {
+    let url = entry.get("track_map")?.as_str()?.trim_end_matches('/');
+    let mut it = url.rsplit('/');
+    let layout = it.next()?.to_string();
+    let group = it.next()?.to_string();
+    Some((group, layout))
+}
+
+/// An earlier version of the same layout with an outline built into the app, standing in for a
+/// track iRacing has rebuilt under a new id (Mid-Ohio, Road America, the Milwaukee Mile in 2026
+/// Season 4): the same words in its name ("midohio 2026 full" → Mid-Ohio Full Course), the
+/// newest one. Shown until the new map itself is downloaded.
+pub fn stand_in(index: &serde_json::Value, outlines: &serde_json::Value, track_id: i64, name: &str) -> Option<TrackMap> {
+    let want = name_words(name);
+    if want.is_empty() {
+        return None;
+    }
+    let old = index
+        .as_object()?
+        .iter()
+        .filter_map(|(k, e)| {
+            let id = k.parse::<i64>().ok().filter(|&i| i != track_id)?;
+            let (_, layout) = map_folder(e)?;
+            (name_words(layout.split_once('-')?.1) == want && outlines.pointer(&format!("/tracks/{id}")).is_some()).then_some(id)
+        })
+        .max()?;
+    let m = bundled_outline(outlines, old, name)?;
+    Some(TrackMap { track_id, source: STAND_IN.into(), ..m })
+}
+
+/// Where a map not in any index may be, worked out from the track's id and its name in the
+/// session (its folder, e.g. "midohio 2026 full"): iRacing files each layout as
+/// tracks_<track>/<id>-<folder>/, the track part sometimes with a year or a version
+/// ("tracks_daytona_2011", "tracks_nurburgring_gp"). Each candidate folder, most likely first.
+fn guessed_folders(index: &serde_json::Value, track_id: i64, name: &str) -> Vec<String> {
+    let parts: Vec<String> =
+        name.split_whitespace().map(|w| w.to_ascii_lowercase()).filter(|w| w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')).collect();
+    let Some(first) = parts.first() else { return vec![] };
+    let mut groups = vec![format!("tracks_{first}")];
+    if parts.len() > 2 {
+        groups.push(format!("tracks_{first}_{}", parts[1]));
+    }
+    // The groups this track's other layouts are filed under.
+    for e in index.as_object().into_iter().flat_map(|o| o.values()) {
+        if let Some((g, _)) = map_folder(e).filter(|(g, _)| g == &format!("tracks_{first}") || g.starts_with(&format!("tracks_{first}_"))) {
+            if !groups.contains(&g) {
+                groups.push(g);
+            }
+        }
+    }
+    let layout = format!("{track_id}-{}", parts.join("-"));
+    groups.into_iter().map(|g| format!("{MAPS_URL}/{g}/{layout}/")).collect()
+}
+
 /// The map layers the outline is built from.
 const LAYERS: [&str; 4] = ["active", "start-finish", "turns", "pitroad"];
 
@@ -1007,6 +1078,10 @@ pub fn spawn(
                 if let Some(m) = bundled_outline(&outlines, id, &name) {
                     log::info!("track map for {id} built into the app");
                     hub.command(Command::SetOfficialMap(m));
+                } else if let Some(m) = stand_in(&bundled, &outlines, id, &name) {
+                    // A track rebuilt under a new id: its earlier version until the new map is in.
+                    log::info!("track map for {id} ({name}): the earlier version's, until the new one downloads");
+                    hub.command(Command::SetOfficialMap(m));
                 }
             }
             if Instant::now() < retry_at {
@@ -1079,13 +1154,25 @@ pub fn spawn(
                     entry = catalogue.and_then(|v| v.get(&key).cloned());
                 }
             }
+            // Not in any index (newer than all of them): where iRacing should keep it, by its id
+            // and name.
+            if entry.is_none() && !unreachable {
+                for folder in guessed_folders(&bundled, id, &name) {
+                    if agent.get(&format!("{folder}active.svg")).call().is_ok() {
+                        log::info!("track map for {id} ({name}) found at {folder}");
+                        let layers: serde_json::Map<String, Value> = LAYERS.iter().map(|k| (k.to_string(), Value::from(format!("{k}.svg")))).collect();
+                        entry = Some(serde_json::json!({ "track_map": folder, "track_map_layers": layers }));
+                        break;
+                    }
+                }
+            }
             let Some(entry) = entry else {
                 if unreachable {
                     // No network: try again later.
                     retry_at = Instant::now() + Duration::from_secs(3600);
                 } else {
-                    // Not in any index (yet): the recorded outline is used.
-                    log::info!("track {id} is not in any track map index");
+                    // Not in any index, nor where iRacing would keep it: the recorded outline is used.
+                    log::info!("track {id} ({name}) is not in any track map index, nor found on iRacing's site");
                     done = Some(id);
                 }
                 continue;
@@ -1159,6 +1246,51 @@ mod tests {
         let total = index.as_object().unwrap().len();
         println!("{} of {total} without an official outline: {bad:?}", bad.len());
         assert!(bad.len() * 100 <= total, "{} of {total} failed: {bad:#?}", bad.len());
+    }
+
+    #[test]
+    fn maps_not_in_any_index_are_looked_for_where_iracing_keeps_them() {
+        let index: serde_json::Value = serde_json::from_str(BUNDLED_INDEX).unwrap();
+        // Every layout the index knows is among the guesses from its id and session name alone.
+        let mut missed = vec![];
+        for (id, e) in index.as_object().unwrap() {
+            let (_, layout) = map_folder(e).unwrap();
+            let name = layout.split_once('-').unwrap().1.replace('-', " ");
+            let want = format!("{}/", e["track_map"].as_str().unwrap().trim_end_matches('/'));
+            if !guessed_folders(&index, id.parse().unwrap(), &name).contains(&want) {
+                missed.push(format!("{id} {name}"));
+            }
+        }
+        assert!(missed.is_empty(), "{missed:?}");
+        // A new layout: its own folder first.
+        let g = guessed_folders(&index, 650, "midohio 2026 full");
+        assert_eq!(g[0], format!("{MAPS_URL}/tracks_midohio/650-midohio-2026-full/"));
+        assert!(g.contains(&format!("{MAPS_URL}/tracks_midohio_2026/650-midohio-2026-full/")));
+    }
+
+    #[test]
+    fn a_rebuilt_track_shows_its_earlier_version_until_its_own_map() {
+        let index: serde_json::Value = serde_json::from_str(BUNDLED_INDEX).unwrap();
+        let outlines: serde_json::Value = serde_json::from_str(BUNDLED_OUTLINES).unwrap();
+        let old = bundled_outline(&outlines, 153, "midohio full").unwrap();
+        for name in ["midohio 2026 full", "midohio2026 full", "midohio full"] {
+            let m = stand_in(&index, &outlines, 650, name).unwrap_or_else(|| panic!("{name}"));
+            assert_eq!((m.track_id, m.source.as_str()), (650, STAND_IN));
+            assert_eq!(m.points, old.points, "{name}");
+        }
+        // The short course is not the full one; an unknown track has no stand-in.
+        assert_ne!(stand_in(&index, &outlines, 651, "midohio 2026 short").unwrap().points, old.points);
+        assert!(stand_in(&index, &outlines, 652, "brandnewtrack gp").is_none());
+        // Your own outline of the track, once recorded, wins over the stand-in.
+        let mut r = crate::engine::trackmap::Recorder::new(None);
+        r.load(650, "Mid-Ohio");
+        r.set_official(stand_in(&index, &outlines, 650, "midohio 2026 full").unwrap());
+        assert_eq!(r.shown(true).unwrap().source, STAND_IN);
+        r.set_library(TrackMap { track_id: 650, source: "library".into(), ..old.clone() });
+        assert_eq!(r.shown(true).unwrap().source, "library");
+        // An official map of the track itself still comes first.
+        r.set_official(TrackMap { track_id: 650, ..old });
+        assert_eq!(r.shown(true).unwrap().source, "iracing");
     }
 
     #[test]

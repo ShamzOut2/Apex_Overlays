@@ -120,9 +120,64 @@ fn key(s: &str) -> String {
     s.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase()
 }
 
-/// Where iRacing keeps lap files: Documents\iRacing\lapfiles (Documents moved to OneDrive too).
-fn roots() -> Vec<PathBuf> {
+/// The Documents folder as Windows has it set (it can be moved: another drive, OneDrive, a
+/// name in another language), from the registry; read once.
+fn documents() -> Option<PathBuf> {
+    static DOCS: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    DOCS.get_or_init(|| {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const NO_WINDOW: u32 = 0x0800_0000;
+            let out = std::process::Command::new("reg")
+                .args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders", "/v", "Personal"])
+                .creation_flags(NO_WINDOW)
+                .output()
+                .ok()?;
+            let text = String::from_utf8_lossy(&out.stdout);
+            let line = text.lines().find(|l| l.trim_start().starts_with("Personal"))?;
+            let value = line.split("REG_").nth(1)?.split_once(char::is_whitespace)?.1.trim();
+            Some(PathBuf::from(expand(value)))
+        }
+        #[cfg(not(windows))]
+        {
+            None
+        }
+    })
+    .clone()
+}
+
+/// "%USERPROFILE%\Documents" with the variables filled in.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn expand(v: &str) -> String {
+    let mut out = String::new();
+    let mut rest = v;
+    while let Some(a) = rest.find('%') {
+        out.push_str(&rest[..a]);
+        let after = &rest[a + 1..];
+        match after.find('%') {
+            Some(b) => {
+                let name = &after[..b];
+                out.push_str(&std::env::var(name).unwrap_or_else(|_| format!("%{name}%")));
+                rest = &after[b + 1..];
+            }
+            None => {
+                out.push_str(&rest[a..]);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Where iRacing keeps lap files: <Documents>\iRacing\lapfiles, with Documents wherever Windows
+/// has it (and the usual places, in case).
+pub fn roots() -> Vec<PathBuf> {
     let mut out = vec![];
+    if let Some(d) = documents() {
+        out.push(d.join("iRacing").join("lapfiles"));
+    }
     for var in ["USERPROFILE", "HOME"] {
         if let Ok(home) = std::env::var(var) {
             out.push(Path::new(&home).join("Documents").join("iRacing").join("lapfiles"));
@@ -135,49 +190,89 @@ fn roots() -> Vec<PathBuf> {
         }
     }
     out.retain(|p| p.is_dir());
-    out.dedup();
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|p| seen.insert(std::fs::canonicalize(p).unwrap_or_else(|_| p.clone())));
+    out
+}
+
+/// The car and track a lap file is for, from its header (the first bytes only).
+fn header(path: &Path) -> Option<(String, String)> {
+    use std::io::Read;
+    let mut b = vec![0u8; TABLE_AT];
+    std::fs::File::open(path).ok()?.read_exact(&mut b).ok()?;
+    if &b[..4] != b"BLAP" && &b[..4] != b"OLAP" {
+        return None;
+    }
+    Some((text_at(&b, CAR_AT)?, text_at(&b, TRACK_AT)?))
+}
+
+/// Every lap file under the lap files folders (the track folders, and a folder per layout,
+/// through junctions and links; three levels deep at most, so a link loop ends), with when it
+/// was last changed.
+fn lap_files() -> Vec<(PathBuf, SystemTime)> {
+    fn walk(dir: &Path, depth: u32, out: &mut Vec<(PathBuf, SystemTime)>) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for e in entries.flatten() {
+            let p = e.path();
+            // Followed through links: a folder can be a junction or a symbolic link to one
+            // elsewhere (another drive), which the entry's own details would not show as a
+            // folder.
+            let Ok(meta) = std::fs::metadata(&p) else { continue };
+            if meta.is_dir() {
+                if depth < 3 {
+                    walk(&p, depth + 1, out);
+                }
+            } else if matches!(p.extension().map(|x| x.to_string_lossy().to_ascii_lowercase()).as_deref(), Some("blap" | "olap")) {
+                out.push((p, meta.modified().unwrap_or(SystemTime::UNIX_EPOCH)));
+            }
+        }
+    }
+    let mut out = vec![];
+    for root in roots() {
+        walk(&root, 0, &mut out);
+    }
     out
 }
 
 /// A lap file and when it was last changed.
 pub type Found = (PathBuf, SystemTime);
 
-/// Your lap files for a car (its folder name) at a track (iRacing's TrackName): the best lap and
-/// the optimal lap, with the time each was last changed. `user_id` picks yours when the folder
-/// holds others' (0: any).
+/// Your lap files for a car (its folder name, iRacing's CarPath) at a track (iRacing's
+/// TrackName): the best lap and the optimal lap, with the time each was last changed. Matched
+/// by the car and track written in each file (so however the folders are named), else by the
+/// file and folder names. `user_id` picks yours when there are others' (0: any).
 pub fn find(car: &str, track: &str, user_id: i64) -> (Option<Found>, Option<Found>) {
+    /// Each file's car and track, read once per change of the file.
+    type Headers = std::collections::HashMap<PathBuf, (SystemTime, Option<(String, String)>)>;
+    static HEADERS: Mutex<Option<Headers>> = Mutex::new(None);
     let (car_k, track_k) = (key(car), key(track));
-    let mut best = None;
-    let mut optimal = None;
-    for root in roots() {
-        let Ok(tracks) = std::fs::read_dir(&root) else { continue };
-        for t in tracks.flatten() {
-            // A track folder, with a folder per layout where the track has several.
-            let mut dirs = vec![t.path()];
-            if let Ok(sub) = std::fs::read_dir(t.path()) {
-                dirs.extend(sub.flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+    let mut best: Option<Found> = None;
+    let mut optimal: Option<Found> = None;
+    let mut cache = HEADERS.lock().unwrap();
+    let cache = cache.get_or_insert_with(Default::default);
+    for (p, when) in lap_files() {
+        let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        let (who, what) = name.split_once('_').unwrap_or(("", name.as_str()));
+        if user_id > 0 && who.parse::<i64>().is_ok_and(|w| w != user_id) {
+            continue;
+        }
+        let head = match cache.get(&p) {
+            Some((t, h)) if *t == when => h.clone(),
+            _ => {
+                let h = header(&p);
+                cache.insert(p.clone(), (when, h.clone()));
+                h
             }
-            for dir in dirs {
-                let rel = dir.strip_prefix(&root).map(|p| key(&p.to_string_lossy())).unwrap_or_default();
-                if rel != track_k {
-                    continue;
-                }
-                let Ok(files) = std::fs::read_dir(&dir) else { continue };
-                for f in files.flatten() {
-                    let p = f.path();
-                    let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                    let (who, what) = name.split_once('_').unwrap_or(("", name.as_str()));
-                    if key(what) != car_k || (user_id > 0 && who.parse::<i64>().is_ok_and(|w| w != user_id)) {
-                        continue;
-                    }
-                    let when = f.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
-                    match p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).as_deref() {
-                        Some("blap") => best = Some((p, when)),
-                        Some("olap") => optimal = Some((p, when)),
-                        _ => {}
-                    }
-                }
-            }
+        };
+        let by_content = head.as_ref().is_some_and(|(c, t)| key(c) == car_k && key(t) == track_k);
+        let by_name = key(what) == car_k && p.parent().is_some_and(|d| key(&d.to_string_lossy()).ends_with(&track_k));
+        if !by_content && !by_name {
+            continue;
+        }
+        let slot = if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("olap")) { &mut optimal } else { &mut best };
+        // Several (another copy, an older layout): the newest.
+        if slot.as_ref().is_none_or(|(_, t)| when > *t) {
+            *slot = Some((p, when));
         }
     }
     (best, optimal)
@@ -206,7 +301,15 @@ pub fn spawn(hub: Arc<Hub>, wanted: Wanted) {
             last = Some(stamp);
             let read = |p: Option<(PathBuf, SystemTime)>| p.and_then(|(p, _)| std::fs::read(&p).ok()).and_then(|b| parse(&b));
             let (b, o) = (read(best), read(optimal));
-            log::info!("iRacing lap files for {} at {}: best {:?}, optimal {:?}", w.0, w.1, b.as_ref().map(|l| l.lap_time), o.as_ref().map(|l| l.lap_time));
+            log::info!(
+                "iRacing lap files for {} at {} (driver {}): best {:?}, optimal {:?}; looked in {:?}",
+                w.0,
+                w.1,
+                w.2,
+                b.as_ref().map(|l| l.lap_time),
+                o.as_ref().map(|l| l.lap_time),
+                roots()
+            );
             hub.command(Command::SetIracingLaps { best: b.map(|l| l.reference("iRacing best lap")), optimal: o.map(|l| l.reference("iRacing optimal lap")) });
         }
     });
@@ -243,6 +346,14 @@ mod tests {
             }
         }
         b
+    }
+
+    #[test]
+    fn documents_folder_with_variables() {
+        std::env::set_var("APEX_TEST_PROFILE", r"C:\Users\Max");
+        assert_eq!(expand(r"%APEX_TEST_PROFILE%\OneDrive\Dokumente"), r"C:\Users\Max\OneDrive\Dokumente");
+        assert_eq!(expand(r"D:\Docs"), r"D:\Docs");
+        assert_eq!(expand(r"%NOT_SET_APEX%\x"), r"%NOT_SET_APEX%\x");
     }
 
     #[test]

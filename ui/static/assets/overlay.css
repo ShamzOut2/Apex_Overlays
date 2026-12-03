@@ -595,6 +595,15 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dl-bar::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--dim); }
 .dl-fill { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: left center; transform: scaleX(0); background: var(--tone); transition: transform 0.08s linear; }
 .dl-ref { font-size: 0.8em; color: var(--dim); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-row2 { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 0.5em; font-size: 0.85em; --tone2: var(--dim); }
+.dl-row2.gain { --tone2: var(--faster, #2fd36b); }
+.dl-row2.loss { --tone2: var(--slower, #ff4d4d); }
+.dl-name2 { color: var(--dim); font-weight: 700; letter-spacing: 0.06em; font-size: 0.85em; }
+.dl-value2 { color: var(--tone2); font-weight: 800; font-variant-numeric: tabular-nums; min-width: 3.6em; text-align: right; }
+.dl-bar2 { position: relative; height: max(3px, calc(var(--bar-h, 10px) * 0.45)); border-radius: 99px; background: var(--subtle, rgba(255, 255, 255, 0.08)); overflow: hidden; }
+.dl-bar2::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--dim); }
+.dl-fill2 { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: left center; transform: scaleX(0); background: var(--tone2); transition: transform 0.08s linear; }
+.dl-time2 { color: var(--dim); font-variant-numeric: tabular-nums; }
 .dl-opt { font-size: 0.8em; color: var(--dim); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 /* A new best lap: the delta, bar and best line in purple, the panel pulsing. */
 .panel.delta.pb { --tone: var(--pb, #b84dff); animation: dl-pb 0.45s ease-in-out infinite alternate; }

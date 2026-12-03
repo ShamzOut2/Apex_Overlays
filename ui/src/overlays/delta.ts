@@ -3,6 +3,16 @@ import * as f from '../lib/format';
 import type { OverlayDef } from '../lib/overlay';
 import type { DeltaRefs, G61Reference, Player, Status } from '../lib/types';
 
+const REF_OPTIONS: [string, string][] = [
+  ['session', 'My best lap this session'],
+  ['allTime', 'My all-time best for this car and track'],
+  ['iracing', 'My fastest lap on iRacing (this car and track)'],
+  ['iracingOptimal', 'My optimal lap on iRacing (best sectors)'],
+];
+
+/** Short names for the second line. */
+const SHORT: Record<string, string> = { session: 'SESSION', allTime: 'BEST', iracing: 'IR BEST', iracingOptimal: 'IR OPT' };
+
 /** Reference lap time at a lap distance (0–1), interpolated. */
 function refAt(ref: G61Reference, pct: number): number {
   const n = ref.times.length - 1;
@@ -25,21 +35,25 @@ export const delta: OverlayDef = {
     'Live delta to your best lap (this session or all time): the gap, a bar, your predicted lap time and whether you are gaining or losing. Your optimal lap from clean laps, and a flash when you beat your best.',
   topics: ['player', 'delta', 'status'],
   size: [420, 112],
-  commonDefaults: { hideWhenNotDriving: true },
+  commonDefaults: { hideWhenNotDriving: true, autoHeight: true },
   settings: [
     {
       key: 'reference',
       label: 'Compare with',
       type: 'select',
       default: 'allTime',
-      options: [
-        ['session', 'My best lap this session'],
-        ['allTime', 'My all-time best for this car and track'],
-        ['iracing', 'My fastest lap on iRacing (this car and track)'],
-        ['iracingOptimal', 'My optimal lap on iRacing (best sectors)'],
-      ],
+      options: REF_OPTIONS,
       group: 'Reference lap',
-      help: 'All-time bests are laps you drove with Apex Overlays running, kept per car and track. iRacing: your fastest lap from iRacing’s own lap files (Documents\\iRacing\\lapfiles), read with no setup and timed every 2 m round the lap. With no lap file, the time from iRacing’s records (needs the iRacing login: League builder → Import from iRacing), its shape taken from your own best lap here, or an even pace. Optimal: iRacing’s best sectors joined into one lap',
+      help: 'All-time bests are laps you drove with Apex Overlays running, kept per car and track. iRacing: your fastest lap from iRacing’s own lap files (Documents\\iRacing\\lapfiles), read with no setup and timed every 2 m round the lap. With no lap file, the time from iRacing’s records (needs the iRacing login), its shape taken from your own best lap here, or an even pace. Optimal: iRacing’s best sectors joined into one lap',
+    },
+    {
+      key: 'reference2',
+      label: 'And a second line with',
+      type: 'select',
+      default: 'auto',
+      options: [['auto', 'The other iRacing lap (best ⇄ optimal), with an iRacing lap above'], ['off', 'Nothing'], ...REF_OPTIONS],
+      group: 'Reference lap',
+      help: 'A second, smaller delta under the main one: e.g. your iRacing best above and your iRacing optimal below',
     },
     { key: 'showRef', label: 'Reference lap (who and what time)', type: 'bool', default: true, group: 'What to show' },
     {
@@ -85,7 +99,17 @@ export const delta: OverlayDef = {
     bar.append(fill);
     const ref = h('div', 'dl-ref');
     const opt = h('div', 'dl-opt');
-    root.append(top, bar, ref, opt);
+    // The second line: its name, delta, a thin bar and the lap's time.
+    const row2 = h('div', 'dl-row2');
+    const name2 = h('span', 'dl-name2');
+    const value2 = h('span', 'dl-value2');
+    const bar2 = h('div', 'dl-bar2');
+    const fill2 = h('div', 'dl-fill2');
+    bar2.append(fill2);
+    const time2 = h('span', 'dl-time2');
+    row2.append(name2, value2, bar2, time2);
+    root.append(top, bar, ref, row2, opt);
+    show(row2, false);
     show(opt, false);
     show(bar, !!s.showBar);
     show(pred, !!s.showPredicted);
@@ -125,17 +149,17 @@ export const delta: OverlayDef = {
     let invalid = true;
     const history: [number, number][] = [];
 
-    const pick = (): Pick => {
-      if (s.reference === 'iracingOptimal') {
+    const pick = (which = s.reference as string): Pick => {
+      if (which === 'iracingOptimal') {
         const ref = mine?.iracingOptimal ?? null;
         return { ref, label: 'My iRacing optimal', note: ref ? '' : 'no iRacing optimal lap file for this car and track' };
       }
-      if (s.reference === 'iracing') {
+      if (which === 'iracing') {
         const ref = mine?.iracing ?? null;
         const even = ref?.source === 'iracingEven';
         return { ref, label: even ? 'My iRacing best (even pace)' : ref?.source === 'iracingFile' ? 'My iRacing best (lap file)' : 'My iRacing best', note: ref ? '' : 'no iRacing best for this car and track (or the iRacing login is not set up)' };
       }
-      if (s.reference === 'session') {
+      if (which === 'session') {
         const ref = mine?.session ?? null;
         return { ref, label: 'My best this session', note: ref ? '' : 'no clean lap yet this session' };
       }
@@ -147,6 +171,28 @@ export const delta: OverlayDef = {
     const fmt = (v: number) => {
       const d = s.decimals as number;
       return `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(d)}`;
+    };
+
+    /** The second line's reference: chosen, or with an iRacing lap above, the other one. */
+    const second = (): string | null => {
+      const r = s.reference2 as string;
+      if (r === 'off') return null;
+      if (r === 'auto' || r == null) return s.reference === 'iracing' ? 'iracingOptimal' : s.reference === 'iracingOptimal' ? 'iracing' : null;
+      return r === s.reference ? null : r;
+    };
+    const drawSecond = (live: number | null, which: string | null, p: Pick | null) => {
+      const on = !!which && !!p?.ref;
+      show(row2, on);
+      if (!on || !p?.ref || !which) return;
+      text(name2, SHORT[which] ?? '');
+      text(value2, live == null ? '–' : fmt(live));
+      toggle(row2, 'gain', live != null && live < 0);
+      toggle(row2, 'loss', live != null && live > 0);
+      const range = s.range as number;
+      const w = live == null ? 0 : Math.min(range, Math.abs(live)) / range;
+      const toLeft = live != null && (live < 0) !== (s.fasterSide === 'right');
+      style(fill2, 'transform', `scaleX(${toLeft ? '-' : ''}${w.toFixed(4)})`);
+      text(time2, f.lapTime(p.ref.lapTime));
     };
 
     const draw = (live: number | null, p: Pick) => {
@@ -191,11 +237,16 @@ export const delta: OverlayDef = {
       const live = p.ref && !invalid && clock != null ? clock - refAt(p.ref, pl.lapPct) : null;
       if (live != null && p.ref && pl.lapPct < 0.1 && live > p.ref.lapTime * 0.5) return;
       draw(live, p);
+      const which = second();
+      const p2 = which ? pick(which) : null;
+      drawSecond(p2?.ref && !invalid && clock != null ? clock - refAt(p2.ref, pl.lapPct) : null, which, p2);
     };
 
     const sample = () => {
       if (!(editing || preview) || ctx.latest.player?.onTrack) return;
       draw(-0.234, { ref: { driver: '', lapTime: 92.481, source: 'allTime', times: [] }, label: 'My all-time best', note: '' });
+      const which = second() ?? (s.reference2 === 'off' ? null : 'iracingOptimal');
+      drawSecond(-0.512, which, { ref: { driver: '', lapTime: 92.203, source: 'iracingOptimal', times: [] }, label: '', note: '' });
       if (s.showOptimal !== 'off' && !mine?.optimalSession && !mine?.optimalAllTime) {
         text(opt, 'Optimal 1:31.906');
         show(opt, true);
