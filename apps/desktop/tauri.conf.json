@@ -39,7 +39,13 @@
         "installerHooks": "installer-hooks.nsh"
       }
     },
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "licenseFile": "../../LICENSE.txt",
+    "resources": {
+      "../../LICENSE.txt": "LICENSE.txt",
+      "../../THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt",
+      "../../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
+    }
   },
   "plugins": {
     "updater": {

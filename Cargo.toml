@@ -7,7 +7,9 @@ default-members = ["crates/irsdk", "crates/core", "crates/xr-shared", "apps/serv
 [workspace.package]
 version = "1.6.0"
 edition = "2021"
-license = "MIT"
+# Proprietary: see LICENSE.txt. Not for publishing anywhere.
+license-file = "LICENSE.txt"
+publish = false
 
 [workspace.dependencies]
 apex-irsdk = { path = "crates/irsdk" }

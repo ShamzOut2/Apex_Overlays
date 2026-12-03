@@ -1,5 +1,12 @@
 # Third-party notices
 
+Apex Overlays is proprietary software (see LICENSE.txt). It includes the third-party components below,
+each under its own licence. The open-source Rust libraries built into the app, with their licence and
+copyright texts, are listed in `THIRD_PARTY_LICENSES.txt` (installed with the app; regenerate with
+`python tools/third_party_licenses.py`). Five of them are under the Mozilla Public License 2.0
+(cssparser, cssparser-macros, dtoa-short, option-ext, selectors): they are used unmodified, and their
+source code is available from crates.io.
+
 ## Twemoji Country Flags font
 `ui/dist/assets/fonts/TwemojiCountryFlags.woff2` comes from the
 [country-flag-emoji-polyfill](https://github.com/talkjs/country-flag-emoji-polyfill) package (MIT, © 2022 TalkJS).

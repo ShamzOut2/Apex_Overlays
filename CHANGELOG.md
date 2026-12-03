@@ -4,6 +4,13 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Changes
+- Licence: Apex Overlays is now proprietary software, licensed, not sold (LICENSE.txt, shown when installing). It may not be sold, redistributed or modified, and its source code may not be used elsewhere. Earlier versions keep the licence they were released under
+- Downloads and updates come from the public Apex Overlays page, which holds the releases, changelog and licence but no source code. Updates work as before: the app finds them and shows what's new
+- The open-source libraries in the app and their licences are installed with it (THIRD_PARTY_LICENSES.txt)
+
 ## 1.6.0
 
 ### New features

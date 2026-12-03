@@ -177,3 +177,9 @@ docs             architecture, how to add an overlay, roadmap
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ADDING_AN_OVERLAY.md](docs/ADDING_AN_OVERLAY.md) and
 [docs/ROADMAP.md](docs/ROADMAP.md) (VR support, stream chat overlay and more).
+
+## Licence
+
+Proprietary: © 2026 Apex Labs, all rights reserved. See `LICENSE.txt`. The source code is private;
+releases are published to the public downloads repository (`docs/PUBLISHING.md`). Third-party
+components: `THIRD_PARTY_NOTICES.md` and `THIRD_PARTY_LICENSES.txt`.

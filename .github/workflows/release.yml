@@ -15,6 +15,14 @@ on:
 permissions:
   contents: write
 
+# Where releases are published. The source repository is private; installers, update files,
+# the changelog and the app's data files go to the public downloads repository (repository
+# variable RELEASES_REPO, e.g. ShamzOut2/Apex_Overlays), with a token that can write to it
+# (secret RELEASES_TOKEN). Without them, releases go to this repository as before.
+# See docs/PUBLISHING.md.
+env:
+  RELEASES_REPO: ${{ vars.RELEASES_REPO || github.repository }}
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -91,17 +99,45 @@ jobs:
               platforms = @{
                 "windows-x86_64" = @{
                   signature = (Get-Content $sig -Raw).Trim()
-                  url = "https://github.com/${{ github.repository }}/releases/download/$env:TAG/$name"
+                  url = "https://github.com/$env:RELEASES_REPO/releases/download/$env:TAG/$name"
                 }
               }
             }
             $manifest | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM dist/latest.json
           }
+      # The public downloads repository: only what users and the app need (README, licence,
+      # changelog, third-party notices, the app's data files and the Layout Market's workflow),
+      # never the source code. Done before the release, which tags its latest commit.
+      - name: Update the public downloads repository
+        if: env.RELEASES_REPO != github.repository
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TOKEN" ]; then echo "::error::RELEASES_TOKEN is not set (see docs/PUBLISHING.md)"; exit 1; fi
+          git clone --depth 1 "https://x-access-token:${TOKEN}@github.com/${RELEASES_REPO}.git" pub
+          # Everything the public repository holds comes from here: anything else is removed.
+          find pub -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -r public/. pub/
+          cp LICENSE.txt THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt CHANGELOG.md pub/
+          mkdir -p pub/data
+          cp data/iracing-track-maps.json pub/data/
+          cp -r data/trackmaps pub/data/
+          cd pub
+          git config user.name "Apex Overlays release"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "nothing to update"; else git commit -q -m "Apex Overlays ${TAG:-update}" && git push -q origin HEAD; fi
       - uses: softprops/action-gh-release@v2
         with:
+          repository: ${{ env.RELEASES_REPO }}
+          token: ${{ env.RELEASES_REPO != github.repository && secrets.RELEASES_TOKEN || secrets.GITHUB_TOKEN }}
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || format('build-{0}', github.run_number) }}
           name: Apex Overlays ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || format('build {0}', github.run_number) }}
-          target_commitish: ${{ github.sha }}
+          # A tag in this repository's history; in the downloads repository, its latest commit.
+          target_commitish: ${{ env.RELEASES_REPO == github.repository && github.sha || '' }}
           prerelease: ${{ github.ref_type != 'tag' && inputs.tag == '' }}
           files: dist/*
           body_path: release-notes.md

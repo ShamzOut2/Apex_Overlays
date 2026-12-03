@@ -3,12 +3,11 @@
 
 use std::path::PathBuf;
 
-const HELP: &str = "apex-overlays-server [--mock] [--port N] [--data-dir DIR] [--ui-dir DIR]
+const HELP: &str = "apex-overlays-server [--mock] [--port N] [--data-dir DIR]
 
   --mock          run the built-in race simulator instead of reading iRacing
   --port N        override the configured port (default 8182)
-  --data-dir DIR  where config.json and recorded track maps are stored
-  --ui-dir DIR    serve UI files from DIR first (development)";
+  --data-dir DIR  where config.json and recorded track maps are stored";
 
 fn main() {
     let mut opts = apex_core::Options { data_dir: apex_core::config::default_data_dir(), mock: false, ui_dir: None, port: None };
@@ -18,6 +17,9 @@ fn main() {
             "--mock" => opts.mock = true,
             "--port" => opts.port = args.next().and_then(|v| v.parse().ok()),
             "--data-dir" => opts.data_dir = args.next().map(PathBuf::from).unwrap_or(opts.data_dir),
+            // Development builds only: released copies serve the UI built into them (their
+            // files are not to be changed; see LICENSE.txt).
+            #[cfg(debug_assertions)]
             "--ui-dir" => opts.ui_dir = args.next().map(PathBuf::from),
             "-h" | "--help" => {
                 println!("{HELP}");
