@@ -242,7 +242,9 @@ pub type Found = (PathBuf, SystemTime);
 /// by the car and track written in each file (so however the folders are named), else by the
 /// file and folder names. `user_id` picks yours when there are others' (0: any).
 pub fn find(car: &str, track: &str, user_id: i64) -> (Option<Found>, Option<Found>) {
-    static HEADERS: Mutex<Option<std::collections::HashMap<PathBuf, (SystemTime, Option<(String, String)>)>>> = Mutex::new(None);
+    /// Each file's car and track, read once per change of the file.
+    type Headers = std::collections::HashMap<PathBuf, (SystemTime, Option<(String, String)>)>;
+    static HEADERS: Mutex<Option<Headers>> = Mutex::new(None);
     let (car_k, track_k) = (key(car), key(track));
     let mut best: Option<Found> = None;
     let mut optimal: Option<Found> = None;
