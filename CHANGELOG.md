@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 1.6.0
 
 ### New features
 - Delta bar: a second line under the main delta, with its own delta, bar and lap time. With an iRacing lap as the main reference it shows the other one (your iRacing best above, your iRacing optimal below, or the other way round); or pick any reference, or none (Reference lap → And a second line with)
