@@ -871,6 +871,55 @@ pub fn stand_in(index: &serde_json::Value, outlines: &serde_json::Value, track_i
     Some(TrackMap { track_id, source: STAND_IN.into(), ..m })
 }
 
+/// Each indexed layout's track and layout name, as iRacing's session shows them (see
+/// tools/track_names.py).
+const TRACK_NAMES: &str = include_str!("../../../data/iracing-track-names.json");
+
+/// The track being driven, for the map downloader: its id and folder name (TrackName), and
+/// its name and layout as iRacing shows them (TrackDisplayName, TrackConfigName).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MapTrack {
+    pub id: i64,
+    pub name: String,
+    pub display: String,
+    pub config: String,
+}
+
+/// A track or layout name as words, without years or the words layouts are named with:
+/// "Full Course" and "Full" are the same layout.
+fn plain_words(s: &str) -> Vec<String> {
+    s.split(|c: char| !c.is_alphanumeric())
+        .map(|w| w.to_lowercase())
+        .filter(|w| {
+            !w.is_empty() && !w.chars().all(|c| c.is_ascii_digit()) && !["course", "circuit", "layout", "configuration", "config", "the"].contains(&w.as_str())
+        })
+        .collect()
+}
+
+/// The earlier version of a rebuilt track by its name and layout as iRacing shows them
+/// ("Road America", "Full Course"), which stay the same when iRacing rebuilds a track under a
+/// new id and folder name. An oval layout of a track that had only its oval goes to that.
+pub fn stand_in_named(names: &serde_json::Value, outlines: &serde_json::Value, track_id: i64, display: &str, config: &str) -> Option<TrackMap> {
+    let (want_name, want_config) = (plain_words(display), plain_words(config));
+    if want_name.is_empty() {
+        return None;
+    }
+    let all: Vec<(i64, Vec<String>)> = names
+        .as_object()?
+        .iter()
+        .filter_map(|(k, v)| {
+            let id = k.parse::<i64>().ok().filter(|&i| i != track_id && outlines.pointer(&format!("/tracks/{i}")).is_some())?;
+            (plain_words(v.get(0)?.as_str()?) == want_name).then(|| (id, plain_words(v.get(1).and_then(|c| c.as_str()).unwrap_or(""))))
+        })
+        .collect();
+    let old = all.iter().filter(|(_, c)| *c == want_config).map(|(i, _)| *i).max().or_else(|| {
+        // "The Milwaukee Mile" had one layout, its oval; the new one has "Oval" and "Road Course".
+        (want_config.iter().any(|w| w == "oval") && all.len() == 1 && all[0].1.is_empty()).then(|| all[0].0)
+    })?;
+    let m = bundled_outline(outlines, old, display)?;
+    Some(TrackMap { track_id, source: STAND_IN.into(), ..m })
+}
+
 /// Where a map not in any index may be, worked out from the track's id and its name in the
 /// session (its folder, e.g. "midohio 2026 full"): iRacing files each layout as
 /// tracks_<track>/<id>-<folder>/, the track part sometimes with a year or a version
@@ -963,7 +1012,7 @@ pub fn spawn(
     hub: std::sync::Arc<crate::hub::Hub>,
     config: crate::config::ConfigStore,
     data_dir: std::path::PathBuf,
-    track: std::sync::Arc<std::sync::Mutex<(i64, String)>>,
+    track: std::sync::Arc<std::sync::Mutex<MapTrack>>,
 ) {
     use crate::hub::Command;
     use serde_json::Value;
@@ -976,6 +1025,7 @@ pub fn spawn(
         let catalogue_file = data_dir.join("iracing").join("track-map-catalogue.json");
         let bundled: Value = serde_json::from_str(BUNDLED_INDEX).unwrap_or_default();
         let outlines: Value = serde_json::from_str(BUNDLED_OUTLINES).unwrap_or_default();
+        let names: Value = serde_json::from_str(TRACK_NAMES).unwrap_or_default();
         let mut bundled_shown: Option<i64> = None;
         let mut last_id = 0i64;
         let agent = crate::net::agent();
@@ -1018,7 +1068,7 @@ pub fn spawn(
                     log::info!("wrote {}", published.display());
                 }
             }
-            let (id, name) = track.lock().unwrap().clone();
+            let MapTrack { id, name, display, config: layout } = track.lock().unwrap().clone();
             // Another track (or none, between sessions): everything is sent again for the next,
             // so rejoining a track always gets its map back.
             if id != last_id {
@@ -1078,7 +1128,7 @@ pub fn spawn(
                 if let Some(m) = bundled_outline(&outlines, id, &name) {
                     log::info!("track map for {id} built into the app");
                     hub.command(Command::SetOfficialMap(m));
-                } else if let Some(m) = stand_in(&bundled, &outlines, id, &name) {
+                } else if let Some(m) = stand_in(&bundled, &outlines, id, &name).or_else(|| stand_in_named(&names, &outlines, id, &display, &layout)) {
                     // A track rebuilt under a new id: its earlier version until the new map is in.
                     log::info!("track map for {id} ({name}): the earlier version's, until the new one downloads");
                     hub.command(Command::SetOfficialMap(m));
@@ -1288,6 +1338,25 @@ mod tests {
         // An official map of the track itself still comes first.
         r.set_official(TrackMap { track_id: 650, ..old });
         assert_eq!(r.shown(true).unwrap().source, "iracing");
+    }
+
+    #[test]
+    fn a_rebuilt_track_is_found_by_its_name_and_layout() {
+        let names: serde_json::Value = serde_json::from_str(TRACK_NAMES).unwrap();
+        let outlines: serde_json::Value = serde_json::from_str(BUNDLED_OUTLINES).unwrap();
+        let old = |id: i64| bundled_outline(&outlines, id, "").unwrap().points;
+        let by = |display: &str, config: &str| stand_in_named(&names, &outlines, 900, display, config).map(|m| (m.track_id, m.source.clone(), m.points));
+        assert_eq!(by("Road America", "Full Course"), Some((900, STAND_IN.to_string(), old(18))));
+        assert_eq!(by("Road America", "Full").map(|m| m.2), Some(old(18)));
+        assert_eq!(by("Road America", "Bend").map(|m| m.2), Some(old(50)));
+        assert_eq!(by("Mid-Ohio Sports Car Course", "Chicane").map(|m| m.2), Some(old(154)));
+        assert_eq!(by("The Milwaukee Mile", "Oval").map(|m| m.2), Some(old(94)));
+        // Layouts that are new: nothing to stand in.
+        assert!(by("Road America", "Short East").is_none());
+        assert!(by("The Milwaukee Mile", "Road Course").is_none());
+        assert!(by("Brand New Raceway", "Full Course").is_none());
+        // Every name in the list is one the outlines have.
+        assert!(names.as_object().unwrap().len() >= 400);
     }
 
     #[test]

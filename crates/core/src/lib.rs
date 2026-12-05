@@ -108,7 +108,7 @@ pub fn start(opts: Options) -> std::io::Result<App> {
     monitor::spawn(hub.clone());
     let combo = Arc::new(Mutex::new(garage61::Combo::default()));
     garage61::spawn(hub.clone(), config.clone(), combo.clone(), opts.data_dir.clone());
-    let track = Arc::new(Mutex::new((0i64, String::new())));
+    let track = Arc::new(Mutex::new(svgmap::MapTrack::default()));
     if !opts.mock {
         svgmap::spawn(hub.clone(), config.clone(), opts.data_dir.clone(), track.clone());
     }
@@ -158,7 +158,7 @@ fn run(
     hub: Arc<Hub>,
     config: ConfigStore,
     combo: Arc<Mutex<garage61::Combo>>,
-    track: Arc<Mutex<(i64, String)>>,
+    track: Arc<Mutex<svgmap::MapTrack>>,
     lmu_track: Arc<Mutex<(i64, String)>>,
     wanted_countries: Arc<Mutex<Vec<i64>>>,
     cmds: mpsc::Receiver<Command>,
@@ -334,9 +334,14 @@ fn run(
                     let iracing = e.source != "lmu";
                     *lmu_track.lock().unwrap() = if iracing { (0, String::new()) } else { (e.info.track_id, e.info.track_display_name.clone()) };
                     *track.lock().unwrap() = if iracing && source::lmu::is_iracing_track(e.info.track_id) {
-                        (e.info.track_id, e.info.track_name.clone())
+                        svgmap::MapTrack {
+                            id: e.info.track_id,
+                            name: e.info.track_name.clone(),
+                            display: e.info.track_display_name.clone(),
+                            config: e.info.track_config.clone(),
+                        }
                     } else {
-                        (0, String::new())
+                        svgmap::MapTrack::default()
                     };
                     *wanted_countries.lock().unwrap() = if iracing {
                         e.info.drivers.iter().filter(|d| d.country.is_empty() && !d.is_ai && !d.is_pace_car && !d.is_spectator).map(|d| d.user_id).collect()

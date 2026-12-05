@@ -1,88 +1,328 @@
 {
   "about": "Apex Overlays' own corner and straight names, written for the app by Apex Labs. Keyed by the words of iRacing's track folder name without years ('spa 2024 up' and 'spa up' are 'spa up'). A layout only gets its names when iRacing's map of it has exactly `turns` turns, so a differently numbered version of a track is left alone. Corners: turn number, or 'first-last' for one name over several turns. Straights: the turns they run between.",
-  "version": 1,
+  "version": 2,
   "tracks": {
-    "spa up": {
-      "turns": 19,
-      "corners": { "1": "La Source", "2": "Eau Rouge", "3": "Raidillon", "5": "Les Combes", "8": "Rivage", "10": "Pouhon", "18-19": "Bus Stop" },
-      "straights": [{ "name": "Kemmel Straight", "from": 3, "to": 5 }]
-    },
-    "spa combined": { "same": "spa up" },
-    "spa low": { "same": "spa up" },
-    "spa bike": { "same": "spa up" },
-    "monza full": {
-      "turns": 11,
-      "corners": { "1-2": "Variante del Rettifilo", "3": "Curva Grande", "4-5": "Variante della Roggia", "6": "Lesmo 1", "7": "Lesmo 2", "8-10": "Variante Ascari", "11": "Parabolica" }
-    },
-    "silverstone gp": {
-      "turns": 18,
-      "corners": { "1": "Abbey", "2": "Farm", "3": "Village", "4": "The Loop", "5": "Aintree", "6": "Brooklands", "7": "Luffield", "8": "Woodcote", "9": "Copse", "10": "Maggotts", "11-13": "Becketts", "14": "Chapel", "15": "Stowe", "16": "Vale", "17-18": "Club" },
-      "straights": [{ "name": "Wellington Straight", "from": 5, "to": 6 }, { "name": "Hangar Straight", "from": 14, "to": 15 }]
-    },
-    "brandshatch grandprix": {
-      "turns": 9,
-      "corners": { "1": "Paddock Hill Bend", "2": "Druids", "3": "Graham Hill Bend", "4": "Surtees", "5": "Hawthorn Bend", "6": "Westfield Bend", "7": "Sheene Curve", "8": "Stirlings", "9": "Clearways" }
-    },
-    "brandshatch indy": {
-      "turns": 5,
-      "corners": { "1": "Paddock Hill Bend", "2": "Druids", "3": "Graham Hill Bend", "4": "Surtees", "5": "Clearways" }
-    },
-    "donington gp": {
-      "turns": 12,
-      "corners": { "1": "Redgate", "2": "Hollywood", "3": "Craner Curves", "4": "Old Hairpin", "5": "Starkeys Bridge", "6": "Schwantz Curve", "7": "McLeans", "8": "Coppice", "9-10": "Fogarty Esses", "11": "Melbourne Hairpin", "12": "Goddards" }
-    },
-    "suzuka grandprix": {
-      "turns": 17,
-      "corners": { "1-2": "First Curve", "3-6": "S Curves", "7": "Dunlop", "8": "Degner 1", "9": "Degner 2", "11": "Hairpin", "13-14": "Spoon", "15": "130R", "16-17": "Casio Triangle" }
-    },
-    "suzuka moto": { "same": "suzuka grandprix" },
-    "roadamerica full": {
-      "turns": 14,
-      "corners": { "9-10": "Carousel", "11": "The Kink", "12": "Canada Corner" }
-    },
-    "roadamerica bend": { "same": "roadamerica full" },
-    "lagunaseca": {
-      "turns": 11,
-      "corners": { "2": "Andretti Hairpin", "8": "Corkscrew", "9": "Rainey Curve" }
-    },
-    "sebring international": {
-      "turns": 17,
-      "corners": { "7": "Hairpin", "17": "Sunset Bend" }
-    },
-    "watkinsglen fullcourse": {
-      "turns": 11,
-      "corners": { "1": "The 90", "2-4": "The Esses", "5": "Inner Loop", "6": "Outer Loop" }
-    },
-    "watkinsglen fullnoloop": { "same": "watkinsglen fullcourse" },
-    "interlagos gp": {
-      "turns": 15,
-      "corners": { "1-2": "S do Senna", "3": "Curva do Sol", "4": "Descida do Lago", "6": "Ferradura" }
-    },
-    "mugello gp": {
-      "turns": 15,
-      "corners": { "1": "San Donato", "2": "Luco", "3": "Poggio Secco", "4": "Materassi", "5": "Borgo San Lorenzo", "6": "Casanova", "7": "Savelli", "8": "Arrabbiata 1", "9": "Arrabbiata 2", "10": "Scarperia", "11": "Palagio", "12": "Correntaio", "13-14": "Biondetti", "15": "Bucine" }
+    "barcelona gp": {
+      "turns": 16,
+      "corners": {
+        "1": "Elf",
+        "3": "Renault",
+        "4": "Repsol",
+        "5": "Seat",
+        "9": "Campsa",
+        "10": "La Caixa"
+      }
     },
     "bathurst": {
       "turns": 23,
-      "corners": { "1": "Hell Corner", "11": "Skyline", "20": "Forrest's Elbow", "21-22": "The Chase", "23": "Murray's Corner" },
-      "straights": [{ "name": "Mountain Straight", "from": 1, "to": 2 }, { "name": "Conrod Straight", "from": 20, "to": 21 }]
+      "corners": {
+        "1": "Hell Corner",
+        "11": "Skyline",
+        "20": "Forrest's Elbow",
+        "21-22": "The Chase",
+        "23": "Murray's Corner"
+      },
+      "straights": [
+        {
+          "name": "Mountain Straight",
+          "from": 1,
+          "to": 2
+        },
+        {
+          "name": "Conrod Straight",
+          "from": 20,
+          "to": 21
+        }
+      ]
     },
-    "zandvoort gp": {
-      "turns": 14,
-      "corners": { "1": "Tarzanbocht", "2": "Gerlachbocht", "3": "Hugenholtzbocht", "7": "Scheivlak", "14": "Arie Luyendijkbocht" }
+    "brandshatch grandprix": {
+      "turns": 9,
+      "corners": {
+        "1": "Paddock Hill Bend",
+        "2": "Druids",
+        "3": "Graham Hill Bend",
+        "4": "Surtees",
+        "5": "Hawthorn Bend",
+        "6": "Westfield Bend",
+        "7": "Sheene Curve",
+        "8": "Stirlings",
+        "9": "Clearways"
+      }
     },
-    "zandvoort gpchicane": { "same": "zandvoort gp" },
-    "snetterton": {
-      "turns": 13,
-      "corners": { "1": "Riches", "2": "Montreal", "3": "Wilson", "4": "Palmer", "5": "Agostini", "6": "Hamilton", "7": "Oggies", "8": "Williams", "9": "Brundle", "10": "Nelson", "11": "Bomb Hole", "12": "Coram", "13": "Murrays" }
-    },
-    "phillipisland": {
-      "turns": 12,
-      "corners": { "1": "Doohan Corner", "2": "Southern Loop", "3": "Stoner Corner", "4": "Honda Corner" }
+    "brandshatch indy": {
+      "turns": 5,
+      "corners": {
+        "1": "Paddock Hill Bend",
+        "2": "Druids",
+        "3": "Graham Hill Bend",
+        "4": "Surtees",
+        "5": "Clearways"
+      }
     },
     "daytona road": {
       "turns": 12,
-      "corners": { "1": "International Horseshoe" }
+      "corners": {
+        "1": "International Horseshoe"
+      }
+    },
+    "donington gp": {
+      "turns": 12,
+      "corners": {
+        "1": "Redgate",
+        "2": "Hollywood",
+        "3": "Craner Curves",
+        "4": "Old Hairpin",
+        "5": "Starkeys Bridge",
+        "6": "Schwantz Curve",
+        "7": "McLeans",
+        "8": "Coppice",
+        "9-10": "Fogarty Esses",
+        "11": "Melbourne Hairpin",
+        "12": "Goddards"
+      }
+    },
+    "donington national": {
+      "turns": 10,
+      "corners": {
+        "1": "Redgate",
+        "2": "Hollywood",
+        "3": "Craner Curves",
+        "4": "Old Hairpin",
+        "5": "Starkeys Bridge",
+        "6": "Schwantz Curve",
+        "7": "McLeans",
+        "8": "Coppice",
+        "10": "Goddards"
+      }
+    },
+    "hockenheim gp": {
+      "turns": 16,
+      "corners": {
+        "1": "Nordkurve",
+        "6": "Spitzkehre"
+      }
+    },
+    "interlagos gp": {
+      "turns": 15,
+      "corners": {
+        "1-2": "S do Senna",
+        "3": "Curva do Sol",
+        "4": "Descida do Lago",
+        "6": "Ferradura"
+      }
+    },
+    "lagunaseca": {
+      "turns": 11,
+      "corners": {
+        "2": "Andretti Hairpin",
+        "8": "Corkscrew",
+        "9": "Rainey Curve"
+      }
+    },
+    "monza full": {
+      "turns": 11,
+      "corners": {
+        "1-2": "Variante del Rettifilo",
+        "3": "Curva Grande",
+        "4-5": "Variante della Roggia",
+        "6": "Lesmo 1",
+        "7": "Lesmo 2",
+        "8-10": "Variante Ascari",
+        "11": "Parabolica"
+      }
+    },
+    "mosport": {
+      "turns": 10,
+      "corners": {
+        "5": "Moss Corner"
+      }
+    },
+    "mugello gp": {
+      "turns": 15,
+      "corners": {
+        "1": "San Donato",
+        "2": "Luco",
+        "3": "Poggio Secco",
+        "4": "Materassi",
+        "5": "Borgo San Lorenzo",
+        "6": "Casanova",
+        "7": "Savelli",
+        "8": "Arrabbiata 1",
+        "9": "Arrabbiata 2",
+        "10": "Scarperia",
+        "11": "Palagio",
+        "12": "Correntaio",
+        "13-14": "Biondetti",
+        "15": "Bucine"
+      }
+    },
+    "phillipisland": {
+      "turns": 12,
+      "corners": {
+        "1": "Doohan Corner",
+        "2": "Southern Loop",
+        "3": "Stoner Corner",
+        "4": "Honda Corner"
+      }
+    },
+    "roadamerica bend": {
+      "same": "roadamerica full"
+    },
+    "roadamerica full": {
+      "turns": 14,
+      "corners": {
+        "9-10": "Carousel",
+        "11": "The Kink",
+        "12": "Canada Corner"
+      }
+    },
+    "roadatlanta full": {
+      "turns": 11,
+      "corners": {
+        "3-5": "The Esses"
+      }
+    },
+    "sebring international": {
+      "turns": 17,
+      "corners": {
+        "7": "Hairpin",
+        "17": "Sunset Bend"
+      }
+    },
+    "silverstone gp": {
+      "turns": 18,
+      "corners": {
+        "1": "Abbey",
+        "2": "Farm",
+        "3": "Village",
+        "4": "The Loop",
+        "5": "Aintree",
+        "6": "Brooklands",
+        "7": "Luffield",
+        "8": "Woodcote",
+        "9": "Copse",
+        "10": "Maggotts",
+        "11-13": "Becketts",
+        "14": "Chapel",
+        "15": "Stowe",
+        "16": "Vale",
+        "17-18": "Club"
+      },
+      "straights": [
+        {
+          "name": "Wellington Straight",
+          "from": 5,
+          "to": 6
+        },
+        {
+          "name": "Hangar Straight",
+          "from": 14,
+          "to": 15
+        }
+      ]
+    },
+    "snetterton": {
+      "turns": 13,
+      "corners": {
+        "1": "Riches",
+        "2": "Montreal",
+        "3": "Wilson",
+        "4": "Palmer",
+        "5": "Agostini",
+        "6": "Hamilton",
+        "7": "Oggies",
+        "8": "Williams",
+        "9": "Brundle",
+        "10": "Nelson",
+        "11": "Bomb Hole",
+        "12": "Coram",
+        "13": "Murrays"
+      }
+    },
+    "spa bike": {
+      "same": "spa up"
+    },
+    "spa combined": {
+      "same": "spa up"
+    },
+    "spa low": {
+      "same": "spa up"
+    },
+    "spa up": {
+      "turns": 19,
+      "corners": {
+        "1": "La Source",
+        "2": "Eau Rouge",
+        "3": "Raidillon",
+        "5": "Les Combes",
+        "8": "Rivage",
+        "10": "Pouhon",
+        "18-19": "Bus Stop"
+      },
+      "straights": [
+        {
+          "name": "Kemmel Straight",
+          "from": 3,
+          "to": 5
+        }
+      ]
+    },
+    "spielberg gp": {
+      "turns": 10,
+      "corners": {
+        "1": "Niki Lauda Kurve",
+        "3": "Remus",
+        "4": "Schlossgold"
+      }
+    },
+    "suzuka grandprix": {
+      "turns": 17,
+      "corners": {
+        "1-2": "First Curve",
+        "3-6": "S Curves",
+        "7": "Dunlop",
+        "8": "Degner 1",
+        "9": "Degner 2",
+        "11": "Hairpin",
+        "13-14": "Spoon",
+        "15": "130R",
+        "16-17": "Casio Triangle"
+      }
+    },
+    "suzuka moto": {
+      "same": "suzuka grandprix"
+    },
+    "virginia full": {
+      "turns": 16,
+      "corners": {
+        "12": "Oak Tree",
+        "17": "Hog Pen"
+      }
+    },
+    "watkinsglen fullcourse": {
+      "turns": 11,
+      "corners": {
+        "1": "The 90",
+        "2-4": "The Esses",
+        "5": "Inner Loop",
+        "6": "Outer Loop"
+      }
+    },
+    "watkinsglen fullnoloop": {
+      "same": "watkinsglen fullcourse"
+    },
+    "zandvoort gp": {
+      "turns": 14,
+      "corners": {
+        "1": "Tarzanbocht",
+        "2": "Gerlachbocht",
+        "3": "Hugenholtzbocht",
+        "7": "Scheivlak",
+        "14": "Arie Luyendijkbocht"
+      }
+    },
+    "zandvoort gpchicane": {
+      "same": "zandvoort gp"
     }
   }
 }

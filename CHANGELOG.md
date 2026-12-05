@@ -19,6 +19,10 @@ Each version groups its changes under `### New features`, `### Improvements` and
   - Le Mans Ultimate: no corner names or pit lines from the community data; pit lines are learned, and corners can be added under General → Track map & corners
   - The downloaded community files are removed from your PC when the app starts
 
+### Fixes
+- Track map: a track iRacing has rebuilt under a new number (Road America, Mid-Ohio and the Milwaukee Mile in 2026 Season 4) showed only the round map until you drove a clean lap. Its earlier version's map is now found by the track and layout names the session gives ("Road America", "Full Course"), not only by its folder name, and shown at once (Road America Full and Bend; Mid-Ohio Full, Chicane and Short; the Milwaukee Mile's oval). Layouts that are new (Road America's Short East and West, the Milwaukee Mile road course) still record from one clean lap until iRacing's own map is found
+- Corner names: more tracks (Barcelona, Hockenheim, Red Bull Ring, Road Atlanta, VIR, Donington National, Canadian Tire Motorsport Park)
+
 ## 1.6.0
 
 ### New features
