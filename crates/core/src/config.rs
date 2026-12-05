@@ -62,7 +62,7 @@ pub struct Config {
     pub penalties: Vec<Penalty>,
     /// Edit mode: dragging any overlay moves all of them.
     pub move_all_together: bool,
-    /// Short class names (GT3, TCR, LMP2...) from Lovely Car Classes / Car Data.
+    /// Short class names (GT3, TCR, LMP2...), by the app's own rules.
     pub short_class_names: bool,
     /// Track map outline: "iracing" (iRacing's official map when available) or "recorded".
     pub track_outline: String,

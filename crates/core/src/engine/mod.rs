@@ -434,14 +434,16 @@ pub struct Engine {
     /// Corners of the current track (custom > downloaded > source-provided).
     pub corners: Vec<Corner>,
     pub corners_source: &'static str,
+    /// Named straights of the track (the app's own track data).
+    pub straights: Vec<Corner>,
+    /// The official map drawn out of scale along the lap, pinned to the real lap (from an
+    /// outline recorded by driving the track); None when it is close enough as drawn.
+    pub lap_warp: Option<crate::corners::LapWarp>,
+    /// What the corners were last worked out from (track, official map, recorded outline).
+    corners_from: (i64, usize, usize, u64),
     /// Le Mans Ultimate's weather forecast, while LMU is read.
     pub lmu_forecast: Option<crate::source::lmu::extras::Forecast>,
     remote_track: Option<(i64, crate::corners::TrackData, &'static str)>,
-    /// Lovely Car Data per `CarPath` (lower case) and Lovely Car Classes shorthands.
-    pub car_data: std::collections::HashMap<String, crate::cardata::CarData>,
-    class_names: std::collections::HashMap<String, String>,
-    /// Bumped when car data arrives (the car topic is only re-sent then).
-    pub car_revision: u64,
     /// Starting grid (car indices, pole first) from qualifying, kept on disk per subsession.
     pub grid: Vec<usize>,
     grid_dir: Option<PathBuf>,
@@ -502,12 +504,12 @@ impl Engine {
             sectors: Default::default(),
             corners: vec![],
             corners_source: "none",
+            straights: vec![],
+            lap_warp: None,
+            corners_from: (0, 0, 0, 0),
             lmu_forecast: None,
             remote_track: None,
             remote_countries: Default::default(),
-            car_data: Default::default(),
-            class_names: Default::default(),
-            car_revision: 0,
             checkered_at: None,
             last_session: (-1, -1),
             last_state: 0,
@@ -551,40 +553,9 @@ impl Engine {
         self.remote_track.as_ref().filter(|r| r.0 == self.info.track_id).map(|r| &r.1)
     }
 
-    pub fn set_car_data(&mut self, d: std::collections::HashMap<String, crate::cardata::CarData>) {
-        self.car_data = d;
-        self.car_revision += 1;
-        self.rebuild_statics();
-    }
-
-    pub fn set_class_names(&mut self, c: std::collections::HashMap<String, String>) {
-        self.class_names = c;
-        self.rebuild_statics();
-    }
-
-    /// Short name for an iRacing car class: Lovely Car Classes by iRacing's class name, else the
-    /// class all of its cars share in Lovely Car Data ("Touring Car" → "TCR").
+    /// Short name for an iRacing car class ("GT3 Class" → "GT3"), by the app's own rules.
     fn short_class(&self, d: &crate::model::Driver) -> Option<String> {
-        // iRacing's own names that are simply wrong for the series ("Touring Car" is TCR).
-        const FIXED: &[(&str, &str)] = &[("Touring Car", "TCR")];
-        if let Some((_, n)) = FIXED.iter().find(|(k, _)| k.eq_ignore_ascii_case(d.class_name.trim())) {
-            return Some((*n).to_string());
-        }
-        if !self.cfg.short_class_names {
-            return None;
-        }
-        if let Some(s) = self.class_names.get(&d.class_name) {
-            return Some(s.clone());
-        }
-        let mut found: Option<&str> = None;
-        for o in self.info.drivers.iter().filter(|o| o.class_id == d.class_id && !o.is_pace_car && !o.is_spectator) {
-            match self.car_data.get(&o.car_path.to_lowercase()).map(|c| c.car_class.as_str()).filter(|c| !c.is_empty()) {
-                Some(c) if found.is_none_or(|f| f == c) => found = Some(c),
-                Some(_) => return None,
-                None => {}
-            }
-        }
-        found.map(String::from)
+        short_class_name(&d.class_name, self.cfg.short_class_names)
     }
 
     pub fn set_remote_countries(&mut self, c: std::collections::BTreeMap<i64, String>) {
@@ -592,11 +563,36 @@ impl Engine {
         self.rebuild_statics();
     }
 
+    /// iRacing's official map for the current track (its outline and turn numbers).
+    pub fn set_official_map(&mut self, m: crate::engine::trackmap::TrackMap) {
+        self.map.set_official(m);
+        self.refresh_corners();
+    }
+
+    /// The corners: your own list for the track, else the turns of iRacing's map named from the
+    /// app's own track data, else the built-in simulator's; and the straights and the fit of an
+    /// out-of-scale map that go with them.
     fn refresh_corners(&mut self) {
         let id = self.info.track_id;
+        let official = self.map.official.as_ref().filter(|m| m.track_id == id && !m.turns.is_empty());
+        // An outline recorded by driving the track: where each point really is on the lap.
+        let recorded = self.map.map.as_ref().filter(|m| m.track_id == id && matches!(m.source.as_str(), "recorded" | "library"));
+        self.lap_warp = match (official, recorded) {
+            (Some(o), Some(r)) if o.source == "iracing" => crate::corners::LapWarp::from_outlines(&o.points, &r.points, &o.turns),
+            _ => None,
+        };
+        self.corners_from = (id, official.map_or(0, |o| o.turns.len()), recorded.map_or(0, |r| r.points.len()), self.map.official_rev());
+        let names = official.and_then(|o| crate::trackdata::names_for(&self.info.track_name, o.turns.len()));
+        // The turns where the car really is on the lap.
+        let real: Vec<[f32; 2]> =
+            official.map(|o| o.turns.iter().map(|t| [t[0], self.lap_warp.as_ref().map_or(t[1], |w| w.to_real(t[1]))]).collect()).unwrap_or_default();
+        self.straights = crate::trackdata::straights(&real, names.as_ref());
         if let Some(c) = self.cfg.track_corners.get(&id.to_string()).filter(|c| !c.is_empty()) {
             self.corners = c.clone();
             self.corners_source = "custom";
+        } else if !real.is_empty() {
+            self.corners = crate::trackdata::corners_from_turns(&real, names.as_ref());
+            self.corners_source = "iracing";
         } else if let Some((_, d, src)) = self.remote_track.as_ref().filter(|r| r.0 == id && !r.1.corners.is_empty()) {
             self.corners = d.corners.clone();
             self.corners_source = src;
@@ -1106,6 +1102,13 @@ impl Engine {
 
     /// Advance all derived state after the source has written a new telemetry row.
     pub fn tick(&mut self) {
+        // A recorded outline or an official map arriving: the corners follow.
+        let id = self.info.track_id;
+        let official = self.map.official.as_ref().filter(|m| m.track_id == id).map_or(0, |o| o.turns.len());
+        let recorded = self.map.map.as_ref().filter(|m| m.track_id == id && matches!(m.source.as_str(), "recorded" | "library")).map_or(0, |r| r.points.len());
+        if (id, official, recorded, self.map.official_rev()) != self.corners_from {
+            self.refresh_corners();
+        }
         let key = (self.info.subsession_id, self.tel.session_num);
         if key != self.last_session {
             self.last_session = key;
@@ -1213,6 +1216,7 @@ impl Engine {
     /// Pit entry and exit lines (lap fractions): learned from cars crossing them, else from
     /// the track data.
     pub fn pit_lines(&self) -> (Option<f32>, Option<f32>) {
+        // Learned from the cars; the built-in simulator's track says where they are.
         let (le, lx) = self.pit.learned();
         let td = self.track_data();
         (le.or(td.and_then(|d| d.pit_entry)), lx.or(td.and_then(|d| d.pit_exit)))
@@ -1580,6 +1584,36 @@ impl Engine {
 
 fn override_country(r: &Resolver, user_id: i64) -> String {
     r.league().and_then(|l| l.driver_overrides.iter().find(|o| o.customer_id == user_id)).map(|o| o.country.trim().to_uppercase()).unwrap_or_default()
+}
+
+/// The short name of an iRacing car class: the series' own name where iRacing's is wrong
+/// ("Touring Car" is TCR, always), else, with short names on, its name without "Class" ("GT3
+/// Class" → GT3) or the class it names (GT3, GT4, GTP, LMP2…). None: keep iRacing's name.
+pub fn short_class_name(name: &str, shorten: bool) -> Option<String> {
+    let name = name.trim();
+    if name.eq_ignore_ascii_case("touring car") {
+        return Some("TCR".into());
+    }
+    if !shorten || name.is_empty() {
+        return None;
+    }
+    const KNOWN: &[(&str, &str)] =
+        &[("mazda mx-5 cup", "MX-5"), ("global mazda mx-5 cup", "MX-5"), ("formula vee", "FV"), ("toyota gr86", "GR86"), ("super formula", "SF")];
+    if let Some((_, s)) = KNOWN.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)) {
+        return Some((*s).into());
+    }
+    let words: Vec<&str> = name.split_whitespace().collect();
+    let bare: Vec<&str> = words.iter().copied().filter(|w| !w.eq_ignore_ascii_case("class")).collect();
+    if bare.len() < words.len() && !bare.is_empty() && bare.join(" ").len() <= 8 {
+        return Some(bare.join(" "));
+    }
+    // A one-make series (a Porsche GT3 Cup) is not the class its car is named after.
+    if words.iter().any(|w| ["cup", "challenge", "trophy", "series"].contains(&w.to_ascii_lowercase().as_str())) {
+        return None;
+    }
+    const TAGS: &[&str] = &["GTP", "LMP1", "LMP2", "LMP3", "LMH", "LMDh", "GTE", "GT1", "GT2", "GT3", "GT4", "TCR", "TA2"];
+    let tags: Vec<&str> = TAGS.iter().copied().filter(|t| words.iter().any(|w| w.eq_ignore_ascii_case(t))).collect();
+    (tags.len() == 1).then(|| tags[0].to_string())
 }
 
 /// Penalty / flag tracking that needs history (see [`Engine::track_incidents`]).
@@ -2320,6 +2354,52 @@ pub(crate) mod tests {
         // 30 s and the moments within a metre either side, not the queue or the slow rolling.
         assert!((30.0..32.0).contains(&p.service), "{p:?}");
         assert_eq!(p.penalty, 0.0);
+    }
+
+    #[test]
+    fn corners_come_from_the_official_map_named_by_the_app() {
+        let mut e = engine(2, true);
+        e.info.track_name = "monza full".into();
+        e.tick();
+        assert_eq!(e.corners_source, "none");
+        let turns: Vec<[f32; 2]> =
+            [0.08, 0.09, 0.2, 0.3, 0.31, 0.4, 0.45, 0.6, 0.61, 0.62, 0.85].iter().enumerate().map(|(i, p)| [(i + 1) as f32, *p]).collect();
+        let map = crate::engine::trackmap::TrackMap {
+            track_id: e.info.track_id,
+            name: "Monza".into(),
+            points: vec![[0.5, 0.5]; 500],
+            source: "iracing".into(),
+            version: 2,
+            pit: vec![],
+            turns,
+        };
+        e.set_official_map(map);
+        assert_eq!(e.corners_source, "iracing");
+        assert_eq!(e.corners.len(), 7);
+        assert_eq!((e.corners[5].number, e.corners[5].last, e.corners[5].name.as_str()), (8, 10, "Variante Ascari"));
+        // The track map sends them as they are, with no turns left over.
+        let out = crate::topics::trackmap(&e);
+        assert_eq!(out.corners.len(), 7);
+        assert!(out.turns.is_empty());
+        // Your own list wins.
+        let mut cfg = e.cfg.clone();
+        cfg.track_corners.insert(e.info.track_id.to_string(), vec![Corner { name: "Mine".into(), number: 1, last: 0, start: 0.1, end: 0.2 }]);
+        e.set_config(cfg);
+        assert_eq!((e.corners_source, e.corners[0].name.as_str()), ("custom", "Mine"));
+    }
+
+    #[test]
+    fn class_short_names_by_the_apps_own_rules() {
+        assert_eq!(short_class_name("Touring Car", false).as_deref(), Some("TCR"));
+        assert_eq!(short_class_name("GT3 Class", true).as_deref(), Some("GT3"));
+        assert_eq!(short_class_name("GT4 Class", true).as_deref(), Some("GT4"));
+        assert_eq!(short_class_name("LMP2", true).as_deref(), Some("LMP2"));
+        assert_eq!(short_class_name("IMSA LMP2 Class", true).as_deref(), Some("LMP2"));
+        assert_eq!(short_class_name("Global Mazda MX-5 Cup", true).as_deref(), Some("MX-5"));
+        assert_eq!(short_class_name("GT3 Class", false), None);
+        // A one-make cup is not the class its car is built to: its own name stays.
+        assert_eq!(short_class_name("Porsche 911 GT3 Cup", true), None);
+        assert_eq!(short_class_name("Ferrari 296 Challenge", true), None);
     }
 
     #[test]

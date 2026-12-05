@@ -10,6 +10,14 @@ Each version groups its changes under `### New features`, `### Improvements` and
 - Licence: Apex Overlays is now proprietary software, licensed, not sold (LICENSE.txt, shown when installing). It may not be sold, redistributed or modified, and its source code may not be used elsewhere. Earlier versions keep the licence they were released under
 - Downloads and updates come from the public Apex Overlays page, which holds the releases, changelog and licence but no source code. Updates work as before: the app finds them and shows what's new
 - The open-source libraries in the app and their licences are installed with it (THIRD_PARTY_LICENSES.txt)
+- The app no longer uses Lovely Sim Racing's community track and car data (its licence does not allow it in an app like this one). Instead, all of its own:
+  - Track map and corner times: the corners are the turns iRacing's own map numbers, named from the app's own list (Spa, Monza, Silverstone, Brands Hatch, Donington, Suzuka, Road America, Laguna Seca, Mugello, Bathurst, Zandvoort, Snetterton and more; other tracks show turn numbers), with Kemmel, Hangar, Wellington, Conrod and Mountain straights named. Your own corner lists are kept and still come first
+  - Pit entry and exit on the track map and the pit lane overlay: learned from the cars driving in and out, as the pit lane overlay already did (after the first cars have pitted)
+  - Track map fitted where iRacing's drawing is out of scale (Circuit of the Americas, Mexico City): from your own recorded lap of the track, so after one clean lap there
+  - Shift lights: iRacing's own shift-light points for the car (no more per-gear colours from the community list)
+  - Short class names (GT3, TCR, LMP2): the app's own rules; one-make cups keep their names
+  - Le Mans Ultimate: no corner names or pit lines from the community data; pit lines are learned, and corners can be added under General → Track map & corners
+  - The downloaded community files are removed from your PC when the app starts
 
 ## 1.6.0
 

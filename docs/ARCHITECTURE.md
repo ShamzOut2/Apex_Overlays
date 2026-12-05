@@ -38,7 +38,7 @@
   Sector boundaries are learned from cars changing sector and written into the session info.
   `lmu::extras` runs in the background while LMU is read: the weather forecast from the game's local REST API
   (`localhost:6397/rest/sessions/weather`, five points per session; the `forecast` topic places them on the session
-  clock), Lovely's LMU track data (corners, pit entry/exit) and the shared map library under the LMU track ids.
+  clock) and the shared map library under the LMU track ids.
 - `source::games`: picks the game: the one chosen under General → Game, or (automatic) whichever is running. When the
   game changes the engine starts afresh and the status names the new game.
 - `source::mock`: a deterministic three-class race on a synthetic circuit. It emits YAML that goes through the real parser.
@@ -57,7 +57,8 @@
     `setIracingApi`, `importLeague` (progress comes back on the `leagueImport` topic)
   - server → client: `{"t": topic, "d": payload}`
 - `engine::ratings`: the live iRating estimate (community formula, computed per iRacing class), a rough SR estimate, and league points.
-- `corners`: a background worker that downloads corner data for the current track from Lovely Track Data and caches it. Corners you edit in the config take precedence.
+- `trackdata`: the app's own track data: corners from the turns iRacing's official map numbers, named from `data/corner-names.json`, and named straights between turns. Corners you edit in the config take precedence.
+- `corners`: corner shapes, numbering your own corner list from the map's turns, and `LapWarp` (an official map drawn out of scale fitted to the real lap, from an outline recorded by driving the track).
 - `iracing_api`: the iRacing Data API client (OAuth password-limited grant with masked secrets, following the S3 `link` indirection) and the league importer.
 - `lookup`: flair → ISO country code (for flags) and car → manufacturer.
 - `garage61`: a background worker that maps the current iRacing car and track to Garage 61 IDs and fetches your PB and your teams' best laps.

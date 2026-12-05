@@ -2,8 +2,8 @@
 //! on the way in, in the lane, in the box and on the way out.
 //!
 //! The lines are learned from any car crossing them (iRacing's on-pit-road flag switching
-//! while the car drives through) and kept per track on disk; until then Lovely Track Data
-//! (or the mock's track) gives an estimate.
+//! while the car drives through) and kept per track on disk; until then the built-in
+//! simulator's track gives an estimate (none for real tracks: they are learned).
 
 use crate::model::{surface, Telemetry, MAX_CARS};
 use serde::{Deserialize, Serialize};

@@ -80,7 +80,7 @@ export const inputs: OverlayDef = {
       group: 'Layout',
       help: 'The drawn wheels take the Wheel colours',
     },
-    { key: 'showShiftLights', label: 'Shift lights', type: 'bool', default: true, group: 'Shift lights', help: 'Per-gear shift points from Lovely Car Data when the car is listed, otherwise iRacing’s own' },
+    { key: 'showShiftLights', label: 'Shift lights', type: 'bool', default: true, group: 'Shift lights', help: 'iRacing’s own shift-light points for the car' },
     ...shiftLightSettings('Shift lights', (v) => v.showShiftLights !== false),
     {
       key: 'showTrace',

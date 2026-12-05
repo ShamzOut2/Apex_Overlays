@@ -1,19 +1,12 @@
-//! Track data for the track map — corner names / turn numbers, straights, pit entry and
-//! exit — downloaded from the community Lovely Track Data project
-//! (https://github.com/Lovely-Sim-Racing/lovely-track-data, CC BY-NC-SA 4.0) and cached per
-//! TrackID. Users can override the corners in Settings → Track map.
+//! Corners on the lap: the shapes the track map and corner times use, numbering corners by
+//! iRacing's own map, and fitting an official map drawn out of scale to the real lap. The
+//! corners themselves come from the app's own track data (`trackdata`), or the player's own
+//! list (Settings → Track map).
 
 use crate::config::Corner;
-use crate::hub::{Command, Hub};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
-pub(crate) const BASE: &str = "https://raw.githubusercontent.com/Lovely-Sim-Racing/lovely-track-data/main/data/";
-
-/// Everything the track map uses from a Lovely track file.
+/// Track data given to the engine from outside it (the built-in simulator's track).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TrackData {
@@ -22,58 +15,6 @@ pub struct TrackData {
     pub straights: Vec<Corner>,
     pub pit_entry: Option<f32>,
     pub pit_exit: Option<f32>,
-}
-
-pub fn parse_track(v: &Value) -> TrackData {
-    let frac = |k: &str| v.get(k).and_then(|x| x.as_f64()).map(|x| x as f32).filter(|x| (0.0..=1.0).contains(x));
-    let straights = v
-        .get("straight")
-        .and_then(|t| t.as_array())
-        .into_iter()
-        .flatten()
-        .filter_map(|t| {
-            let start = t.get("start")?.as_f64()? as f32;
-            let end = t.get("end").and_then(|e| e.as_f64()).map(|e| e as f32).unwrap_or(start);
-            let name = t.get("name").and_then(|n| n.as_str()).unwrap_or("").trim().to_string();
-            (!name.is_empty()).then_some(Corner { name, number: 0, last: 0, start: start.clamp(0.0, 1.0), end: end.clamp(0.0, 1.0) })
-        })
-        .collect();
-    TrackData { corners: parse_lovely(v), straights, pit_entry: frac("pitentry"), pit_exit: frac("pitexit") }
-}
-
-/// Turn list from a Lovely track file.
-pub fn parse_lovely(v: &Value) -> Vec<Corner> {
-    let turns = v.get("turn").and_then(|t| t.as_array()).cloned().unwrap_or_default();
-    turns
-        .iter()
-        .enumerate()
-        .filter_map(|(i, t)| {
-            let start = t.get("start")?.as_f64()? as f32;
-            let end = t.get("end").and_then(|e| e.as_f64()).map(|e| e as f32).unwrap_or(start);
-            let name = t.get("name").and_then(|n| n.as_str()).unwrap_or("").trim().to_string();
-            // "Turn 3" / "T3" are just numbers.
-            let lower = name.to_ascii_lowercase();
-            let bare = lower
-                .strip_prefix("turn")
-                .or_else(|| lower.strip_prefix('t'))
-                .map(str::trim)
-                .filter(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_digit()));
-            let name = bare.map(String::from).unwrap_or(name);
-            let digits: String = name.chars().filter(|c| c.is_ascii_digit()).collect();
-            let number = t
-                .get("number")
-                .and_then(|n| n.as_i64())
-                .map(|n| n as i32)
-                .or_else(|| (name.len() <= 4 && !digits.is_empty()).then(|| digits.parse().ok()).flatten());
-            let name = if name.len() <= 4 && !digits.is_empty() { String::new() } else { name };
-            // A named corner without a number of its own gets none (0): the list is of named
-            // corners, not of every turn, so counting them gives the wrong turn numbers (Spa's
-            // Bus Stop would be "T15", not 18–19). The map shows its name instead. Only a corner
-            // with neither is numbered by its place in the list.
-            let number = number.unwrap_or(if name.is_empty() { i as i32 + 1 } else { 0 });
-            Some(Corner { name, number, last: 0, start: start.clamp(0.0, 1.0), end: end.clamp(0.0, 1.0) })
-        })
-        .collect()
 }
 
 /// Distance between two lap fractions, either way round the lap.
@@ -184,7 +125,7 @@ impl LapWarp {
     /// on the map), when the drawing is clearly out (half the corners more than 1.5% of the lap
     /// away, six corners at least); None when it is close enough as it is, or too few corners say.
     pub fn from(corners: &[Corner], turns: &[[f32; 2]]) -> Option<LapWarp> {
-        let mut pairs: Vec<(f32, f32)> = turns
+        let pairs: Vec<(f32, f32)> = turns
             .iter()
             .filter_map(|t| {
                 let c = corners.iter().find(|c| c.number == t[0] as i32 && c.number > 0)?;
@@ -192,6 +133,21 @@ impl LapWarp {
                 Some(((c.start + span / 2.0).rem_euclid(1.0), t[1]))
             })
             .collect();
+        Self::from_pairs(pairs)
+    }
+
+    /// From the official outline and an outline of the same track recorded by driving it (yours,
+    /// or the shared library's), whose points are where the car really is round the lap: the
+    /// drawing is turned, scaled and mirrored onto the recording, and each of its turns takes the
+    /// lap fraction of the recorded point it lands on.
+    pub fn from_outlines(official: &[[f32; 2]], recorded: &[[f32; 2]], turns: &[[f32; 2]]) -> Option<LapWarp> {
+        let pairs =
+            turns.iter().map(|t| t[1]).zip(real_places(official, recorded, &turns.iter().map(|t| t[1]).collect::<Vec<_>>())?).map(|(d, r)| (r, d)).collect();
+        Self::from_pairs(pairs)
+    }
+
+    /// From `(real, drawing)` pairs (see `from`).
+    fn from_pairs(mut pairs: Vec<(f32, f32)>) -> Option<LapWarp> {
         pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
         // Keep them in order on both: a pair out of step with the rest is left out.
         let mut kept: Vec<(f32, f32)> = vec![];
@@ -237,108 +193,82 @@ impl LapWarp {
     }
 }
 
-/// Words and numbers of a track name ("charlotte 2025 roval2019" → charlotte, roval / 2025, 2019).
-fn tokens(s: &str) -> (Vec<String>, Vec<String>) {
-    let (mut words, mut nums) = (vec![], vec![]);
-    let mut cur = String::new();
-    let flush = |cur: &mut String, words: &mut Vec<String>, nums: &mut Vec<String>| {
-        if !cur.is_empty() {
-            if cur.chars().all(|c| c.is_ascii_digit()) {
-                nums.push(std::mem::take(cur))
-            } else {
-                words.push(std::mem::take(cur))
-            }
-        }
+/// A point of an outline (points by lap fraction) at lap fraction `f`.
+fn point_at(pts: &[[f32; 2]], f: f32) -> [f32; 2] {
+    let n = pts.len();
+    let x = f.rem_euclid(1.0) * n as f32;
+    let k = (x as usize) % n;
+    let (a, b) = (pts[k], pts[(k + 1) % n]);
+    let t = x - x.floor();
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+}
+
+/// An outline centred on its middle and scaled to a mean radius of 1, both measured along its
+/// length (so how its points are spaced along the lap makes no difference).
+fn centred(pts: &[[f32; 2]]) -> Vec<[f32; 2]> {
+    let n = pts.len();
+    let segs: Vec<([f32; 2], f32)> = (0..n)
+        .map(|i| {
+            let (a, b) = (pts[i], pts[(i + 1) % n]);
+            ([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt())
+        })
+        .collect();
+    let total = segs.iter().map(|s| s.1).sum::<f32>().max(1e-9);
+    let (cx, cy) = segs.iter().fold((0.0, 0.0), |(x, y), (m, l)| (x + m[0] * l / total, y + m[1] * l / total));
+    let r = (segs.iter().map(|(m, l)| ((m[0] - cx).powi(2) + (m[1] - cy).powi(2)) * l).sum::<f32>() / total).sqrt().max(1e-6);
+    pts.iter().map(|p| [(p[0] - cx) / r, (p[1] - cy) / r]).collect()
+}
+
+/// Where on the real lap (recorded outline) each place `at` of the drawing (official outline)
+/// is: the drawing turned (and mirrored, if that fits better) onto the recording, each place
+/// taking the lap fraction of the recorded point nearest it. None when the two do not match.
+fn real_places(official: &[[f32; 2]], recorded: &[[f32; 2]], at: &[f32]) -> Option<Vec<f32>> {
+    if official.len() < 50 || recorded.len() < 50 || at.is_empty() {
+        return None;
+    }
+    let a = centred(official);
+    let b = centred(recorded);
+    let place = |p: [f32; 2], mirror: bool, ang: f32| {
+        let x = if mirror { -p[0] } else { p[0] };
+        let (s, c) = ang.sin_cos();
+        [x * c - p[1] * s, x * s + p[1] * c]
     };
-    for c in s.to_lowercase().chars() {
-        if !c.is_ascii_alphanumeric() || cur.chars().last().is_some_and(|p| p.is_ascii_digit() != c.is_ascii_digit()) {
-            flush(&mut cur, &mut words, &mut nums);
-        }
-        if c.is_ascii_alphanumeric() {
-            cur.push(c);
-        }
-    }
-    flush(&mut cur, &mut words, &mut nums);
-    (words, nums)
-}
-
-/// Lovely file path for an iRacing track (its `TrackName`, e.g. "spa combined"). iRacing adds
-/// years to names as tracks are updated ("charlotte 2025 roval2019" vs Lovely's
-/// "charlotte 2018 2019 roval"), so when there is no exact match the entry with the same words
-/// and the most years in common is used.
-fn find_path(manifest: &Value, track_name: &str) -> Option<String> {
-    let list = manifest.pointer("/tracks/iracing")?.as_array()?;
-    let clean = |s: &str| s.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>();
-    let id = |t: &Value| t.get("trackId").and_then(|i| i.as_str()).unwrap_or("").to_string();
-    let path = |t: &Value| t.get("path").and_then(|p| p.as_str()).map(String::from);
-    let want = clean(track_name);
-    if let Some(t) = list.iter().find(|t| clean(&id(t)) == want) {
-        return path(t);
-    }
-    let (words, nums) = tokens(track_name);
-    let mut sorted = words.clone();
-    sorted.sort();
-    list.iter()
-        .filter_map(|t| {
-            let (w, n) = tokens(&id(t));
-            let mut w2 = w.clone();
-            w2.sort();
-            (w2 == sorted && !w.is_empty()).then(|| (n.iter().filter(|x| nums.contains(x)).count() as i32 * 10 - n.len() as i32, t))
-        })
-        .max_by_key(|(score, _)| *score)
-        .and_then(|(_, t)| path(t))
-}
-
-pub fn spawn(hub: Arc<Hub>, data_dir: PathBuf, track: Arc<Mutex<(i64, String)>>) {
-    std::thread::Builder::new()
-        .name("corners".into())
-        .spawn(move || {
-            let dir = data_dir.join("corners");
-            let agent = crate::net::agent();
-            let mut manifest: Option<Value> = None;
-            let mut done: Option<i64> = None;
-            let mut retry_at = Instant::now();
-            loop {
-                std::thread::sleep(Duration::from_secs(2));
-                let (id, name) = track.lock().unwrap().clone();
-                if id == 0 || done == Some(id) {
-                    continue;
-                }
-                // v3: corners known only by name no longer get numbers from their place in the list.
-                let cache = dir.join(format!("{id}.v3.json"));
-                if let Some(data) = std::fs::read_to_string(&cache).ok().and_then(|s| serde_json::from_str::<TrackData>(&s).ok()) {
-                    hub.command(Command::SetTrackData { track_id: id, data, source: "lovely" });
-                    done = Some(id);
-                    continue;
-                }
-                if Instant::now() < retry_at {
-                    continue;
-                }
-                if manifest.is_none() {
-                    manifest = agent.get(&format!("{BASE}manifest.json")).call().ok().and_then(|r| r.into_json().ok());
-                }
-                let Some(m) = &manifest else {
-                    retry_at = Instant::now() + Duration::from_secs(600);
-                    continue;
-                };
-                let Some(path) = find_path(m, &name) else {
-                    log::info!("no Lovely track data for {name}");
-                    done = Some(id);
-                    continue;
-                };
-                match agent.get(&format!("{BASE}{path}")).call().ok().and_then(|r| r.into_json::<Value>().ok()) {
-                    Some(v) => {
-                        let data = parse_track(&v);
-                        let _ = std::fs::create_dir_all(&dir);
-                        let _ = std::fs::write(&cache, serde_json::to_string(&data).unwrap_or_default());
-                        hub.command(Command::SetTrackData { track_id: id, data, source: "lovely" });
-                        done = Some(id);
-                    }
-                    None => retry_at = Instant::now() + Duration::from_secs(600),
-                }
+    let nearest =
+        |q: [f32; 2]| b.iter().enumerate().map(|(j, p)| (j, (p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2))).min_by(|x, y| x.1.total_cmp(&y.1)).unwrap();
+    let sample: Vec<[f32; 2]> = (0..60).map(|k| point_at(&a, k as f32 / 60.0)).collect();
+    // Both begin at the start/finish line: the drawing's line must land on the recording's (a
+    // shape that fits turned half round, or mirrored, is not the same lap).
+    let line = |mirror: bool, ang: f32| {
+        let q = place(a[0], mirror, ang);
+        ((q[0] - b[0][0]).powi(2) + (q[1] - b[0][1]).powi(2)).sqrt()
+    };
+    let cost =
+        |mirror: bool, ang: f32| sample.iter().map(|&p| nearest(place(p, mirror, ang)).1.sqrt()).sum::<f32>() / sample.len() as f32 + 0.5 * line(mirror, ang);
+    let mut best = (f32::MAX, false, 0.0f32);
+    for mirror in [false, true] {
+        for k in 0..120 {
+            let ang = k as f32 * std::f32::consts::TAU / 120.0;
+            let c = cost(mirror, ang);
+            if c < best.0 {
+                best = (c, mirror, ang);
             }
-        })
-        .expect("spawn corners thread");
+        }
+    }
+    // Finer, round the best.
+    let (_, mirror, around) = best;
+    for k in -12..=12 {
+        let ang = around + k as f32 * std::f32::consts::TAU / 120.0 / 12.0;
+        let c = cost(mirror, ang);
+        if c < best.0 {
+            best = (c, mirror, ang);
+        }
+    }
+    // The same track: the drawing lies on the recording (within a few % of the track's size),
+    // line on line.
+    if best.0 > 0.06 || line(best.1, best.2) > 0.1 {
+        return None;
+    }
+    Some(at.iter().map(|&f| nearest(place(point_at(&a, f), best.1, best.2)).0 as f32 / b.len() as f32).collect())
 }
 
 #[cfg(test)]
@@ -347,90 +277,87 @@ mod tests {
 
     #[test]
     fn a_map_drawn_out_of_scale_is_pinned_to_the_real_corners() {
-        // Circuit of the Americas: iRacing's drawing against the corner data.
+        // A drawing out of scale along the lap (as Circuit of the Americas' is): where the corners
+        // really are against where the drawing has them.
         let c = |n: i32, a: f32, b: f32| Corner { name: String::new(), number: n, last: 0, start: a, end: b };
-        let corners = [c(1, 0.105, 0.14), c(3, 0.185, 0.22), c(7, 0.298, 0.328), c(11, 0.44, 0.5), c(12, 0.66, 0.708), c(20, 0.945, 0.99)];
-        let turns = [[1.0, 0.085], [3.0, 0.165], [7.0, 0.268], [11.0, 0.43], [12.0, 0.619], [20.0, 0.914]];
+        let corners = [c(1, 0.10, 0.14), c(3, 0.18, 0.22), c(7, 0.30, 0.33), c(11, 0.45, 0.50), c(12, 0.66, 0.70), c(20, 0.94, 0.98)];
+        let turns = [[1.0, 0.09], [3.0, 0.17], [7.0, 0.27], [11.0, 0.43], [12.0, 0.62], [20.0, 0.92]];
         let w = LapWarp::from(&corners, &turns).unwrap();
-        // Turn 12's real place (68.4%) is where the drawing has it (61.9%), and back.
-        assert!((w.to_drawing(0.684) - 0.619).abs() < 1e-3);
-        assert!((w.to_real(0.619) - 0.684).abs() < 1e-3);
+        // Turn 12's real place (68%) is where the drawing has it (62%), and back.
+        assert!((w.to_drawing(0.68) - 0.62).abs() < 1e-3);
+        assert!((w.to_real(0.62) - 0.68).abs() < 1e-3);
         assert!((w.to_drawing(0.0)).abs() < 1e-6 && (w.to_drawing(0.9999) - 0.9999).abs() < 1e-2);
-        // A drawing close to the corner data is left alone.
-        let near = [[1.0, 0.12], [3.0, 0.2], [7.0, 0.31], [11.0, 0.47], [12.0, 0.68], [20.0, 0.965]];
+        // A drawing close to the corners is left alone.
+        let near = [[1.0, 0.12], [3.0, 0.2], [7.0, 0.31], [11.0, 0.47], [12.0, 0.68], [20.0, 0.955]];
         assert!(LapWarp::from(&corners, &near).is_none());
+    }
+
+    #[test]
+    fn a_recorded_lap_pins_an_out_of_scale_drawing() {
+        // The real track: a bean shape, points at equal steps of the real lap.
+        let shape = |a: f32| [a.cos() * (1.0 + 0.3 * (2.0 * a).cos()), 0.6 * a.sin() + 0.2 * (3.0 * a).sin()];
+        let n = 500;
+        let real: Vec<[f32; 2]> = (0..n).map(|i| shape(i as f32 / n as f32 * std::f32::consts::TAU)).collect();
+        // The drawing: the same shape, mirrored, turned 37°, made bigger, moved, and drawn out of
+        // scale along the lap (real fraction r at drawing fraction d(r)).
+        let d_of = |r: f32| r + 0.04 * (std::f32::consts::TAU * r).sin();
+        let (sn, cs) = 37f32.to_radians().sin_cos();
+        let drawn = |r: f32| {
+            let p = shape(r * std::f32::consts::TAU);
+            let (x, y) = (-p[0] * 2.5, p[1] * 2.5);
+            [x * cs - y * sn + 7.0, x * sn + y * cs - 3.0]
+        };
+        // Drawing points at equal drawing fractions: invert d(r) numerically.
+        let official: Vec<[f32; 2]> = (0..n)
+            .map(|i| {
+                let d = i as f32 / n as f32;
+                let mut r = d;
+                for _ in 0..20 {
+                    r -= d_of(r) - d;
+                }
+                drawn(r)
+            })
+            .collect();
+        let real_at = [0.05f32, 0.18, 0.3, 0.45, 0.6, 0.72, 0.85, 0.95];
+        let turns: Vec<[f32; 2]> = real_at.iter().enumerate().map(|(k, r)| [(k + 1) as f32, d_of(*r)]).collect();
+        let w = LapWarp::from_outlines(&official, &real, &turns).expect("fitted");
+        for (t, r) in turns.iter().zip(real_at) {
+            assert!((w.to_real(t[1]) - r).abs() < 0.006, "turn {} at {} → {} (real {r})", t[0], t[1], w.to_real(t[1]));
+        }
+        // Another track entirely: no fit.
+        let other: Vec<[f32; 2]> = (0..n)
+            .map(|i| {
+                let a = i as f32 / n as f32 * std::f32::consts::TAU;
+                [a.cos() * (1.0 + 0.5 * (5.0 * a).sin()), a.sin()]
+            })
+            .collect();
+        assert!(LapWarp::from_outlines(&official, &other, &turns).is_none());
     }
 
     #[test]
     fn corners_take_the_official_turn_numbers() {
         let c = |name: &str, start: f32, end: f32| Corner { name: name.into(), number: 0, last: 0, start, end };
-        // Bathurst, from Lovely Track Data and iRacing's map.
-        let corners = [
-            c("Hell Corner", 0.046, 0.075),
-            c("The Cutting", 0.3, 0.33),
-            c("Skyline", 0.517, 0.55),
-            c("The Chase", 0.87, 0.926),
-            c("Murray's Corner", 0.965, 0.993),
-        ];
+        // Your own list of corners (by name) against the turns iRacing's map numbers.
+        let corners = [c("First", 0.04, 0.07), c("Second", 0.30, 0.33), c("Hill", 0.51, 0.55), c("Esses", 0.87, 0.92), c("Last", 0.96, 0.99)];
         let turns = [
-            [1.0, 0.0502],
-            [4.0, 0.3000],
-            [5.0, 0.3257],
-            [11.0, 0.5160],
-            [12.0, 0.5224],
-            [13.0, 0.5413],
-            [14.0, 0.5367],
-            [20.0, 0.8142],
-            [21.0, 0.8589],
-            [22.0, 0.8777],
-            [23.0, 0.9395],
+            [1.0, 0.05],
+            [4.0, 0.30],
+            [5.0, 0.325],
+            [11.0, 0.515],
+            [12.0, 0.522],
+            [13.0, 0.541],
+            [14.0, 0.536],
+            [20.0, 0.81],
+            [21.0, 0.858],
+            [22.0, 0.877],
+            [23.0, 0.94],
         ];
         let (n, rest) = number_from_map(&corners, &turns);
         let got: Vec<(i32, i32)> = n.iter().map(|c| (c.number, c.last)).collect();
-        // Murray's label lands on the approach, but it is the turn left over after the Chase.
+        // The last corner's label lands on the approach, but it is the turn left over after the esses.
         assert_eq!(got, vec![(1, 0), (4, 5), (11, 14), (21, 22), (23, 0)]);
         assert_eq!(rest.iter().map(|c| c.number).collect::<Vec<_>>(), vec![20]);
         // No official map: nothing changes.
         assert_eq!(number_from_map(&corners, &[]).0, corners.to_vec());
-    }
-    use serde_json::json;
-
-    #[test]
-    fn parses_turns() {
-        let v = json!({"turn": [
-            {"start": 0.05, "end": 0.08, "name": "T1"},
-            {"start": 0.1, "end": 0.12, "name": "Eau Rouge", "number": 2},
-            {"start": 0.2, "end": 0.25, "name": "Kemmel"}
-        ]});
-        let c = parse_lovely(&v);
-        assert_eq!(c[0], Corner { name: "".into(), number: 1, last: 0, start: 0.05, end: 0.08 });
-        assert_eq!(c[1].name, "Eau Rouge");
-        assert_eq!(c[1].number, 2);
-        // Named without a number: no number made up from its place in the list.
-        assert_eq!((c[2].number, c[2].name.as_str()), (0, "Kemmel"));
-    }
-
-    #[test]
-    fn finds_track_in_manifest() {
-        let m = json!({"tracks": {"iracing": [{"trackId": "spa combined", "path": "iracing/spa-combined.json"}]}});
-        assert_eq!(find_path(&m, "spa combined").as_deref(), Some("iracing/spa-combined.json"));
-        assert_eq!(find_path(&m, "monza full"), None);
-        let m = json!({"tracks": {"iracing": [
-            {"trackId": "charlotte 2018 2019 roval", "path": "iracing/charlotte-2018-2019-roval.json"},
-            {"trackId": "charlotte oval", "path": "x"},
-            {"trackId": "lemans full", "path": "lm"}
-        ]}});
-        assert_eq!(find_path(&m, "charlotte 2025 roval2019").as_deref(), Some("iracing/charlotte-2018-2019-roval.json"));
-        assert_eq!(find_path(&m, "lemans nochicane"), None);
-    }
-
-    #[test]
-    fn parses_straights_and_pits() {
-        let v = json!({"pitentry": 0.91, "pitexit": 0.11, "turn": [{"start": 0.03, "end": 0.08, "name": "Turn 1"}],
-            "straight": [{"start": 0.5, "end": 0.6, "name": "Mulsanne"}]});
-        let d = parse_track(&v);
-        assert_eq!((d.pit_entry, d.pit_exit), (Some(0.91), Some(0.11)));
-        assert_eq!(d.straights[0].name, "Mulsanne");
-        assert_eq!((d.corners[0].number, d.corners[0].name.as_str()), (1, ""));
     }
 }

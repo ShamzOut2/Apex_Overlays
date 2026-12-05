@@ -389,8 +389,9 @@ export interface TrackMap {
   corners: Corner[];
   /** iRacing's turns that no corner covers (number only). */
   turns?: Corner[];
-  cornersSource: 'custom' | 'lovely' | 'mock' | 'none';
-  /** Named straights from Lovely Track Data. */
+  /** custom: your own list; iracing: iRacing's map turns, named by the app. */
+  cornersSource: 'custom' | 'iracing' | 'mock' | 'none';
+  /** Named straights (the app's own track data). */
   straights: Corner[];
   pitEntry: number | null;
   pitExit: number | null;
@@ -400,17 +401,7 @@ export interface TrackMap {
 export interface CarInfo {
   carPath: string;
   carName: string;
-  source: 'lovely' | 'iracing';
-  lovely: {
-    carName: string;
-    carClass: string;
-    leds: number;
-    blinkMs: number;
-    /** Index 0 = redline colour ('' = none), then one per light. */
-    colors: string[];
-    /** Gear ('R', 'N', '1'…) → [redline RPM, light 1 RPM, …]. */
-    rpm: Record<string, number[]>;
-  } | null;
+  source: 'iracing';
   slFirst: number;
   slShift: number;
   slLast: number;

@@ -22,16 +22,6 @@ Antonio, Archivo Narrow, Barlow Condensed, Big Shoulders Display, Chakra Petch, 
 IBM Plex Sans Condensed, Inter, Kanit, Montserrat, Orbitron, Oswald, Rajdhani, Roboto Condensed,
 Saira Semi Condensed, Sora, Space Grotesk, Teko and Titillium Web.
 
-## Lovely Sim Racing data
-The following data is downloaded at runtime from community projects by [Lovely Sim Racing](https://lsr.gg), licensed under
-[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). None of it is bundled with this application.
-
-- [Lovely Track Data](https://github.com/Lovely-Sim-Racing/lovely-track-data): corner names and turn positions, straights,
-  pit entry and exit on the track map.
-- [Lovely Car Data](https://github.com/Lovely-Sim-Racing/lovely-car-data) (with ATSR and Gomez Sim Industries): shift-light
-  RPMs and colours per gear for the driver inputs overlay, and car class shorthands.
-- [Lovely Car Classes](https://github.com/Lovely-Sim-Racing/lovely-car-classes): short car class names.
-
 ## Car manufacturer logos
 `ui/static/assets/makes/` contains the logos of the manufacturers that appear in iRacing, taken from the
 [car-logos-dataset](https://github.com/filippofilip95/car-logos-dataset) (MIT License, © filippofilip95; thumbnails).

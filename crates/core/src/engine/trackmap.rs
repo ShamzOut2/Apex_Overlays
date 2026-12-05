@@ -56,6 +56,8 @@ pub struct Recorder {
     pub map: Option<TrackMap>,
     /// Outline from iRacing's official track map, when downloaded.
     pub official: Option<TrackMap>,
+    /// Counts the official maps set (each may differ from the last for the same track).
+    official_n: u64,
     track_id: i64,
     track_name: String,
     bins: Vec<Option<[f64; 2]>>,
@@ -80,6 +82,7 @@ impl Recorder {
             dir,
             map: None,
             official: None,
+            official_n: 0,
             track_id: 0,
             track_name: String::new(),
             bins: vec![None; BINS],
@@ -126,7 +129,13 @@ impl Recorder {
 
     pub fn set_official(&mut self, map: TrackMap) {
         self.official = Some(map);
+        self.official_n += 1;
         self.revision += 1;
+    }
+
+    /// Changes with each official map set.
+    pub fn official_rev(&self) -> u64 {
+        self.official_n
     }
 
     /// The outline to draw: iRacing's official map when preferred and available, else the

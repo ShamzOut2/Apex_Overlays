@@ -1547,15 +1547,13 @@ pub fn battle_out(e: &Engine) -> BattleOut {
     out
 }
 
-/// The player's car: shift-light data (Lovely Car Data, else iRacing's own shift points).
+/// The player's car: its shift-light points, as iRacing gives them for the car.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CarOut<'a> {
     pub car_path: &'a str,
     pub car_name: &'a str,
-    /// "lovely" when per-gear shift-light data was found, else "iracing".
     pub source: &'a str,
-    pub lovely: Option<&'a crate::cardata::CarData>,
     pub sl_first: f32,
     pub sl_shift: f32,
     pub sl_last: f32,
@@ -1566,12 +1564,10 @@ pub struct CarOut<'a> {
 pub fn car(e: &Engine) -> CarOut<'_> {
     let me = e.info.driver(e.info.player_car_idx.max(0) as usize);
     let path = me.map(|d| d.car_path.as_str()).unwrap_or("");
-    let lovely = e.car_data.get(&path.to_lowercase());
     CarOut {
         car_path: path,
         car_name: me.map(|d| d.car_name.as_str()).unwrap_or(""),
-        source: if lovely.is_some() { "lovely" } else { "iracing" },
-        lovely,
+        source: "iracing",
         sl_first: e.info.sl_first_rpm,
         sl_shift: e.info.shift_rpm,
         sl_last: e.info.sl_last_rpm,
@@ -1600,7 +1596,7 @@ pub struct TrackMapOut<'a> {
     pub corners: std::borrow::Cow<'a, [crate::config::Corner]>,
     /// The official map's turns that no corner covers (number only).
     pub turns: Vec<crate::config::Corner>,
-    /// "custom" | "lovely" | "mock" | "none"
+    /// "custom" (your own list) | "iracing" (iRacing's map turns, named by the app) | "mock" | "none"
     pub corners_source: &'a str,
     pub straights: &'a [crate::config::Corner],
     pub pit_entry: Option<f32>,
@@ -1610,14 +1606,17 @@ pub struct TrackMapOut<'a> {
 /// The official map's drawing against the real lap, where it is out of scale.
 fn lap_warp(e: &Engine) -> Option<crate::corners::LapWarp> {
     let m = e.map.official.as_ref().filter(|m| m.track_id == e.info.track_id && !m.turns.is_empty())?;
-    crate::corners::LapWarp::from(&e.corners, &m.turns)
+    // From a recorded lap of the track; else from your own corner list, where you made one.
+    e.lap_warp.clone().or_else(|| (e.corners_source == "custom").then(|| crate::corners::LapWarp::from(&e.corners, &m.turns)).flatten())
 }
 
 /// The corners numbered as iRacing's own map numbers them (when known; the player's own
 /// corners stay as they made them), and the map's turns no corner covers (at their real place
 /// on the lap).
 fn numbered_corners(e: &Engine) -> (std::borrow::Cow<'_, [crate::config::Corner]>, Vec<crate::config::Corner>) {
-    let official = e.map.official.as_ref().filter(|m| m.track_id == e.info.track_id && !m.turns.is_empty() && e.corners_source != "custom");
+    // The app's corners are iRacing's turns already; your own list is numbered from them.
+    let official =
+        e.map.official.as_ref().filter(|m| m.track_id == e.info.track_id && !m.turns.is_empty() && !matches!(e.corners_source, "custom" | "iracing"));
     match official {
         Some(m) => {
             let warp = lap_warp(e);
@@ -1661,9 +1660,9 @@ pub fn trackmap(e: &Engine) -> TrackMapOut<'_> {
         corners,
         turns,
         corners_source: e.corners_source,
-        straights: e.track_data().map(|d| d.straights.as_slice()).unwrap_or(&[]),
-        pit_entry: e.track_data().and_then(|d| d.pit_entry),
-        pit_exit: e.track_data().and_then(|d| d.pit_exit),
+        straights: &e.straights,
+        pit_entry: e.pit_lines().0,
+        pit_exit: e.pit_lines().1,
     }
 }
 

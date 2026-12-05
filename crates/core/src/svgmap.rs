@@ -602,8 +602,8 @@ fn turn_numbers(texts: Vec<(String, P)>) -> Vec<(u32, P)> {
     out
 }
 
-/// Build the outline from the SVG layers. `t1_hint`: lap fraction of turn 1 when known (e.g.
-/// from Lovely Track Data), the most reliable way to tell the direction of travel.
+/// Build the outline from the SVG layers. `t1_hint`: lap fraction of turn 1 when known, the
+/// most reliable way to tell the direction of travel.
 /// The pit lane from the pit road layer: each dash of it as its two ends, in the outline's
 /// unit box. Merge lines and rallycross joker laps are left out.
 fn pit_lane(svg: &str, frame: &Frame) -> Vec<[[f32; 2]; 2]> {
@@ -749,7 +749,7 @@ pub fn build(
             _ => None,
         }
     };
-    // The turn numbers, else turn 1's place from Lovely Track Data (its first corner is not
+    // The turn numbers, else turn 1's place when given (a corner list's first corner is not
     // always iRacing's turn 1, as at Spa's classic pits), else iRacing's direction arrow.
     let clear = votes_for.abs_diff(votes_against) >= 3 && votes_for.min(votes_against) * 3 <= votes_for.max(votes_against);
     let forward = match (t1_hint, labels.first()) {
@@ -1196,10 +1196,7 @@ pub fn spawn(
                 retry_at = Instant::now() + Duration::from_secs(600);
                 continue;
             };
-            // Turn 1 from Lovely Track Data (cached by the corners downloader), if known.
-            let hint = read(&data_dir.join("corners").join(format!("{id}.v2.json")))
-                .and_then(|v| serde_json::from_value::<crate::corners::TrackData>(v).ok())
-                .and_then(|d| d.corners.iter().find(|c| c.number == 1).map(|c| c.start));
+            let hint = None;
             match build(id, &name, &active, layer("start-finish").as_deref(), layer("turns").as_deref(), hint, layer("pitroad").as_deref()) {
                 Some(m) => {
                     let _ = std::fs::create_dir_all(&dir);
@@ -1358,7 +1355,7 @@ mod tests {
         let rev = r#"<svg><text x="45" y="155">1</text><text x="255" y="155">2</text><text x="255" y="45">3</text></svg>"#;
         let r = build(1, "Test", ACTIVE, Some(SF), Some(rev), None, None).unwrap();
         assert!(screen(&r, 20)[0] < screen(&r, 0)[0]);
-        // With only turn 1 labelled, a Lovely hint decides: turn 1 two thirds round the lap
+        // With only turn 1 labelled, a hint decides: turn 1 two thirds round the lap
         // only fits clockwise.
         let only1 = r#"<svg><text x="45" y="155">1</text></svg>"#;
         let h = build(1, "Test", ACTIVE, Some(SF), Some(only1), Some(0.66), None).unwrap();
