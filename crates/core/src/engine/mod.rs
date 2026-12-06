@@ -132,6 +132,9 @@ pub struct CarHist {
     /// finished on this visit, and the one under way.
     pit_now: PitStop,
     pit_cur: PitStop,
+    /// The longest stop of this visit the game never showed in the car's pit stall (some
+    /// cars' stall flag never comes): used when no stop in the stall was seen.
+    unflagged: PitStop,
     /// The stop under way (see `BoxStop`).
     box_stop: Option<BoxStop>,
     /// The last stop's times (once the car has left the pit lane).
@@ -240,9 +243,14 @@ impl CarHist {
         self.pit_cur = PitStop::default();
         let Some(b) = self.box_stop.take() else { return };
         let p = b.stood(track_m);
-        if b.stall && self.lane_in.is_some() && (p.service + p.penalty) as f64 >= STILL_FOR {
+        if self.lane_in.is_none() || ((p.service + p.penalty) as f64) < STILL_FOR {
+            return;
+        }
+        if b.stall {
             self.pit_now.service += p.service;
             self.pit_now.penalty += p.penalty;
+        } else if p.service + p.penalty > self.unflagged.service + self.unflagged.penalty {
+            self.unflagged = p;
         }
     }
 
@@ -287,7 +295,9 @@ impl CarHist {
         }
         if let Some(b) = &self.box_stop {
             let p = b.stood(track_m);
-            self.pit_cur = if b.stall && self.lane_in.is_some() && (p.service + p.penalty) as f64 >= STILL_FOR { p } else { PitStop::default() };
+            // Live: a stop in the stall, or while none has been, any stop after driving in.
+            let counts = b.stall || !self.pit_now.any();
+            self.pit_cur = if counts && self.lane_in.is_some() && (p.service + p.penalty) as f64 >= STILL_FOR { p } else { PitStop::default() };
         }
     }
 
@@ -295,6 +305,11 @@ impl CarHist {
     /// (and returned, the moment it is).
     fn end_pit_stop(&mut self, track_m: f32) -> Option<PitStop> {
         self.close_box_stop(track_m);
+        // No stop seen in the stall: the longest one after driving in.
+        if !self.pit_now.any() {
+            self.pit_now = self.unflagged;
+        }
+        self.unflagged = PitStop::default();
         let done = self.pit_now.any().then_some(self.pit_now);
         if done.is_some() {
             self.pit_last = done;
@@ -1391,7 +1406,10 @@ impl Engine {
             let on_pit = c.on_pit_road && c.in_world();
             // Drove onto pit road (at speed, not starting in its box or towed or reset there:
             // from just behind where it was a moment ago).
-            let drove = ((c.progress() - h.last_progress) * lap_m as f64).abs() < 150.0;
+            // By the lap fraction alone, either way round the line: near the start/finish line
+            // the lap count and the fraction do not always turn over on the same tick.
+            let moved = (c.pct as f64 - h.last_progress.rem_euclid(1.0)).rem_euclid(1.0);
+            let drove = moved.min(1.0 - moved) * (lap_m as f64) < 150.0;
             if on_pit && !h.lane_on && h.seen && h.speed > 5.0 && drove {
                 h.lane_in = Some((now, c.pct));
             }
@@ -2294,6 +2312,54 @@ pub(crate) mod tests {
         assert!((p.service - 38.0).abs() < 0.5 && p.penalty == 0.0, "{p:?}");
         // The other car never stopped.
         assert!(e.hist[0].pit_time().is_none());
+    }
+
+    #[test]
+    fn pit_time_with_the_pit_entry_at_the_line_and_no_stall_flag() {
+        // Monza: the pit lane starts just before the line, where the lap count can turn over a
+        // tick before the lap fraction does. And this car's stall flag never comes.
+        let mut e = engine(2, true);
+        e.info.track_length_km = 1.0;
+        let mut t = 0.0;
+        let step = |e: &mut Engine, t: f64, lap: i32, pct: f32, surf: i32, pit: bool| {
+            e.tel.session_time = t;
+            place(e, 0, 3, 0.5);
+            e.tel.cars[1] = crate::model::CarTel { lap, pct, est_time: pct * 100.0, surface: surf, on_pit_road: pit, ..Default::default() };
+            e.tick();
+        };
+        for k in 0..30 {
+            t += 0.1;
+            step(&mut e, t, 5, 0.94 + k as f32 * 0.0015, surface::ON_TRACK, false);
+        }
+        // Onto pit road at 0.985 with the lap already counted as 6.
+        t += 0.1;
+        step(&mut e, t, 6, 0.986, surface::APPROACHING_PITS, true);
+        for k in 0..10 {
+            t += 0.1;
+            step(&mut e, t, 6, (0.988 + k as f32 * 0.0015) % 1.0, surface::APPROACHING_PITS, true);
+        }
+        // 8 s waiting behind a car, then 32 s in the box: neither flagged as the stall.
+        for _ in 0..80 {
+            t += 0.1;
+            step(&mut e, t, 6, 0.004, surface::APPROACHING_PITS, true);
+        }
+        for k in 0..10 {
+            t += 0.1;
+            step(&mut e, t, 6, 0.006 + k as f32 * 0.0015, surface::APPROACHING_PITS, true);
+        }
+        for _ in 0..320 {
+            t += 0.1;
+            step(&mut e, t, 6, 0.025, surface::APPROACHING_PITS, true);
+        }
+        for k in 0..20 {
+            t += 0.1;
+            step(&mut e, t, 6, 0.027 + k as f32 * 0.002, surface::APPROACHING_PITS, true);
+        }
+        t += 0.1;
+        step(&mut e, t, 6, 0.08, surface::ON_TRACK, false);
+        let (p, live) = e.hist[1].pit_time().expect("a pit time");
+        assert!(!live);
+        assert!((31.0..33.5).contains(&p.service), "{p:?}");
     }
 
     #[test]

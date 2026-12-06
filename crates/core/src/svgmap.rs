@@ -781,10 +781,10 @@ pub fn build(
 /// Where the published index of iRacing's track maps lives (track id → map folder and
 /// layer files), so maps work without an iRacing login. Maintainers refresh it from the
 /// `iracing-track-maps.json` a logged-in copy of the app writes (see `trim_index`).
-const INDEX_URL: &str = "https://raw.githubusercontent.com/ShamzOut2/Apex_Overlays/main/data/iracing-track-maps.json";
+const INDEX_URL: &str = "https://raw.githubusercontent.com/ShamzOut2/Overlay-Releases/main/data/iracing-track-maps.json";
 
 /// The shared library of recorded track outlines (see data/trackmaps in the repository).
-pub(crate) const LIBRARY_URL: &str = "https://raw.githubusercontent.com/ShamzOut2/Apex_Overlays/main/data/trackmaps";
+pub(crate) const LIBRARY_URL: &str = "https://raw.githubusercontent.com/ShamzOut2/Overlay-Releases/main/data/trackmaps";
 
 /// The public catalogue of iRacing's track maps kept by the racing-track-maps-vector project
 /// (every track and layout, read from iRacing's site, with a copy of each SVG layer): where

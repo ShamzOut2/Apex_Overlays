@@ -13,7 +13,7 @@ jobs:
   setup:
     runs-on: ubuntu-latest
     env:
-      RELEASES_REPO: ${{ vars.RELEASES_REPO }}
+      RELEASES_REPO: ${{ vars.RELEASES_REPO || 'ShamzOut2/Overlay-Releases' }}
       TOKEN: ${{ secrets.RELEASES_TOKEN }}
     steps:
       - uses: actions/checkout@v4

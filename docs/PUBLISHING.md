@@ -11,32 +11,22 @@ repository** that holds no source code:
 | `data/iracing-track-maps.json`, `data/trackmaps/` | Track map index and shared outlines the app downloads |
 | `market` branch, issue form, `.github/workflows/market.yml` + `.github/market/*.mjs` | Layout Market: sharing (issues), the layouts the app reads, preview images (rendered with the released server, not the source) |
 
-The app's addresses all use `github.com/ShamzOut2/Apex_Overlays`, so the public downloads
-repository takes that name, and every copy already installed keeps finding its updates there.
+The public downloads repository is **`ShamzOut2/Overlay-Releases`**. From 1.6.1 the app takes
+its updates, track map data and Layout Market from there. 1.6.1 itself is also released in
+this repository, so copies on older versions (which check here) update to it; after that,
+this repository can be made private.
 
 ## One-time setup (repository owner)
 
-Do these in order. Installed copies keep working throughout; between steps 2 and 5 their update
-check finds nothing new, which is harmless.
-
-1. **Rename this repository** (Settings → General → Repository name), e.g. to
-   `Apex_Overlays_Source`. Leave it public for now.
-2. **Create the public downloads repository** named `Apex_Overlays` under the same account
-   (public, empty: no README, licence or .gitignore).
-3. **Make a token** that can write to it: GitHub → Settings → Developer settings → Fine-grained
-   tokens → Generate new token. Repository access: *Only select repositories* → `Apex_Overlays`.
-   Permissions: **Contents: Read and write**. Copy the token.
-4. **In this (source) repository**, Settings → Secrets and variables → Actions:
-   - Secrets → New repository secret: `RELEASES_TOKEN` = the token.
-   - Variables → New repository variable: `RELEASES_REPO` = `ShamzOut2/Apex_Overlays`.
-   Then **Actions → Set up the downloads repository → Run workflow**: it fills the downloads
-   repository and copies the Layout Market's shared layouts to it.
-5. **In the downloads repository**, Settings → Actions → General → Workflow permissions:
-   *Read and write permissions* (the Layout Market workflow publishes layouts with it).
-6. **Publish the next version** (Actions → Release → Run workflow with the version). It is built
-   here and released to the downloads repository; installed copies offer it with the changelog
-   pop-up as usual.
-7. **Make this repository private** (Settings → General → Danger zone → Change visibility).
+1. Create the public repository `ShamzOut2/Overlay-Releases` (done).
+2. A fine-grained token with **Contents: Read and write** on it, saved in this repository as
+   the secret `RELEASES_TOKEN` (Settings → Secrets and variables → Actions). The variable
+   `RELEASES_REPO` is optional (it defaults to `ShamzOut2/Overlay-Releases`).
+3. In Overlay-Releases, Settings → Actions → General → Workflow permissions: *Read and write
+   permissions* (the Layout Market workflow publishes layouts with it).
+4. Release 1.6.1 (Actions → Release). It fills Overlay-Releases (README, licence, changelog,
+   data files, Layout Market workflow and shared layouts) and publishes the release there and here.
+5. Once installed copies have had a few days to update, make this repository private.
 
 Keep the `TAURI_SIGNING_PRIVATE_KEY` secret here (see `docs/UPDATES.md`): only updates signed
 with it install.

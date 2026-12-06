@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 1.6.1
 
 ### Changes
 - Licence: Apex Overlays is now proprietary software, licensed, not sold (LICENSE.txt, shown when installing). It may not be sold, redistributed or modified, and its source code may not be used elsewhere. Earlier versions keep the licence they were released under
@@ -22,6 +22,8 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ### Fixes
 - Track map: a track iRacing has rebuilt under a new number (Road America, Mid-Ohio and the Milwaukee Mile in 2026 Season 4) showed only the round map until you drove a clean lap. Its earlier version's map is now found by the track and layout names the session gives ("Road America", "Full Course"), not only by its folder name, and shown at once (Road America Full and Bend; Mid-Ohio Full, Chicane and Short; the Milwaukee Mile's oval). Layouts that are new (Road America's Short East and West, the Milwaukee Mile road course) still record from one clean lap until iRacing's own map is found
 - Corner names: more tracks (Barcelona, Hockenheim, Red Bull Ring, Road Atlanta, VIR, Donington National, Canadian Tire Motorsport Park)
+- Standings and Relative, Pit time: most cars showed none. At tracks whose pit lane starts just before the line (Monza), the lap count and the car's place on the lap can turn over a moment apart, so a car driving into the pits read as jumping a lap and its stop was left out. Cars the game never shows in their pit stall now get their stop too (the longest one after driving in)
+- Updates, downloads, track map data and the Layout Market now come from the Overlay-Releases page
 
 ## 1.6.0
 
