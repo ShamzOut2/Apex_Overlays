@@ -1150,11 +1150,13 @@ impl Engine {
         self.compute_order();
         self.compute_ir();
         if self.is_race() && self.tel.session_state >= STATE_CHECKERED && self.checkered_at.is_none() {
-            // The leader just crossed the line under the chequered flag.
+            // The game says the chequered flag is out: from the leader's crossing, if it has just
+            // crossed. Not before: in a timed race the game can show it as soon as the clock runs
+            // out, while the leader (and everyone else) still has a lap to finish.
             let now = self.tel.session_time;
-            self.checkered_at = Some(now);
             if let Some(leader) = self.order.first().map(|r| r.idx) {
                 if now - self.hist[leader].last_cross_at < 2.0 {
+                    self.checkered_at = Some(self.hist[leader].last_cross_at);
                     self.hist[leader].finished = true;
                 }
             }
@@ -1383,7 +1385,12 @@ impl Engine {
         // Running order from the previous tick decides who led the lap that just ended.
         let overall_leader = self.order.first().map(|r| r.idx);
         let class_leaders: Vec<usize> = self.order.iter().filter(|r| r.class_pos == 1).map(|r| r.idx).collect();
-        let checkered_at = self.checkered_at;
+        let mut checkered_at = self.checkered_at;
+        // The race is run when its time is up (timed) or the leader has done its laps: the
+        // leader's next crossing is the chequered flag.
+        let def = self.session_def();
+        let time_up = def.is_some_and(|d| d.time.is_some()) && self.tel.session_time_remain <= 0.5 && self.tel.session_time_remain > -1e6;
+        let laps_total = def.and_then(|d| d.laps).filter(|&l| l > 0);
         // The player's own fuel in litres where the game only tells it for the player (iRacing).
         let player = usize::try_from(self.tel.player_idx).ok();
         // Each car's lap time, to work out what a pass through the pit lane cost it.
@@ -1445,6 +1452,11 @@ impl Engine {
                     h.laps_led_overall += (overall_leader == Some(i)) as i32;
                     h.laps_led_class += class_leaders.contains(&i) as i32;
                 }
+                // The leader crossing with the race run: the chequered flag, from now on for
+                // everyone crossing the line.
+                if racing && checkered_at.is_none() && overall_leader == Some(i) && (time_up || laps_total.is_some_and(|l| c.lap_completed >= l)) {
+                    checkered_at = Some(now);
+                }
                 if checkered_at.is_some_and(|t| now >= t - 0.05) {
                     h.finished = true;
                 }
@@ -1481,6 +1493,7 @@ impl Engine {
                 }
             }
         }
+        self.checkered_at = checkered_at;
         for v in lane_losses {
             self.pit.add_lane_loss(v);
         }
@@ -2000,6 +2013,32 @@ pub(crate) mod tests {
         lap(&mut e, 212.0, [(4, 0.03), (3, 0.01), (2, 0.99)]);
         assert!(e.hist[1].finished);
         assert!(!e.hist[2].finished);
+    }
+
+    #[test]
+    fn chequered_flag_waits_for_the_leader() {
+        let mut e = engine(2, true);
+        let lap = |e: &mut Engine, t: f64, cars: [(i32, f32); 2]| {
+            e.tel.session_time = t;
+            for (i, (l, p)) in cars.into_iter().enumerate() {
+                place(e, i, l, p);
+                e.tel.cars[i].lap_completed = l - 1;
+            }
+            e.tick();
+        };
+        lap(&mut e, 0.0, [(3, 0.50), (3, 0.90)]);
+        // The clock runs out mid-lap: the game shows the chequered flag, nobody has finished.
+        e.tel.session_state = STATE_CHECKERED;
+        lap(&mut e, 10.0, [(3, 0.60), (3, 0.95)]);
+        assert!(e.checkered_at.is_none());
+        // A car behind the leader crosses first: it has a lap to go.
+        lap(&mut e, 20.0, [(3, 0.70), (4, 0.02)]);
+        assert!(!e.hist[1].finished);
+        // The leader crosses: finished, and the other car on its next crossing.
+        lap(&mut e, 60.0, [(4, 0.01), (4, 0.40)]);
+        assert!(e.hist[0].finished && !e.hist[1].finished);
+        lap(&mut e, 100.0, [(4, 0.30), (5, 0.01)]);
+        assert!(e.hist[1].finished);
     }
 
     #[test]

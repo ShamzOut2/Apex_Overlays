@@ -4,6 +4,12 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Fixes
+- Chequered flag: a driver shows as finished only once the leader has taken the flag and they cross the line after it. In a timed race the game can show the flag as soon as the clock runs out, which marked drivers finished a lap early
+- Fuel: the lap from the grid or out of the pits (no lap time) no longer counts towards the fuel average. A short first race lap pulled the average down
+
 ## 1.6.1
 
 ### Changes

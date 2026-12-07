@@ -81,6 +81,9 @@ impl FuelTracker {
                     let used = start - fuel;
                     let why = if used <= 0.0 {
                         "no fuel used"
+                    } else if self.prev_lap_time <= 1.0 {
+                        // No lap time: a lap started off the line (from the grid or the pits).
+                        "partial lap"
                     } else if self.refuel {
                         "refuelled"
                     } else if !t.is_on_track {
@@ -455,6 +458,28 @@ mod tests {
         assert_eq!(race_laps(Some(10), Some(3600.0), 100.0), Some((10.0, true)));
         assert_eq!(race_laps(None, Some(2400.0), 0.0), None);
         assert_eq!(race_laps(None, None, 100.0), None);
+    }
+
+    #[test]
+    fn a_lap_with_no_time_is_not_counted() {
+        let cfg = FuelConfig::default();
+        let mut f = FuelTracker::default();
+        let mut t = Telemetry { is_on_track: true, ..Default::default() };
+        let mut step = |f: &mut FuelTracker, done: i32, fuel: f32, time: f32| {
+            t.lap_completed = done;
+            t.lap_current_time = time;
+            t.fuel_level = fuel;
+            f.update(&t, false, &cfg);
+        };
+        // From the grid: no lap time until the line.
+        step(&mut f, -1, 52.0, 0.0);
+        step(&mut f, 0, 52.0, 0.0);
+        step(&mut f, 0, 51.0, 0.0);
+        step(&mut f, 1, 50.8, 0.0);
+        assert_eq!(f.laps.back().unwrap().why, "partial lap");
+        step(&mut f, 1, 48.0, 100.0);
+        step(&mut f, 2, 47.2, 0.1);
+        assert!(f.laps.back().unwrap().valid);
     }
 
     #[test]
