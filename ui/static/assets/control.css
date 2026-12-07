@@ -750,3 +750,14 @@ button.sec-fold { display: inline-flex; align-items: center; justify-content: ce
 .lb-save { min-width: 84px; }
 button.primary.lb-save.done, button.primary.lb-save.done:hover { background: #2fd36b; border-color: #2fd36b; color: #08140c; }
 .lb-on { border-color: #2fd36b; color: #2fd36b; }
+
+/* Log viewer (Settings → General → Logs): problems stand out. */
+.log-viewer { margin-top: 10px; }
+.log-viewer .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.log-lines { max-height: 420px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 0; font: 12px/1.45 ui-monospace, Consolas, monospace; }
+.log-line { padding: 0 10px; white-space: pre-wrap; word-break: break-word; }
+.log-line.info { color: var(--dim); }
+.log-line.warn { color: #ffc24b; background: color-mix(in srgb, #ffc24b 8%, transparent); }
+.log-line.error { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); font-weight: 600; }
+.log-line.head { color: var(--text); font-weight: 600; margin-top: 6px; }
+.log-line.at { outline: 2px solid var(--accent); }

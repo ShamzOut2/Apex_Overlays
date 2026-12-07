@@ -1242,7 +1242,7 @@ pub fn spawn(
             };
             let Some(active) = layer("active") else {
                 // Neither iRacing's server nor the copy answered: try again in a while.
-                log::info!("could not download the track map for track {id}");
+                log::warn!("could not download the track map for track {id}");
                 retry_at = Instant::now() + Duration::from_secs(600);
                 continue;
             };

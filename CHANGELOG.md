@@ -4,6 +4,18 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## 1.6.2
+
+### Improvements
+- Log file easier to read: each line shows the session and lap it happened on, problems stand out as ERROR and WARN (everything else is "info"), each game session starts with a heading and ends with a list of its problems, and the top says how the last run went (errors, warnings, crashes)
+- Settings → App → Logs → View log: the log in the app, problems in colour, "Problems only", and buttons to step through them
+- Problems that were logged as normal information (shared pit data not reachable, track map download failed, licence not confirmed) are now warnings
+
+### Fixes
+- Chequered flag: a driver shows as finished only once the leader has taken the flag and they cross the line after it. In a timed race the game can show the flag as soon as the clock runs out, which marked drivers finished a lap early
+- Pit time in the standings and relative: stops by cars far from yours are now counted. The game drops their pit road flag for a moment during a stop, which split the stop or lost it, so few drivers had a pit time
+- Fuel: the lap from the grid or out of the pits (no lap time) no longer counts towards the fuel average. A short first race lap pulled the average down
+
 ## 1.6.1
 
 ### Changes

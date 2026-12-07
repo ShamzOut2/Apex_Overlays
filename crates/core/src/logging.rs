@@ -5,6 +5,11 @@
 //! session, overlays opened, updates). Crashes (panics) are written with where they happened.
 //! The same line repeated is written once with a count, so a failure that repeats every tick
 //! cannot fill the disk. Overlay pages report their script errors here too (see server.rs).
+//!
+//! Made to be read: each line is `time [what was going on] LEVEL where: what`, with the level
+//! in capitals only for problems (`ERROR`, `WARN `; `info ` otherwise). Each game session starts
+//! a section with a `====` heading, and a section with problems ends with a list of them
+//! (each once, with how often). The top of the file says how the last run went.
 
 use std::fs::{File, OpenOptions};
 use std::io::Write;
@@ -30,6 +35,45 @@ struct Out {
     /// The last line (without its time) and how many times it came again since.
     last: String,
     repeats: u32,
+    /// Problems in this section: each distinct one (level and text) and how often.
+    problems: Vec<(String, u32)>,
+}
+
+/// Distinct problems listed at the end of a section (at most).
+const PROBLEMS_LISTED: usize = 12;
+
+/// What is going on (session and lap), shown on each line.
+static CONTEXT: Mutex<String> = Mutex::new(String::new());
+
+/// Sets what is going on, shown on each line from now on ("Race L14"; empty for nothing).
+pub fn set_context(ctx: &str) {
+    if let Ok(mut c) = CONTEXT.lock() {
+        if *c != ctx {
+            *c = ctx.to_string();
+        }
+    }
+}
+
+/// Starts a section of the log (a new game session): the problems of the one before listed,
+/// then a heading.
+pub fn section(title: &str) {
+    if let Some(l) = LOGGER.get() {
+        l.section(title);
+    }
+}
+
+/// Errors, warnings and crashes in a log's text.
+pub fn count_problems(text: &str) -> (usize, usize, usize) {
+    // Lines that start with their time (not the lists of problems, which repeat them).
+    let level = |l: &str, w: &str| l.starts_with(|c: char| c.is_ascii_digit()) && l.split_whitespace().take(5).any(|x| x == w);
+    let errors = text.lines().filter(|l| level(l, "ERROR")).count();
+    let warns = text.lines().filter(|l| level(l, "WARN")).count();
+    let crashes = text.lines().filter(|l| l.contains("apex::crash:")).count();
+    (errors, warns, crashes)
+}
+
+fn plural(n: usize, one: &str) -> String {
+    format!("{n} {one}{}", if n == 1 { "" } else { "s" })
 }
 
 struct Logger {
@@ -49,15 +93,25 @@ pub fn init(data_dir: &Path, echo: bool) -> Option<PathBuf> {
         return Some(path);
     }
     // The last run's log is kept beside this one.
+    let mut last_run = None;
     if path.exists() {
-        let _ = std::fs::rename(&path, dir.join(PREVIOUS_NAME));
+        let previous = dir.join(PREVIOUS_NAME);
+        let _ = std::fs::rename(&path, &previous);
+        last_run = std::fs::read(&previous).ok().map(|b| count_problems(&String::from_utf8_lossy(&b)));
     }
     let file = OpenOptions::new().create(true).append(true).open(&path).ok();
-    let logger = LOGGER.get_or_init(|| Logger { out: Mutex::new(Out { file, path: path.clone(), written: 0, last: String::new(), repeats: 0 }), echo });
+    let logger = LOGGER
+        .get_or_init(|| Logger { out: Mutex::new(Out { file, path: path.clone(), written: 0, last: String::new(), repeats: 0, problems: vec![] }), echo });
     if log::set_logger(logger).is_ok() {
         log::set_max_level(log::LevelFilter::Info);
     }
     install_panic_hook();
+    logger.raw(&format!("==== Apex Overlays log, {} (times are UTC) ====", &timestamp()[..10]));
+    logger.raw("Each line: time [session lap] LEVEL where: what. Problems are ERROR and WARN; each session ends with a list of its problems.");
+    if let Some((e, w, c)) = last_run {
+        let crashed = if c > 0 { format!(", {} (CRASHED)", plural(c, "crash")) } else { String::new() };
+        logger.raw(&format!("The last run (apex.previous.log): {}, {}{crashed}", plural(e, "error"), plural(w, "warning")));
+    }
     log::info!(
         target: "apex_overlays_desktop",
         "Apex Overlays {} on {} ({} cores, {} MB memory); data in {}",
@@ -92,7 +146,22 @@ impl log::Log for Logger {
             "apex_overlays_desktop" | "apex_overlays_server" => "app",
             t => t.strip_prefix("apex_core::").or_else(|| t.strip_prefix("apex_overlays_desktop::")).unwrap_or(t),
         };
-        let body = format!("{:<5} {target}: {}", r.level(), r.args());
+        let level = match r.level() {
+            log::Level::Error => "ERROR",
+            log::Level::Warn => "WARN ",
+            _ => "info ",
+        };
+        let body = format!("{level} {target}: {}", r.args());
+        if r.level() <= log::Level::Warn {
+            if let Ok(mut o) = self.out.lock() {
+                // The first line only (a crash's backtrace follows it).
+                let key = body.lines().next().unwrap_or_default().to_string();
+                match o.problems.iter_mut().find(|p| p.0 == key) {
+                    Some(p) => p.1 += 1,
+                    None => o.problems.push((key, 1)),
+                }
+            }
+        }
         self.write(body);
     }
 
@@ -106,22 +175,59 @@ impl log::Log for Logger {
 }
 
 impl Logger {
+    /// A line as it is, with no time or level (headings).
+    fn raw(&self, line: &str) {
+        let Ok(mut o) = self.out.lock() else { return };
+        let text = self.folded(&mut o) + line + "\n";
+        o.last.clear();
+        self.put(&mut o, text);
+    }
+
+    /// "(the line above came 3 more times)", if it did.
+    fn folded(&self, o: &mut Out) -> String {
+        let n = std::mem::take(&mut o.repeats);
+        if n == 0 {
+            return String::new();
+        }
+        format!("{} (the line above came {n} more time{})\n", clock(), if n == 1 { "" } else { "s" })
+    }
+
+    fn section(&self, title: &str) {
+        let problems = self.out.lock().map(|mut o| std::mem::take(&mut o.problems)).unwrap_or_default();
+        if !problems.is_empty() {
+            let total = |w: &str| problems.iter().filter(|p| p.0.starts_with(w)).map(|p| p.1 as usize).sum::<usize>();
+            self.raw(&format!("---- problems in that session: {}, {} ----", plural(total("ERROR"), "error"), plural(total("WARN"), "warning")));
+            for (p, n) in problems.iter().take(PROBLEMS_LISTED) {
+                self.raw(&format!("  {n:>4}x  {p}"));
+            }
+            if problems.len() > PROBLEMS_LISTED {
+                self.raw(&format!("  and {} more (search for ERROR and WARN)", problems.len() - PROBLEMS_LISTED));
+            }
+        }
+        self.raw("");
+        self.raw(&format!("==== {} UTC  {title} ====", &timestamp()[..19]));
+    }
+
     fn write(&self, body: String) {
         let Ok(mut o) = self.out.lock() else { return };
         if body == o.last {
             o.repeats += 1;
             return;
         }
-        let mut text = String::new();
-        if o.repeats > 0 {
-            text += &format!("{} (the line above came {} more time{})\n", timestamp(), o.repeats, if o.repeats == 1 { "" } else { "s" });
-        }
-        text += &format!("{} {body}\n", timestamp());
+        let ctx = CONTEXT.lock().map(|c| c.clone()).unwrap_or_default();
+        let ctx = if ctx.is_empty() { String::new() } else { format!("[{ctx}] ") };
+        // Lines after the first (a backtrace) indented under it.
+        let shown = body.replace('\n', "\n        | ");
+        let mut text = self.folded(&mut o);
+        text += &format!("{} {ctx}{shown}\n", clock());
+        o.last = body;
+        self.put(&mut o, text);
+    }
+
+    fn put(&self, o: &mut Out, text: String) {
         if self.echo {
             eprint!("{text}");
         }
-        o.last = body;
-        o.repeats = 0;
         o.written += text.len() as u64;
         if o.written > MAX_BYTES {
             // Full: keep it as apex.part.log and carry on in a fresh file.
@@ -156,6 +262,11 @@ fn install_panic_hook() {
         log::error!(target: "apex::crash", "thread '{thread}' crashed at {place}: {msg}\n{bt}");
         previous(info);
     }));
+}
+
+/// "09:31:31.123" (UTC; the date is in the headings).
+fn clock() -> String {
+    timestamp()[11..23].to_string()
 }
 
 /// "2026-11-16 09:31:31.123Z" (UTC).
@@ -227,6 +338,20 @@ mod tests {
         assert!(text.contains("came 499 more times"), "{text}");
         assert!(!text.contains("noise") && text.contains("window problem"), "{text}");
         assert!(tail(&dir, 300).lines().count() >= 2, "the end of the log, from a line start");
+        // The top says how the last run went and how to read it.
+        assert!(text.contains("The last run (apex.previous.log): 0 errors, 0 warnings"), "{text}");
+        assert!(text.contains("info  logging::tests: game: lmu"), "{text}");
+        // What was going on, on each line; a new session lists the problems of the one before.
+        set_context("Race L14");
+        log::warn!("pit: odd stop");
+        section("iracing: Race session at Monza (45 cars)");
+        set_context("");
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("[Race L14] WARN  logging::tests: pit: odd stop"), "{text}");
+        assert!(text.contains("---- problems in that session: 1 error, 502 warnings ----"), "{text}");
+        assert!(text.contains(" 500x  WARN  ui: relative: TypeError: x is undefined"), "{text}");
+        assert!(text.contains("UTC  iracing: Race session at Monza (45 cars) ===="), "{text}");
+        assert_eq!(count_problems(&text), (1, 3, 0), "{text}");
         // A crash in any thread is written with where it happened.
         let _ = std::thread::Builder::new().name("telemetry".into()).spawn(|| panic!("index out of range")).unwrap().join();
         let text = std::fs::read_to_string(&path).unwrap();
