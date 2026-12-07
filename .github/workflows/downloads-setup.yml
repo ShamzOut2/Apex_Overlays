@@ -25,6 +25,8 @@ jobs:
           if [ -z "$RELEASES_REPO" ] || [ -z "$TOKEN" ]; then echo "::error::Set the RELEASES_REPO variable and the RELEASES_TOKEN secret first (docs/PUBLISHING.md)"; exit 1; fi
           if [ "$RELEASES_REPO" = "$GITHUB_REPOSITORY" ]; then echo "::error::RELEASES_REPO must be the public downloads repository, not this one"; exit 1; fi
           url="https://x-access-token:${TOKEN}@github.com/${RELEASES_REPO}.git"
+          # The checkout's own credentials (this repository's token) must not be sent there:
+          # each command against the downloads repository clears them and uses the token above.
           git config --global user.name "Apex Overlays release"
           git config --global user.email "actions@users.noreply.github.com"
           rm -rf pub && mkdir pub && cd pub && git init -q -b main
@@ -32,10 +34,10 @@ jobs:
           cp ../LICENSE.txt ../THIRD_PARTY_NOTICES.md ../THIRD_PARTY_LICENSES.txt ../CHANGELOG.md .
           mkdir -p data && cp ../data/iracing-track-maps.json data/ && cp -r ../data/trackmaps data/
           git add -A && git commit -q -m "Apex Overlays downloads"
-          git push -q "$url" HEAD:main
+          git -c http.extraheader= -c "http.https://github.com/.extraheader=" push -q "$url" HEAD:main
           cd ..
           # The shared layouts, with their history.
           if git ls-remote --exit-code origin market >/dev/null; then
             git fetch -q origin market
-            git push -q "$url" FETCH_HEAD:refs/heads/market
+            git -c http.extraheader= -c "http.https://github.com/.extraheader=" push -q "$url" FETCH_HEAD:refs/heads/market
           fi
