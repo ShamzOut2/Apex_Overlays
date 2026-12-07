@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 1.6.2
 
 ### Improvements
 - Log file easier to read: each line shows the session and lap it happened on, problems stand out as ERROR and WARN (everything else is "info"), each game session starts with a heading and ends with a list of its problems, and the top says how the last run went (errors, warnings, crashes)
