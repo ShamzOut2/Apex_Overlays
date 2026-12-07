@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Apex Overlays",
   "mainBinaryName": "Apex Overlays",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "identifier": "app.apexoverlays.desktop",
   "build": {
     "frontendDist": "static"
@@ -39,13 +39,19 @@
         "installerHooks": "installer-hooks.nsh"
       }
     },
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "licenseFile": "../../LICENSE.txt",
+    "resources": {
+      "../../LICENSE.txt": "LICENSE.txt",
+      "../../THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt",
+      "../../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
+    }
   },
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDMyNDczRUU3NDlBMkVBQ0IKUldUTDZxSko1ejVITWpUY2FucXlHQjdmUU1RSUJGYzR6bUt4MlY0d3dmZHlheWk2ekF5NFBCMXIK",
       "endpoints": [
-        "https://github.com/ShamzOut2/Apex_Overlays/releases/latest/download/latest.json"
+        "https://github.com/ShamzOut2/Overlay-Releases/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

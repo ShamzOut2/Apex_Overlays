@@ -4,7 +4,6 @@
 //!   session (practice, qualifying, race) five points at the start and 20, 40, 60 and 80% of
 //!   the way through, each with the sky (LMU's 0-10 cloud scale), air temperature (°C) and
 //!   chance of rain (%);
-//! - Lovely Sim Racing's LMU track data (corners, straights, pit entry and exit), as for iRacing;
 //! - an outline from the shared map library, so a track mapped once is there for everyone.
 
 use crate::engine::trackmap::TrackMap;
@@ -79,37 +78,14 @@ pub fn parse_forecast(v: &Value) -> Forecast {
     Forecast { practice: session("PRACTICE"), qualify: session("QUALIFY"), race: session("RACE") }
 }
 
-/// Lovely's file for an LMU track name ("Circuit de la Sarthe" → "lmu/circuit-de-la-sarthe.json"),
-/// from its manifest. Names are compared without case or punctuation; failing an exact match,
-/// the Lovely track whose name the game's starts with (LMU adds layout words: "... Mulsanne").
-pub fn find_lovely(manifest: &Value, name: &str) -> Option<String> {
-    let list = manifest.pointer("/tracks/lmu")?.as_array()?;
-    let clean = |s: &str| s.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>();
-    let want = clean(name);
-    if want.is_empty() {
-        return None;
-    }
-    let keys = |t: &Value| ["trackId", "name"].iter().filter_map(|k| t.get(*k)?.as_str().map(clean)).collect::<Vec<_>>();
-    let path = |t: &Value| t.get("path").and_then(|p| p.as_str()).map(String::from);
-    if let Some(t) = list.iter().find(|t| keys(t).contains(&want)) {
-        return path(t);
-    }
-    list.iter()
-        .filter_map(|t| keys(t).into_iter().filter(|k| k.len() >= 6 && want.starts_with(k.as_str())).map(|k| k.len()).max().map(|n| (n, t)))
-        .max_by_key(|(n, _)| *n)
-        .and_then(|(_, t)| path(t))
-}
-
 /// Starts the background fetches. `track` is the LMU track being driven ((0, "") otherwise).
 pub fn spawn(hub: Arc<Hub>, data_dir: PathBuf, track: Arc<Mutex<(i64, String)>>) {
     let _ = std::thread::Builder::new().name("lmu-extras".into()).spawn(move || {
         let web = crate::net::agent();
         // The game is on this PC: short timeouts, no proxy.
         let local = ureq::AgentBuilder::new().timeout(Duration::from_secs(2)).try_proxy_from_env(false).build();
-        let corners_dir = data_dir.join("corners");
         let library_dir = data_dir.join("trackmaps").join("library");
         let read = |p: &std::path::Path| std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
-        let mut manifest: Option<Value> = None;
         let mut done: i64 = 0;
         let mut forecast_at: Option<Instant> = None;
         let mut forecast_id: i64 = 0;
@@ -155,25 +131,6 @@ pub fn spawn(hub: Arc<Hub>, data_dir: PathBuf, track: Arc<Mutex<(i64, String)>>)
                 continue;
             }
             done = id;
-            // Lovely track data (cached like iRacing's).
-            let cache = corners_dir.join(format!("{id}.v2.json"));
-            if let Some(data) = std::fs::read_to_string(&cache).ok().and_then(|s| serde_json::from_str::<crate::corners::TrackData>(&s).ok()) {
-                hub.command(Command::SetTrackData { track_id: id, data, source: "lovely" });
-            } else {
-                if manifest.is_none() {
-                    manifest = web.get(&format!("{}manifest.json", crate::corners::BASE)).call().ok().and_then(|r| r.into_json().ok());
-                }
-                if let Some(path) = manifest.as_ref().and_then(|m| find_lovely(m, &name)) {
-                    if let Some(v) = web.get(&format!("{}{path}", crate::corners::BASE)).call().ok().and_then(|r| r.into_json::<Value>().ok()) {
-                        let data = crate::corners::parse_track(&v);
-                        let _ = std::fs::create_dir_all(&corners_dir);
-                        let _ = std::fs::write(&cache, serde_json::to_string(&data).unwrap_or_default());
-                        hub.command(Command::SetTrackData { track_id: id, data, source: "lovely" });
-                    }
-                } else {
-                    log::info!("no Lovely track data for LMU track {name}");
-                }
-            }
             // Shared map library, unless this PC already has the track mapped.
             if !data_dir.join("trackmaps").join(format!("{id}.json")).exists() {
                 let cached = library_dir.join(format!("{id}.json"));
@@ -227,18 +184,5 @@ mod tests {
         assert_eq!(f.for_session("Warmup").len(), 5);
         assert_eq!(f.for_session("Lone Qualify").len(), 1);
         assert!(f.for_session("Practice").is_empty());
-    }
-
-    #[test]
-    fn finds_lovely_lmu_tracks() {
-        let m = json!({ "tracks": { "lmu": [
-            { "trackId": "circuit-de-la-sarthe", "name": "Circuit de la Sarthe", "path": "lmu/circuit-de-la-sarthe.json" },
-            { "trackId": "fuji-speedway", "name": "Fuji Speedway", "path": "lmu/fuji-speedway.json" },
-        ] } });
-        assert_eq!(find_lovely(&m, "Circuit de la Sarthe").as_deref(), Some("lmu/circuit-de-la-sarthe.json"));
-        assert_eq!(find_lovely(&m, "FUJI SPEEDWAY").as_deref(), Some("lmu/fuji-speedway.json"));
-        // A layout name that adds words to the track's.
-        assert_eq!(find_lovely(&m, "Circuit de la Sarthe Mulsanne").as_deref(), Some("lmu/circuit-de-la-sarthe.json"));
-        assert_eq!(find_lovely(&m, "Monza"), None);
     }
 }

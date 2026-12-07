@@ -4,6 +4,27 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## 1.6.1
+
+### Changes
+- Licence: Apex Overlays is now proprietary software, licensed, not sold (LICENSE.txt, shown when installing). It may not be sold, redistributed or modified, and its source code may not be used elsewhere. Earlier versions keep the licence they were released under
+- Downloads and updates come from the public Apex Overlays page, which holds the releases, changelog and licence but no source code. Updates work as before: the app finds them and shows what's new
+- The open-source libraries in the app and their licences are installed with it (THIRD_PARTY_LICENSES.txt)
+- The app no longer uses Lovely Sim Racing's community track and car data (its licence does not allow it in an app like this one). Instead, all of its own:
+  - Track map and corner times: the corners are the turns iRacing's own map numbers, named from the app's own list (Spa, Monza, Silverstone, Brands Hatch, Donington, Suzuka, Road America, Laguna Seca, Mugello, Bathurst, Zandvoort, Snetterton and more; other tracks show turn numbers), with Kemmel, Hangar, Wellington, Conrod and Mountain straights named. Your own corner lists are kept and still come first
+  - Pit entry and exit on the track map and the pit lane overlay: learned from the cars driving in and out, as the pit lane overlay already did (after the first cars have pitted)
+  - Track map fitted where iRacing's drawing is out of scale (Circuit of the Americas, Mexico City): from your own recorded lap of the track, so after one clean lap there
+  - Shift lights: iRacing's own shift-light points for the car (no more per-gear colours from the community list)
+  - Short class names (GT3, TCR, LMP2): the app's own rules; one-make cups keep their names
+  - Le Mans Ultimate: no corner names or pit lines from the community data; pit lines are learned, and corners can be added under General → Track map & corners
+  - The downloaded community files are removed from your PC when the app starts
+
+### Fixes
+- Track map: a track iRacing has rebuilt under a new number (Road America, Mid-Ohio and the Milwaukee Mile in 2026 Season 4) showed only the round map until you drove a clean lap. Its earlier version's map is now found by the track and layout names the session gives ("Road America", "Full Course"), not only by its folder name, and shown at once (Road America Full and Bend; Mid-Ohio Full, Chicane and Short; the Milwaukee Mile's oval). Layouts that are new (Road America's Short East and West, the Milwaukee Mile road course) still record from one clean lap until iRacing's own map is found
+- Corner names: more tracks (Barcelona, Hockenheim, Red Bull Ring, Road Atlanta, VIR, Donington National, Canadian Tire Motorsport Park)
+- Standings and Relative, Pit time: most cars showed none. At tracks whose pit lane starts just before the line (Monza), the lap count and the car's place on the lap can turn over a moment apart, so a car driving into the pits read as jumping a lap and its stop was left out. Cars the game never shows in their pit stall now get their stop too (the longest one after driving in)
+- Updates, downloads, track map data and the Layout Market now come from the Overlay-Releases page
+
 ## 1.6.0
 
 ### New features

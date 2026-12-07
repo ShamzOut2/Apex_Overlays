@@ -602,8 +602,8 @@ fn turn_numbers(texts: Vec<(String, P)>) -> Vec<(u32, P)> {
     out
 }
 
-/// Build the outline from the SVG layers. `t1_hint`: lap fraction of turn 1 when known (e.g.
-/// from Lovely Track Data), the most reliable way to tell the direction of travel.
+/// Build the outline from the SVG layers. `t1_hint`: lap fraction of turn 1 when known, the
+/// most reliable way to tell the direction of travel.
 /// The pit lane from the pit road layer: each dash of it as its two ends, in the outline's
 /// unit box. Merge lines and rallycross joker laps are left out.
 fn pit_lane(svg: &str, frame: &Frame) -> Vec<[[f32; 2]; 2]> {
@@ -749,7 +749,7 @@ pub fn build(
             _ => None,
         }
     };
-    // The turn numbers, else turn 1's place from Lovely Track Data (its first corner is not
+    // The turn numbers, else turn 1's place when given (a corner list's first corner is not
     // always iRacing's turn 1, as at Spa's classic pits), else iRacing's direction arrow.
     let clear = votes_for.abs_diff(votes_against) >= 3 && votes_for.min(votes_against) * 3 <= votes_for.max(votes_against);
     let forward = match (t1_hint, labels.first()) {
@@ -781,10 +781,10 @@ pub fn build(
 /// Where the published index of iRacing's track maps lives (track id → map folder and
 /// layer files), so maps work without an iRacing login. Maintainers refresh it from the
 /// `iracing-track-maps.json` a logged-in copy of the app writes (see `trim_index`).
-const INDEX_URL: &str = "https://raw.githubusercontent.com/ShamzOut2/Apex_Overlays/main/data/iracing-track-maps.json";
+const INDEX_URL: &str = "https://raw.githubusercontent.com/ShamzOut2/Overlay-Releases/main/data/iracing-track-maps.json";
 
 /// The shared library of recorded track outlines (see data/trackmaps in the repository).
-pub(crate) const LIBRARY_URL: &str = "https://raw.githubusercontent.com/ShamzOut2/Apex_Overlays/main/data/trackmaps";
+pub(crate) const LIBRARY_URL: &str = "https://raw.githubusercontent.com/ShamzOut2/Overlay-Releases/main/data/trackmaps";
 
 /// The public catalogue of iRacing's track maps kept by the racing-track-maps-vector project
 /// (every track and layout, read from iRacing's site, with a copy of each SVG layer): where
@@ -868,6 +868,55 @@ pub fn stand_in(index: &serde_json::Value, outlines: &serde_json::Value, track_i
         })
         .max()?;
     let m = bundled_outline(outlines, old, name)?;
+    Some(TrackMap { track_id, source: STAND_IN.into(), ..m })
+}
+
+/// Each indexed layout's track and layout name, as iRacing's session shows them (see
+/// tools/track_names.py).
+const TRACK_NAMES: &str = include_str!("../../../data/iracing-track-names.json");
+
+/// The track being driven, for the map downloader: its id and folder name (TrackName), and
+/// its name and layout as iRacing shows them (TrackDisplayName, TrackConfigName).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MapTrack {
+    pub id: i64,
+    pub name: String,
+    pub display: String,
+    pub config: String,
+}
+
+/// A track or layout name as words, without years or the words layouts are named with:
+/// "Full Course" and "Full" are the same layout.
+fn plain_words(s: &str) -> Vec<String> {
+    s.split(|c: char| !c.is_alphanumeric())
+        .map(|w| w.to_lowercase())
+        .filter(|w| {
+            !w.is_empty() && !w.chars().all(|c| c.is_ascii_digit()) && !["course", "circuit", "layout", "configuration", "config", "the"].contains(&w.as_str())
+        })
+        .collect()
+}
+
+/// The earlier version of a rebuilt track by its name and layout as iRacing shows them
+/// ("Road America", "Full Course"), which stay the same when iRacing rebuilds a track under a
+/// new id and folder name. An oval layout of a track that had only its oval goes to that.
+pub fn stand_in_named(names: &serde_json::Value, outlines: &serde_json::Value, track_id: i64, display: &str, config: &str) -> Option<TrackMap> {
+    let (want_name, want_config) = (plain_words(display), plain_words(config));
+    if want_name.is_empty() {
+        return None;
+    }
+    let all: Vec<(i64, Vec<String>)> = names
+        .as_object()?
+        .iter()
+        .filter_map(|(k, v)| {
+            let id = k.parse::<i64>().ok().filter(|&i| i != track_id && outlines.pointer(&format!("/tracks/{i}")).is_some())?;
+            (plain_words(v.get(0)?.as_str()?) == want_name).then(|| (id, plain_words(v.get(1).and_then(|c| c.as_str()).unwrap_or(""))))
+        })
+        .collect();
+    let old = all.iter().filter(|(_, c)| *c == want_config).map(|(i, _)| *i).max().or_else(|| {
+        // "The Milwaukee Mile" had one layout, its oval; the new one has "Oval" and "Road Course".
+        (want_config.iter().any(|w| w == "oval") && all.len() == 1 && all[0].1.is_empty()).then(|| all[0].0)
+    })?;
+    let m = bundled_outline(outlines, old, display)?;
     Some(TrackMap { track_id, source: STAND_IN.into(), ..m })
 }
 
@@ -963,7 +1012,7 @@ pub fn spawn(
     hub: std::sync::Arc<crate::hub::Hub>,
     config: crate::config::ConfigStore,
     data_dir: std::path::PathBuf,
-    track: std::sync::Arc<std::sync::Mutex<(i64, String)>>,
+    track: std::sync::Arc<std::sync::Mutex<MapTrack>>,
 ) {
     use crate::hub::Command;
     use serde_json::Value;
@@ -976,6 +1025,7 @@ pub fn spawn(
         let catalogue_file = data_dir.join("iracing").join("track-map-catalogue.json");
         let bundled: Value = serde_json::from_str(BUNDLED_INDEX).unwrap_or_default();
         let outlines: Value = serde_json::from_str(BUNDLED_OUTLINES).unwrap_or_default();
+        let names: Value = serde_json::from_str(TRACK_NAMES).unwrap_or_default();
         let mut bundled_shown: Option<i64> = None;
         let mut last_id = 0i64;
         let agent = crate::net::agent();
@@ -1018,7 +1068,7 @@ pub fn spawn(
                     log::info!("wrote {}", published.display());
                 }
             }
-            let (id, name) = track.lock().unwrap().clone();
+            let MapTrack { id, name, display, config: layout } = track.lock().unwrap().clone();
             // Another track (or none, between sessions): everything is sent again for the next,
             // so rejoining a track always gets its map back.
             if id != last_id {
@@ -1078,7 +1128,7 @@ pub fn spawn(
                 if let Some(m) = bundled_outline(&outlines, id, &name) {
                     log::info!("track map for {id} built into the app");
                     hub.command(Command::SetOfficialMap(m));
-                } else if let Some(m) = stand_in(&bundled, &outlines, id, &name) {
+                } else if let Some(m) = stand_in(&bundled, &outlines, id, &name).or_else(|| stand_in_named(&names, &outlines, id, &display, &layout)) {
                     // A track rebuilt under a new id: its earlier version until the new map is in.
                     log::info!("track map for {id} ({name}): the earlier version's, until the new one downloads");
                     hub.command(Command::SetOfficialMap(m));
@@ -1196,10 +1246,7 @@ pub fn spawn(
                 retry_at = Instant::now() + Duration::from_secs(600);
                 continue;
             };
-            // Turn 1 from Lovely Track Data (cached by the corners downloader), if known.
-            let hint = read(&data_dir.join("corners").join(format!("{id}.v2.json")))
-                .and_then(|v| serde_json::from_value::<crate::corners::TrackData>(v).ok())
-                .and_then(|d| d.corners.iter().find(|c| c.number == 1).map(|c| c.start));
+            let hint = None;
             match build(id, &name, &active, layer("start-finish").as_deref(), layer("turns").as_deref(), hint, layer("pitroad").as_deref()) {
                 Some(m) => {
                     let _ = std::fs::create_dir_all(&dir);
@@ -1294,6 +1341,25 @@ mod tests {
     }
 
     #[test]
+    fn a_rebuilt_track_is_found_by_its_name_and_layout() {
+        let names: serde_json::Value = serde_json::from_str(TRACK_NAMES).unwrap();
+        let outlines: serde_json::Value = serde_json::from_str(BUNDLED_OUTLINES).unwrap();
+        let old = |id: i64| bundled_outline(&outlines, id, "").unwrap().points;
+        let by = |display: &str, config: &str| stand_in_named(&names, &outlines, 900, display, config).map(|m| (m.track_id, m.source.clone(), m.points));
+        assert_eq!(by("Road America", "Full Course"), Some((900, STAND_IN.to_string(), old(18))));
+        assert_eq!(by("Road America", "Full").map(|m| m.2), Some(old(18)));
+        assert_eq!(by("Road America", "Bend").map(|m| m.2), Some(old(50)));
+        assert_eq!(by("Mid-Ohio Sports Car Course", "Chicane").map(|m| m.2), Some(old(154)));
+        assert_eq!(by("The Milwaukee Mile", "Oval").map(|m| m.2), Some(old(94)));
+        // Layouts that are new: nothing to stand in.
+        assert!(by("Road America", "Short East").is_none());
+        assert!(by("The Milwaukee Mile", "Road Course").is_none());
+        assert!(by("Brand New Raceway", "Full Course").is_none());
+        // Every name in the list is one the outlines have.
+        assert!(names.as_object().unwrap().len() >= 400);
+    }
+
+    #[test]
     fn bundled_outlines_decode() {
         let outlines: serde_json::Value = serde_json::from_str(BUNDLED_OUTLINES).unwrap();
         let index: serde_json::Value = serde_json::from_str(BUNDLED_INDEX).unwrap();
@@ -1358,7 +1424,7 @@ mod tests {
         let rev = r#"<svg><text x="45" y="155">1</text><text x="255" y="155">2</text><text x="255" y="45">3</text></svg>"#;
         let r = build(1, "Test", ACTIVE, Some(SF), Some(rev), None, None).unwrap();
         assert!(screen(&r, 20)[0] < screen(&r, 0)[0]);
-        // With only turn 1 labelled, a Lovely hint decides: turn 1 two thirds round the lap
+        // With only turn 1 labelled, a hint decides: turn 1 two thirds round the lap
         // only fits clockwise.
         let only1 = r#"<svg><text x="45" y="155">1</text></svg>"#;
         let h = build(1, "Test", ACTIVE, Some(SF), Some(only1), Some(0.66), None).unwrap();

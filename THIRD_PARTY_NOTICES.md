@@ -1,5 +1,12 @@
 # Third-party notices
 
+Apex Overlays is proprietary software (see LICENSE.txt). It includes the third-party components below,
+each under its own licence. The open-source Rust libraries built into the app, with their licence and
+copyright texts, are listed in `THIRD_PARTY_LICENSES.txt` (installed with the app; regenerate with
+`python tools/third_party_licenses.py`). Five of them are under the Mozilla Public License 2.0
+(cssparser, cssparser-macros, dtoa-short, option-ext, selectors): they are used unmodified, and their
+source code is available from crates.io.
+
 ## Twemoji Country Flags font
 `ui/dist/assets/fonts/TwemojiCountryFlags.woff2` comes from the
 [country-flag-emoji-polyfill](https://github.com/talkjs/country-flag-emoji-polyfill) package (MIT, © 2022 TalkJS).
@@ -14,16 +21,6 @@ font is in `ui/static/assets/fonts/overlay/licenses/`:
 Antonio, Archivo Narrow, Barlow Condensed, Big Shoulders Display, Chakra Petch, Exo 2, Fira Sans Condensed,
 IBM Plex Sans Condensed, Inter, Kanit, Montserrat, Orbitron, Oswald, Rajdhani, Roboto Condensed,
 Saira Semi Condensed, Sora, Space Grotesk, Teko and Titillium Web.
-
-## Lovely Sim Racing data
-The following data is downloaded at runtime from community projects by [Lovely Sim Racing](https://lsr.gg), licensed under
-[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). None of it is bundled with this application.
-
-- [Lovely Track Data](https://github.com/Lovely-Sim-Racing/lovely-track-data): corner names and turn positions, straights,
-  pit entry and exit on the track map.
-- [Lovely Car Data](https://github.com/Lovely-Sim-Racing/lovely-car-data) (with ATSR and Gomez Sim Industries): shift-light
-  RPMs and colours per gear for the driver inputs overlay, and car class shorthands.
-- [Lovely Car Classes](https://github.com/Lovely-Sim-Racing/lovely-car-classes): short car class names.
 
 ## Car manufacturer logos
 `ui/static/assets/makes/` contains the logos of the manufacturers that appear in iRacing, taken from the

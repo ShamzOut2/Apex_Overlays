@@ -9,7 +9,7 @@ import { byKind, hiddenKind } from '../overlays/registry';
 import { applyLayout, button, card, gameName, instanceFrom, type Page, shareable, type SharedOverlay } from './pages';
 import { client, save, state, uid } from './state';
 
-const REPO = 'https://github.com/ShamzOut2/Apex_Overlays';
+const REPO = 'https://github.com/ShamzOut2/Overlay-Releases';
 
 type Size = { w: number; h: number };
 

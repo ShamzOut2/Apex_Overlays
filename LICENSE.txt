@@ -1,0 +1,69 @@
+APEX OVERLAYS — END USER LICENCE AGREEMENT
+
+Copyright (c) 2026 Apex Labs. All rights reserved.
+
+Apex Overlays (the "Software") — the application, its installer, executables, user
+interface, data files, artwork, documentation and source code — is owned by Apex Labs
+and is licensed, not sold. By installing, copying or using the Software you agree to
+these terms. If you do not agree, do not install or use it.
+
+1. LICENCE
+   Apex Labs grants you a personal, non-exclusive, non-transferable, revocable licence to
+   install and use the Software, in the form Apex Labs distributes it, on computers you
+   own or control, for your own sim racing, streaming and league use. Features that need
+   a licence key are licensed to the person or league the key was issued to.
+
+2. WHAT YOU MAY NOT DO
+   Except as this licence allows, or where the law gives you a right that cannot be
+   excluded, you may not, and may not let anyone else:
+   a) sell, resell, rent, lease, lend, sublicense or otherwise charge for the Software,
+      or any part of it, or offer it for download anywhere other than through Apex Labs'
+      official channels;
+   b) copy or redistribute the Software, its installer or its files, other than for your
+      own backup;
+   c) modify, adapt, translate, patch or alter any file of the Software, or make
+      derivative works of it;
+   d) decompile, disassemble, reverse engineer or otherwise try to obtain the source code
+      of the Software;
+   e) use any of the Software's source code, in whole or in part, in any other software,
+      product or service, whether or not you obtained that code lawfully;
+   f) remove, alter or hide any copyright, licence or trademark notice in the Software;
+   g) get around, disable or interfere with licence keys, update signing or any other
+      technical protection of the Software;
+   h) share, publish or sell licence keys.
+
+3. UPDATES
+   The Software checks Apex Labs' official release channel for updates and can install
+   them. Updates are signed; only updates signed by Apex Labs are installed. Updates are
+   covered by this licence unless they come with other terms.
+
+4. YOUR CONTENT
+   Layouts, themes, leagues and other settings you make stay yours. Layouts you share
+   through the Layout Market may be shown to and used by other users of the Software.
+
+5. THIRD-PARTY COMPONENTS AND DATA
+   The Software includes components (libraries, fonts, images) made by others, each
+   under its own licence, listed in THIRD_PARTY_NOTICES.md. Those licences apply to
+   those components and nothing in this agreement limits the rights they give you.
+   iRacing and Le Mans Ultimate are trademarks of their owners; the Software is not made
+   by or affiliated with them.
+
+6. TERMINATION
+   This licence ends automatically if you break any of its terms. When it ends you must
+   stop using the Software and delete every copy you have.
+
+7. NO WARRANTY
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+   INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+   NON-INFRINGEMENT, TO THE EXTENT THE LAW ALLOWS.
+
+8. LIMITATION OF LIABILITY
+   TO THE EXTENT THE LAW ALLOWS, APEX LABS IS NOT LIABLE FOR ANY INDIRECT, INCIDENTAL,
+   SPECIAL OR CONSEQUENTIAL DAMAGES, OR LOSS OF DATA, PROFITS OR RACE RESULTS, ARISING
+   FROM THE USE OF OR INABILITY TO USE THE SOFTWARE. NOTHING IN THIS AGREEMENT LIMITS
+   LIABILITY THAT CANNOT BE LIMITED BY LAW.
+
+9. GENERAL
+   If any part of this agreement cannot be enforced, the rest still applies. Apex Labs
+   may update these terms; updated terms apply to versions released after the change.
+   Versions released earlier under another licence remain under that licence.

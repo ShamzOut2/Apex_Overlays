@@ -130,15 +130,13 @@ lists the points. Otherwise pick a preset or type it in.
 
 ### Track, car and class data
 
-Corner names and turn numbers, straight names, and pit entry and exit on the track map come from the community
-[Lovely Track Data](https://github.com/Lovely-Sim-Racing/lovely-track-data) project. They are downloaded the first time you
-drive a track and cached. For any track you can edit the corners, or add your own ("Add corner at my car's position"), under
-*General → Track map & corners*.
+Turn numbers on the track map are iRacing's own, from its official track map; corner and straight names (La Source,
+Eau Rouge, Kemmel Straight…) come from the app's own list (`data/corner-names.json`) for the tracks it covers. Pit entry and
+exit are learned from the cars driving in and out. For any track you can edit the corners, or add your own ("Add corner at my
+car's position"), under *General → Track map & corners*.
 
-Shift lights in the driver inputs overlay use per-gear shift points and colours from
-[Lovely Car Data](https://github.com/Lovely-Sim-Racing/lovely-car-data) when your car is listed there, and iRacing's own shift
-points otherwise. Short class names (GT3, TCR, LMP2…) come from [Lovely Car Classes](https://github.com/Lovely-Sim-Racing/lovely-car-classes)
-and Lovely Car Data; switch them off under *General*. Class badges (GT3, LMP2, TCR, GTP, MX-5… 52 classes across sports cars, formula, oval and dirt) are built in and shown in
+Shift lights in the driver inputs overlay use iRacing's own shift-light points for your car. Short class names (GT3, TCR,
+LMP2…) follow the app's own rules; switch them off under *General*. Class badges (GT3, LMP2, TCR, GTP, MX-5… 52 classes across sports cars, formula, oval and dirt) are built in and shown in
 the standings class headers and the class column. Their colour follows the class colour of the session: iRacing's official
 multiclass colours map to the matching badge colour (gold → yellow, light blue → sky, pink → magenta, purple → purple,
 green → lime, single-class white → white), league colours to the closest badge colour, or pick *Exactly the class colour*
@@ -177,3 +175,9 @@ docs             architecture, how to add an overlay, roadmap
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ADDING_AN_OVERLAY.md](docs/ADDING_AN_OVERLAY.md) and
 [docs/ROADMAP.md](docs/ROADMAP.md) (VR support, stream chat overlay and more).
+
+## Licence
+
+Proprietary: © 2026 Apex Labs, all rights reserved. See `LICENSE.txt`. The source code is private;
+releases are published to the public downloads repository (`docs/PUBLISHING.md`). Third-party
+components: `THIRD_PARTY_NOTICES.md` and `THIRD_PARTY_LICENSES.txt`.

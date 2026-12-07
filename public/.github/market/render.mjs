@@ -3,8 +3,8 @@
 // out in headless Chromium at the screen size they were made for, as they would be in the game.
 //
 // Run by .github/workflows/market.yml after publish.mjs (which leaves the market branch
-// checked out in ./market). Env: MARKET_ID (the layout), APP_DIR (the built app: ui/dist and
-// target/release/apex-overlays-server), PLAYWRIGHT_DIR (where playwright is installed).
+// checked out in ./market). Env: MARKET_ID (the layout), SERVER_BIN (the released
+// apex-overlays-server, with its UI built in), PLAYWRIGHT_DIR (where playwright is installed).
 
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const DIR = resolve(process.env.MARKET_DIR || 'market');
-const APP = resolve(process.env.APP_DIR || 'app');
+const SERVER = resolve(process.env.SERVER_BIN || 'bin/apex-overlays-server.exe');
 const id = String(process.env.MARKET_ID || '');
 if (!/^[A-Za-z0-9-]{1,40}$/.test(id)) throw new Error(`bad layout id: ${id}`);
 const { chromium } = createRequire(join(resolve(process.env.PLAYWRIGHT_DIR || '.'), 'node_modules') + '/')('playwright');
@@ -64,7 +64,7 @@ function page(instances) {
 
 async function main() {
   const data = mkdtempSync(join(tmpdir(), 'apex-market-'));
-  const server = spawn(join(APP, 'target/release/apex-overlays-server'), ['--mock', '--port', String(PORT), '--data-dir', data, '--ui-dir', join(APP, 'ui/dist')], { stdio: 'ignore' });
+  const server = spawn(SERVER, ['--mock', '--port', String(PORT), '--data-dir', data], { stdio: 'ignore' });
   try {
     await waitFor(`${BASE}/api/config`);
     // The layout's overlays, switched on as shared, with the standard theme.

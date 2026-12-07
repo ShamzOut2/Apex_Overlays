@@ -1,0 +1,41 @@
+name: Set up the downloads repository
+
+# Run once by hand after creating the public downloads repository (see docs/PUBLISHING.md):
+# fills it with the README, licence, changelog, data files and the Layout Market workflow,
+# and copies the Layout Market's `market` branch (the shared layouts) to it. No source code.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    env:
+      RELEASES_REPO: ${{ vars.RELEASES_REPO || 'ShamzOut2/Overlay-Releases' }}
+      TOKEN: ${{ secrets.RELEASES_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fill the downloads repository
+        run: |
+          set -euo pipefail
+          if [ -z "$RELEASES_REPO" ] || [ -z "$TOKEN" ]; then echo "::error::Set the RELEASES_REPO variable and the RELEASES_TOKEN secret first (docs/PUBLISHING.md)"; exit 1; fi
+          if [ "$RELEASES_REPO" = "$GITHUB_REPOSITORY" ]; then echo "::error::RELEASES_REPO must be the public downloads repository, not this one"; exit 1; fi
+          url="https://x-access-token:${TOKEN}@github.com/${RELEASES_REPO}.git"
+          git config --global user.name "Apex Overlays release"
+          git config --global user.email "actions@users.noreply.github.com"
+          rm -rf pub && mkdir pub && cd pub && git init -q -b main
+          cp -r ../public/. .
+          cp ../LICENSE.txt ../THIRD_PARTY_NOTICES.md ../THIRD_PARTY_LICENSES.txt ../CHANGELOG.md .
+          mkdir -p data && cp ../data/iracing-track-maps.json data/ && cp -r ../data/trackmaps data/
+          git add -A && git commit -q -m "Apex Overlays downloads"
+          git push -q "$url" HEAD:main
+          cd ..
+          # The shared layouts, with their history.
+          if git ls-remote --exit-code origin market >/dev/null; then
+            git fetch -q origin market
+            git push -q "$url" FETCH_HEAD:refs/heads/market
+          fi

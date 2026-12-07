@@ -2,8 +2,9 @@ name: Layout Market
 
 # Publishes layouts shared through the "Share a layout" issue form to the `market` branch,
 # which the app reads (index.json, layouts/<id>.json, previews/<id>-*.jpg). An edit updates
-# the layout; the `remove` label takes it off the market. After publishing, the app is built
-# and a preview image of the layout is rendered with simulated race data.
+# the layout; the `remove` label takes it off the market. After publishing, a preview image
+# of the layout is rendered with simulated race data by the latest released app's server
+# (downloaded from this repository's releases: no source code needed).
 on:
   issues:
     types: [opened, edited, labeled]
@@ -19,7 +20,10 @@ concurrency:
 jobs:
   publish:
     if: startsWith(github.event.issue.title, 'Layout:') || github.event.label.name == 'remove'
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,33 +38,21 @@ jobs:
         run: node app/.github/market/publish.mjs
 
       # The preview image: only for a layout just published or updated.
-      - name: Build the UI
+      - name: Get the app's server from the latest release
         if: steps.publish.outputs.id != ''
-        working-directory: app/ui
-        run: |
-          npm ci
-          npm run build
-      - uses: dtolnay/rust-toolchain@stable
-        if: steps.publish.outputs.id != ''
-      - uses: Swatinem/rust-cache@v2
-        if: steps.publish.outputs.id != ''
-        with:
-          workspaces: app
-          shared-key: market-preview
-      - name: Build the app's server
-        if: steps.publish.outputs.id != ''
-        working-directory: app
-        run: cargo build --release -p apex-overlays-server
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download --repo "${{ github.repository }}" --pattern apex-overlays-server.exe --dir bin
       - name: Install a browser
         if: steps.publish.outputs.id != ''
         run: |
           npm install --prefix render --no-save playwright@1.49.1
-          render/node_modules/.bin/playwright install --with-deps chromium
+          render/node_modules/.bin/playwright install chromium
       - name: Render the preview
         if: steps.publish.outputs.id != ''
         continue-on-error: true
         env:
           MARKET_ID: ${{ steps.publish.outputs.id }}
-          APP_DIR: app
+          SERVER_BIN: bin/apex-overlays-server.exe
           PLAYWRIGHT_DIR: render
         run: node app/.github/market/render.mjs

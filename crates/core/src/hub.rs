@@ -81,10 +81,6 @@ pub enum Command {
     SetOfficialMap(crate::engine::trackmap::TrackMap),
     /// Outline from the shared map library (used until the player records their own).
     SetLibraryMap(crate::engine::trackmap::TrackMap),
-    /// Lovely Car Data per `CarPath` (lower case).
-    SetCarData(std::collections::HashMap<String, crate::cardata::CarData>),
-    /// Lovely Car Classes: iRacing class name → shorthand.
-    SetClassNames(std::collections::HashMap<String, String>),
     /// Driver countries looked up from the iRacing Data API (customer ID → ISO code).
     SetCountries(std::collections::BTreeMap<i64, String>),
     /// Le Mans Ultimate's weather forecast (from its local REST API), or none.

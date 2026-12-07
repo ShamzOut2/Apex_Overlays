@@ -2,7 +2,6 @@
 //! derives race information at the simulator's 60 Hz, and serves it to
 //! overlays over a local WebSocket.
 
-pub mod cardata;
 pub mod changelog;
 pub mod config;
 pub mod corners;
@@ -27,6 +26,7 @@ pub mod server;
 pub mod source;
 pub mod svgmap;
 pub mod topics;
+pub mod trackdata;
 pub mod vr;
 
 use config::ConfigStore;
@@ -108,9 +108,8 @@ pub fn start(opts: Options) -> std::io::Result<App> {
     monitor::spawn(hub.clone());
     let combo = Arc::new(Mutex::new(garage61::Combo::default()));
     garage61::spawn(hub.clone(), config.clone(), combo.clone(), opts.data_dir.clone());
-    let track = Arc::new(Mutex::new((0i64, String::new())));
+    let track = Arc::new(Mutex::new(svgmap::MapTrack::default()));
     if !opts.mock {
-        corners::spawn(hub.clone(), opts.data_dir.clone(), track.clone());
         svgmap::spawn(hub.clone(), config.clone(), opts.data_dir.clone(), track.clone());
     }
 
@@ -118,9 +117,10 @@ pub fn start(opts: Options) -> std::io::Result<App> {
     hub.set_command_sender(cmd_tx);
     let wanted = Arc::new(Mutex::new(Vec::new()));
     countries::spawn(hub.clone(), config.clone(), opts.data_dir.clone(), wanted.clone());
-    let wanted_cars = Arc::new(Mutex::new(Vec::new()));
-    if !opts.mock {
-        cardata::spawn(hub.clone(), opts.data_dir.clone(), wanted_cars.clone());
+    // Files from the community track and car data this app no longer uses: removed so nothing
+    // reads them again.
+    for old in ["lovely", "corners"] {
+        let _ = std::fs::remove_dir_all(opts.data_dir.join(old));
     }
     // Le Mans Ultimate's forecast, track data and shared map, for the LMU track being driven.
     let lmu_track = Arc::new(Mutex::new((0i64, String::new())));
@@ -147,7 +147,7 @@ pub fn start(opts: Options) -> std::io::Result<App> {
     let mock = opts.mock;
     std::thread::Builder::new()
         .name("telemetry".into())
-        .spawn(move || run(source, h, c, combo, track, lmu_track, wanted, wanted_cars, cmd_rx, d, mock, pit_link, ir_combo, lap_files))?;
+        .spawn(move || run(source, h, c, combo, track, lmu_track, wanted, cmd_rx, d, mock, pit_link, ir_combo, lap_files))?;
 
     Ok(App { hub, config, addr, data_dir: opts.data_dir })
 }
@@ -158,10 +158,9 @@ fn run(
     hub: Arc<Hub>,
     config: ConfigStore,
     combo: Arc<Mutex<garage61::Combo>>,
-    track: Arc<Mutex<(i64, String)>>,
+    track: Arc<Mutex<svgmap::MapTrack>>,
     lmu_track: Arc<Mutex<(i64, String)>>,
     wanted_countries: Arc<Mutex<Vec<i64>>>,
-    wanted_cars: Arc<Mutex<Vec<String>>>,
     cmds: mpsc::Receiver<Command>,
     data_dir: PathBuf,
     mock: bool,
@@ -231,10 +230,8 @@ fn run(
                     e.iracing_laps_rev += 1;
                 }
                 Command::SetLmuForecast(f) => e.lmu_forecast = f,
-                Command::SetCarData(d) => e.set_car_data(d),
-                Command::SetOfficialMap(m) => e.map.set_official(m),
+                Command::SetOfficialMap(m) => e.set_official_map(m),
                 Command::SetLibraryMap(m) => e.map.set_library(m),
-                Command::SetClassNames(c) => e.set_class_names(c),
                 Command::Replay { session_num, session_time } => {
                     let me = e.info.driver(e.info.player_car_idx.max(0) as usize);
                     let car = me.map(|d| d.car_number_raw).filter(|n| *n >= 0);
@@ -337,18 +334,15 @@ fn run(
                     let iracing = e.source != "lmu";
                     *lmu_track.lock().unwrap() = if iracing { (0, String::new()) } else { (e.info.track_id, e.info.track_display_name.clone()) };
                     *track.lock().unwrap() = if iracing && source::lmu::is_iracing_track(e.info.track_id) {
-                        (e.info.track_id, e.info.track_name.clone())
+                        svgmap::MapTrack {
+                            id: e.info.track_id,
+                            name: e.info.track_name.clone(),
+                            display: e.info.track_display_name.clone(),
+                            config: e.info.track_config.clone(),
+                        }
                     } else {
-                        (0, String::new())
+                        svgmap::MapTrack::default()
                     };
-                    let mut cars: Vec<String> = if iracing {
-                        e.info.drivers.iter().filter(|d| !d.is_pace_car && !d.is_spectator).map(|d| d.car_path.to_lowercase()).collect()
-                    } else {
-                        vec![]
-                    };
-                    cars.sort();
-                    cars.dedup();
-                    *wanted_cars.lock().unwrap() = cars;
                     *wanted_countries.lock().unwrap() = if iracing {
                         e.info.drivers.iter().filter(|d| d.country.is_empty() && !d.is_ai && !d.is_pace_car && !d.is_spectator).map(|d| d.user_id).collect()
                     } else {
@@ -472,7 +466,7 @@ fn mock_forecast() -> Vec<source::lmu::extras::Node> {
 #[derive(Default)]
 struct Keys {
     map: Option<(u64, i32, i64)>,
-    car: Option<(u64, i64, i32, i32)>,
+    car: Option<(i64, i32, i32)>,
     delta: Option<u64>,
     corners: Option<(u64, usize, u64, i64)>,
     bookmarks: Option<u64>,
@@ -539,7 +533,7 @@ fn publish(e: &Engine, hub: &Hub, keys: &mut Keys, force: bool) {
             keys.drivers = Some(e.statics_rev);
         }
         if t == Topic::Car {
-            let key = (e.car_revision, e.info.subsession_id, e.info.player_car_idx, e.tel.session_num);
+            let key = (e.info.subsession_id, e.info.player_car_idx, e.tel.session_num);
             if keys.car == Some(key) && !force {
                 continue;
             }

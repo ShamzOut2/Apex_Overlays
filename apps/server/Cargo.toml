@@ -3,7 +3,8 @@ name = "apex-overlays-server"
 description = "Apex Overlays headless server: use the overlays as OBS browser sources or from a second PC"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
+publish.workspace = true
 
 [[bin]]
 name = "apex-overlays-server"

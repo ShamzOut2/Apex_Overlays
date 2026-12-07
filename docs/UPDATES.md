@@ -7,7 +7,8 @@ the installer is downloaded, its signature is verified, it installs silently and
 ## How it works
 
 - Each release carries a `latest.json` manifest and a signed installer. The app reads
-  `https://github.com/ShamzOut2/Apex_Overlays/releases/latest/download/latest.json`.
+  `https://github.com/ShamzOut2/Overlay-Releases/releases/latest/download/latest.json`: the public
+  downloads repository, which holds no source code (see `docs/PUBLISHING.md`).
 - Installers are signed with a private key that only lives in the repository's GitHub secrets.
   The app contains the matching public key (`apps/desktop/tauri.conf.json → plugins.updater.pubkey`)
   and refuses any update that is not signed with it.

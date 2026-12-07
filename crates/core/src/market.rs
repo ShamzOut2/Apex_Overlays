@@ -8,8 +8,8 @@ use std::io::Read as _;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-pub const REPO_URL: &str = "https://github.com/ShamzOut2/Apex_Overlays";
-const RAW: &str = "https://raw.githubusercontent.com/ShamzOut2/Apex_Overlays/market";
+pub const REPO_URL: &str = "https://github.com/ShamzOut2/Overlay-Releases";
+const RAW: &str = "https://raw.githubusercontent.com/ShamzOut2/Overlay-Releases/market";
 
 /// Where the market is read from: the repository, or a copy for testing (APEX_MARKET_URL).
 fn raw() -> String {
@@ -97,13 +97,13 @@ mod tests {
         assert!(!valid_id("") && !valid_id("../x") && !valid_id("a/b"));
         assert_eq!(preview("../index.json").unwrap(), None, "only preview images");
         assert_eq!(preview("7-x/y.jpg").unwrap(), None);
-        assert!(may_open("https://github.com/ShamzOut2/Apex_Overlays/issues/new?template=share-layout.yml&title=Layout"));
-        assert!(!may_open("https://github.com/ShamzOut2/Apex_Overlays"), "the repository's own pages only");
+        assert!(may_open("https://github.com/ShamzOut2/Overlay-Releases/issues/new?template=share-layout.yml&title=Layout"));
+        assert!(!may_open("https://github.com/ShamzOut2/Overlay-Releases"), "the repository's own pages only");
         assert!(may_open("https://apex-labs-3kf.pages.dev/key/"), "the Get your key page");
         assert!(may_open("https://apex-keys.shamzout.workers.dev/"), "the key page");
         assert!(!may_open("https://apex-keys.shamzout.workers.dev.evil.test/"));
-        assert!(!may_open("https://example.com/ShamzOut2/Apex_Overlays/"));
-        assert!(!may_open("https://github.com/ShamzOut2/Apex_Overlays/\" & calc"));
-        assert!(may_open("https://github.com/ShamzOut2/Apex_Overlays/issues/new?title=Layout%3A%20Race"));
+        assert!(!may_open("https://example.com/ShamzOut2/Overlay-Releases/"));
+        assert!(!may_open("https://github.com/ShamzOut2/Overlay-Releases/\" & calc"));
+        assert!(may_open("https://github.com/ShamzOut2/Overlay-Releases/issues/new?title=Layout%3A%20Race"));
     }
 }

@@ -1,6 +1,6 @@
 // Shift lights and the RPM readout, shared by the Driver inputs overlay and the Shift lights
-// overlay: the car's own light pattern from Lovely Car Data when the car is listed (per-gear
-// shift points, its colours, blank positions), otherwise iRacing's shift points.
+// overlay: the lights run from iRacing's own shift-light points for the car (first light,
+// shift, last light, blink).
 
 import { h, show, text, toggle } from '../lib/dom';
 import type { SettingDef, Values } from '../lib/settings';
@@ -84,16 +84,7 @@ export function shiftLights(s: Values, showLights: () => boolean, showRpm: () =>
     const key = gear === -1 ? 'R' : gear === 0 ? 'N' : String(gear);
     if (plans.has(key)) return plans.get(key)!;
     let p: Plan | null = null;
-    const lv = car?.lovely;
-    const g = lv && (lv.rpm[key] ?? lv.rpm[String(Math.max(1, gear))]);
-    if (lv && g && g.length > 1) {
-      const n = Math.min(lv.leds, g.length - 1);
-      // A light at 0 rpm or with a transparent colour ('') is a blank spot in the car's
-      // light bar (e.g. GT3 wheels with 12 positions and 10 lights): it never lights.
-      const blank = (i: number) => g[i + 1] <= 0 || lv.colors[i + 1] === '';
-      const on = g.slice(1, n + 1).map((r, i) => (blank(i) ? Infinity : r));
-      p = { on, colors: on.map((_, i) => (blank(i) ? '' : lv.colors[i + 1] || ramp(i, n))), flashAt: g[0], flashColor: lv.colors[0] || (s.shiftFlashColor as string) };
-    } else if (car && car.slShift > 0) {
+    if (car && car.slShift > 0) {
       const n = s.shiftLightCount as number;
       const first = car.slFirst > 0 ? car.slFirst : car.slShift * 0.85;
       const last = car.slLast > first ? car.slLast : car.slShift;

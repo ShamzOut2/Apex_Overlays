@@ -1515,7 +1515,7 @@ function cornersCard(rerender: () => void): HTMLElement {
   }
   const key = String(tm.trackId);
   const custom = cfg.trackCorners?.[key];
-  const sourceText: Record<string, string> = { custom: 'your custom list', lovely: 'Lovely Track Data (community)', mock: 'the built-in simulator', none: 'none found yet' };
+  const sourceText: Record<string, string> = { custom: 'your custom list', iracing: 'iRacing’s map turns (names from the app’s own list, where it has them)', mock: 'the built-in simulator', none: 'none yet (iRacing’s map has no turns for this track: add your own)' };
   c.append(
     h(
       'p',
@@ -2028,7 +2028,7 @@ const generalPage: Page = {
               label: 'Short class names (GT3, TCR, LMP2…)',
               type: 'bool',
               default: true,
-              help: 'From the community Lovely Car Classes and Car Data lists; leagues use their own class names',
+              help: 'GT3 rather than “GT3 Class”, TCR rather than “Touring Car”; one-make cups keep their names. Leagues use their own class names',
               group: 'Display',
             },
             {

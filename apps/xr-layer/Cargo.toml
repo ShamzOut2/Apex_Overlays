@@ -3,7 +3,8 @@ name = "apex-xr-layer"
 description = "Apex Overlays OpenXR API layer: draws the overlays inside OpenXR games (iRacing) without SteamVR"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
+publish.workspace = true
 
 [lib]
 name = "apex_xr_layer"

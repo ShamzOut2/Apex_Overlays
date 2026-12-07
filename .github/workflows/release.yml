@@ -15,6 +15,13 @@ on:
 permissions:
   contents: write
 
+# Where releases are published. The source repository is private; installers, update files,
+# the changelog and the app's data files go to the public downloads repository
+# ShamzOut2/Overlay-Releases (or the repository variable RELEASES_REPO), with a token that can
+# write to it (secret RELEASES_TOKEN). See docs/PUBLISHING.md.
+env:
+  RELEASES_REPO: ${{ vars.RELEASES_REPO || 'ShamzOut2/Overlay-Releases' }}
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -91,13 +98,57 @@ jobs:
               platforms = @{
                 "windows-x86_64" = @{
                   signature = (Get-Content $sig -Raw).Trim()
-                  url = "https://github.com/${{ github.repository }}/releases/download/$env:TAG/$name"
+                  url = "https://github.com/$env:RELEASES_REPO/releases/download/$env:TAG/$name"
                 }
               }
             }
             $manifest | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM dist/latest.json
           }
+      # The public downloads repository: only what users and the app need (README, licence,
+      # changelog, third-party notices, the app's data files and the Layout Market's workflow),
+      # never the source code. Done before the release, which tags its latest commit.
+      - name: Update the public downloads repository
+        if: env.RELEASES_REPO != github.repository
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TOKEN" ]; then echo "::error::RELEASES_TOKEN is not set (see docs/PUBLISHING.md)"; exit 1; fi
+          url="https://x-access-token:${TOKEN}@github.com/${RELEASES_REPO}.git"
+          git clone --depth 1 "$url" pub || { mkdir pub && git -C pub init -q -b main; }
+          # The app's files are written over; anything else the repository has is kept.
+          cp -r public/. pub/
+          cp LICENSE.txt THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt CHANGELOG.md pub/
+          mkdir -p pub/data
+          cp data/iracing-track-maps.json pub/data/
+          cp -r data/trackmaps pub/data/
+          cd pub
+          git config user.name "Apex Overlays release"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "nothing to update"; else git commit -q -m "Apex Overlays ${TAG:-update}" && git push -q "$url" HEAD:main; fi
+          cd ..
+          # The Layout Market's shared layouts, the first time.
+          if ! git ls-remote --exit-code "$url" market >/dev/null 2>&1 && git ls-remote --exit-code origin market >/dev/null 2>&1; then
+            git fetch -q origin market && git push -q "$url" FETCH_HEAD:refs/heads/market
+          fi
       - uses: softprops/action-gh-release@v2
+        with:
+          repository: ${{ env.RELEASES_REPO }}
+          token: ${{ env.RELEASES_REPO != github.repository && secrets.RELEASES_TOKEN || secrets.GITHUB_TOKEN }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || format('build-{0}', github.run_number) }}
+          name: Apex Overlays ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || format('build {0}', github.run_number) }}
+          # A tag in this repository's history; in the downloads repository, its latest commit.
+          target_commitish: ${{ env.RELEASES_REPO == github.repository && github.sha || '' }}
+          prerelease: ${{ github.ref_type != 'tag' && inputs.tag == '' }}
+          files: dist/*
+          body_path: release-notes.md
+      # Copies installed before the move to the downloads repository check this repository for
+      # updates: the same release here too, so they update to a version that checks there.
+      - uses: softprops/action-gh-release@v2
+        if: env.RELEASES_REPO != github.repository
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || format('build-{0}', github.run_number) }}
           name: Apex Overlays ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || format('build {0}', github.run_number) }}

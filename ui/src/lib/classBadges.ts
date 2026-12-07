@@ -50,8 +50,7 @@ const RULES: [RegExp, string][] = [
   [/kart/, 'KART'],
   [/super formula lights|sf lights|\bsfl\b/, 'SFL'],
   [/super formula|\bsf23\b|\bsf\b/, 'SF'],
-  // Before F1: Lovely Car Data calls the Ray FF1600's class "F1.6", and "Formula 1600" is
-  // not Formula 1.
+  // Before F1: the Ray FF1600's class can read "F1.6", and "Formula 1600" is not Formula 1.
   [/ff1600|\bf1600\b|\bf1\.6\b|formula 1600|formula ford|\bray\b/, 'FF1600'],
   [/\bf1\b(?![.,]?\d)|formula (1|one)\b|w1[23]\b|mp4|fw31|lotus (49|79)/, 'F1'],
   [/\bf3\b(?![.,]?\d)|formula 3\b/, 'F3'],
