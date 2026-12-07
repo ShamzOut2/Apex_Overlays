@@ -372,7 +372,11 @@ pub fn spawn(licence: Arc<Licence>) {
         loop {
             if licence.status().has_key {
                 let st = licence.refresh();
-                log::info!("licence: {}", if st.valid { format!("{} ({})", st.tier_name, st.user) } else { format!("not confirmed: {}", st.error) });
+                if st.valid {
+                    log::info!("licence: {} ({})", st.tier_name, st.user);
+                } else {
+                    log::warn!("licence: not confirmed: {}", st.error);
+                }
             }
             std::thread::sleep(CHECK_EVERY);
         }

@@ -182,6 +182,8 @@ fn run(
     let mut keys = Keys::default();
     let mut last_session_layout: (i64, i32, &'static str) = (0, -1, "");
     let mut logged_session: (i64, String) = (0, String::new());
+    // What each log line says is going on: session and lap.
+    let mut log_context: (String, i32) = (String::new(), i32::MIN);
     loop {
         if cfg_rx.has_changed().unwrap_or(false) {
             cfg_rx.mark_unchanged();
@@ -287,6 +289,8 @@ fn run(
             Poll::Disconnected => {
                 if e.connected {
                     log::info!("{}: disconnected", e.source);
+                    logging::set_context("");
+                    log_context = (String::new(), i32::MIN);
                     hub.on_track.store(false, Ordering::Relaxed);
                     logged_session = (0, String::new());
                     e.reset();
@@ -311,12 +315,12 @@ fn run(
                     if key != logged_session {
                         logged_session = key;
                         let cars = e.info.drivers.iter().filter(|d| !d.is_pace_car && !d.is_spectator).count();
-                        log::info!(
+                        logging::section(&format!(
                             "{}: {} session at {} ({cars} cars)",
                             e.source,
                             if kind.is_empty() { "a" } else { kind.as_str() },
                             e.info.track_display_name
-                        );
+                        ));
                     }
                     *hub.session_yaml.lock().unwrap() = y;
                     if e.map.map.is_none() {
@@ -400,6 +404,12 @@ fn run(
                 hub.on_track.store(driving && !e.tel.on_pit_road, Ordering::Relaxed);
                 let t0 = std::time::Instant::now();
                 e.tick();
+                let kind = e.session_def().map(|s| s.kind.as_str()).unwrap_or_default();
+                if log_context.0 != kind || log_context.1 != e.tel.lap {
+                    log_context = (kind.to_string(), e.tel.lap);
+                    let lap = if e.tel.lap > 0 { format!(" L{}", e.tel.lap) } else { String::new() };
+                    logging::set_context(&format!("{kind}{lap}"));
+                }
                 publish(&e, &hub, &mut keys, false);
                 hub.stats.ticks.fetch_add(1, Ordering::Relaxed);
                 hub.stats.tick_ns.fetch_add(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);

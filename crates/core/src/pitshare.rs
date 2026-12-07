@@ -72,7 +72,7 @@ pub fn spawn(config: ConfigStore, data_dir: PathBuf, link: Arc<Mutex<Link>>) {
                             l.outbox.retain(|s| !batch.contains(s));
                         }
                         Err(e) => {
-                            log::info!("pit data: could not share stops ({e}); trying again later");
+                            log::warn!("pit data: could not share stops ({e}); trying again later");
                             send_after = Instant::now() + Duration::from_secs(600);
                         }
                     }
@@ -106,7 +106,7 @@ pub fn spawn(config: ConfigStore, data_dir: PathBuf, link: Arc<Mutex<Link>>) {
                     let _ = std::fs::write(&cache_file, serde_json::to_string(&cache).unwrap_or_default());
                     link.lock().unwrap().inbox.push((car, model));
                 }
-                None => log::info!("pit data: shared stop times not reachable"),
+                None => log::warn!("pit data: shared stop times not reachable"),
             }
         }
     });

@@ -1958,6 +1958,83 @@ function monitoringCard(): HTMLElement {
   return c;
 }
 
+/** The kind of a log line: a problem (error, warning, crash), a heading, or the rest. */
+export function logLineKind(line: string): 'error' | 'warn' | 'head' | 'info' {
+  if (/^(====|----)/.test(line)) return 'head';
+  if (/^\s+\d+x\s+ERROR\b/.test(line)) return 'error';
+  if (/^\s+\d+x\s+WARN\b/.test(line)) return 'warn';
+  if (!/^\d/.test(line)) return 'info';
+  const words = line.split(/\s+/).slice(0, 5);
+  if (words.includes('ERROR')) return 'error';
+  if (words.includes('WARN')) return 'warn';
+  return 'info';
+}
+
+/** The log in the app: problems in colour, a filter to show only them (with the session
+ *  headings, to see where they happened) and buttons to step through them. */
+function logViewer(): { el: HTMLElement; toggle: () => void } {
+  const el = h('div', 'log-viewer');
+  el.hidden = true;
+  const counts = h('span', 'dim small');
+  const only = h('input');
+  only.type = 'checkbox';
+  const onlyLabel = h('label', 'small', ' Problems only');
+  onlyLabel.prepend(only);
+  const list = h('div', 'log-lines');
+  let lines: HTMLElement[] = [];
+  let at = -1;
+  const problems = () => lines.filter((l) => l.dataset.kind === 'error' || l.dataset.kind === 'warn');
+  const step = (dir: number) => {
+    const ps = problems().filter((l) => /^\d/.test(l.textContent ?? ''));
+    if (!ps.length) return;
+    at = (at + dir + ps.length) % ps.length;
+    lines.forEach((l) => l.classList.remove('at'));
+    ps[at].classList.add('at');
+    ps[at].scrollIntoView({ block: 'center' });
+  };
+  const filter = () => {
+    for (const l of lines) l.hidden = only.checked && l.dataset.kind === 'info';
+  };
+  only.addEventListener('change', filter);
+  const load = async () => {
+    const r = await fetch('/api/log')
+      .then((x) => x.json())
+      .catch(() => null);
+    lines = [];
+    at = -1;
+    for (const t of String(r?.text ?? '').split('\n')) {
+      if (!t) continue;
+      // Lines under a problem (a crash's backtrace) go with it.
+      const prev = lines[lines.length - 1]?.dataset.kind as ReturnType<typeof logLineKind> | undefined;
+      const kind = /^\s+\|/.test(t) && prev ? prev : logLineKind(t);
+      const l = h('div', `log-line ${kind}`, t);
+      l.dataset.kind = kind;
+      lines.push(l);
+    }
+    list.replaceChildren(...lines);
+    const n = (k: string) => lines.filter((l) => l.dataset.kind === k && /^\d/.test(l.textContent ?? '')).length;
+    text(counts, `${n('error')} errors, ${n('warn')} warnings`);
+    filter();
+    list.scrollTop = list.scrollHeight;
+  };
+  const bar = h('div', 'row');
+  bar.append(
+    counts,
+    onlyLabel,
+    button('Previous problem', () => step(-1)),
+    button('Next problem', () => step(1)),
+    button('Refresh', () => void load()),
+  );
+  el.append(bar, list);
+  return {
+    el,
+    toggle: () => {
+      el.hidden = !el.hidden;
+      if (!el.hidden) void load();
+    },
+  };
+}
+
 /** Where the log file is, to open its folder or copy it for a bug report. */
 function logsCard(): HTMLElement {
   const where = h('code', '', '…');
@@ -1967,6 +2044,7 @@ function logsCard(): HTMLElement {
     if (!r?.text) return alert('The log is empty or could not be read.');
     copy(r.text, copyBtn);
   });
+  const viewer = logViewer();
   const c = card(
     'Logs',
     h('p', 'dim', 'Everything the app does, and every error, goes in apex.log. If something goes wrong, send that file with your report.'),
@@ -1977,7 +2055,9 @@ function logsCard(): HTMLElement {
     })(),
     button('Open log folder', () => client.send({ op: 'openLogs' })),
     copyBtn,
+    button('View log', () => viewer.toggle()),
     note,
+    viewer.el,
   );
   fetch('/api/log')
     .then((x) => x.json())
