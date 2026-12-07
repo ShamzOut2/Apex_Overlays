@@ -8,6 +8,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ### Fixes
 - Chequered flag: a driver shows as finished only once the leader has taken the flag and they cross the line after it. In a timed race the game can show the flag as soon as the clock runs out, which marked drivers finished a lap early
+- Pit time in the standings and relative: stops by cars far from yours are now counted. The game drops their pit road flag for a moment during a stop, which split the stop or lost it, so few drivers had a pit time
 - Fuel: the lap from the grid or out of the pits (no lap time) no longer counts towards the fuel average. A short first race lap pulled the average down
 
 ## 1.6.1

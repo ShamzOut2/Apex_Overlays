@@ -142,7 +142,19 @@ pub struct CarHist {
     /// On pit road (and in the world) last tick, and where and when the car drove onto it.
     lane_on: bool,
     lane_in: Option<(f64, f32)>,
+    /// Off pit road since (time, lap fraction): kept on it for `LANE_GAP` in case the game
+    /// only dropped the flag for a moment (it does for cars far from yours).
+    lane_off: Option<(f64, f32)>,
+    /// Driven on track since it joined (out of the world for `GONE_FOR` resets it): its stops
+    /// are real stops, not starting the session in its box.
+    raced: bool,
+    gone_at: Option<f64>,
 }
+
+/// Off pit road for less than this (seconds): still the same pit visit.
+const LANE_GAP: f64 = 1.5;
+/// Out of the world for longer than this (seconds): left the session or went to its garage.
+const GONE_FOR: f64 = 5.0;
 
 /// Le Mans Ultimate: cars closer than this (metres, centre to centre) are in each other.
 const GHOST_M: f32 = 1.2;
@@ -243,7 +255,7 @@ impl CarHist {
         self.pit_cur = PitStop::default();
         let Some(b) = self.box_stop.take() else { return };
         let p = b.stood(track_m);
-        if self.lane_in.is_none() || ((p.service + p.penalty) as f64) < STILL_FOR {
+        if !self.raced || ((p.service + p.penalty) as f64) < STILL_FOR {
             return;
         }
         if b.stall {
@@ -256,7 +268,7 @@ impl CarHist {
 
     /// Follows a car standing still in the pit lane (see `BoxStop`).
     fn track_box_stop(&mut self, c: &crate::model::CarTel, now: f64, black: bool, track_m: f32) {
-        if !c.on_pit_road {
+        if !self.lane_on {
             self.close_box_stop(track_m);
             return;
         }
@@ -297,7 +309,7 @@ impl CarHist {
             let p = b.stood(track_m);
             // Live: a stop in the stall, or while none has been, any stop after driving in.
             let counts = b.stall || !self.pit_now.any();
-            self.pit_cur = if counts && self.lane_in.is_some() && (p.service + p.penalty) as f64 >= STILL_FOR { p } else { PitStop::default() };
+            self.pit_cur = if counts && self.raced && (p.service + p.penalty) as f64 >= STILL_FOR { p } else { PitStop::default() };
         }
     }
 
@@ -1410,7 +1422,28 @@ impl Engine {
             };
             h.track_fuel(fuel, c.on_pit_road && c.in_world());
             let pace = refs.next().unwrap_or(100.0);
-            let on_pit = c.on_pit_road && c.in_world();
+            // Out of the world for a while: left, or back to its garage.
+            if c.in_world() {
+                h.gone_at = None;
+                if !c.on_pit_road && h.speed > 5.0 {
+                    h.raced = true;
+                }
+            } else if now - *h.gone_at.get_or_insert(now) > GONE_FOR {
+                h.raced = false;
+            }
+            // On pit road, through a moment's gap in the game's flag.
+            let raw_pit = c.on_pit_road && c.in_world();
+            let on_pit = if raw_pit {
+                h.lane_off = None;
+                true
+            } else if h.lane_on {
+                let (t, _) = *h.lane_off.get_or_insert((now, c.pct));
+                now - t < LANE_GAP
+            } else {
+                false
+            };
+            // Where and when it really left: the first moment off.
+            let (out_t, out_p) = if on_pit { (now, c.pct) } else { h.lane_off.take().unwrap_or((now, c.pct)) };
             // Drove onto pit road (at speed, not starting in its box or towed or reset there:
             // from just behind where it was a moment ago).
             // By the lap fraction alone, either way round the line: near the start/finish line
@@ -1428,9 +1461,9 @@ impl Engine {
                 }
                 // Drove off pit road: the time the lane cost (over the same stretch at the car's
                 // pace), the stop itself left out.
-                if let Some((t0, p0)) = h.lane_in.take().filter(|_| h.lane_on && c.in_world()) {
-                    let frac = (c.pct - p0).rem_euclid(1.0);
-                    let lane = (now - t0) as f32;
+                if let Some((t0, p0)) = h.lane_in.take().filter(|_| h.lane_on && c.in_world() && out_p >= 0.0) {
+                    let frac = (out_p - p0).rem_euclid(1.0);
+                    let lane = (out_t - t0) as f32;
                     let stood = stop.map_or(0.0, |p| p.service + p.penalty);
                     let loss = lane - stood - frac * pace;
                     if frac * lap_m > 100.0 && frac < 0.4 && (5.0..400.0).contains(&lane) && (2.0..120.0).contains(&loss) {
@@ -1469,11 +1502,11 @@ impl Engine {
                 h.pit_this_lap = true;
             }
             h.caution_this_lap |= caution;
-            if c.on_pit_road && !h.was_on_pit {
+            if on_pit && !h.was_on_pit {
                 h.pit_stops += 1;
                 h.last_pit_lap = c.lap;
             }
-            if !c.on_pit_road && h.was_on_pit {
+            if !on_pit && h.was_on_pit {
                 h.stint_start_lap = c.lap;
                 h.out_lap = true;
                 h.pitted = true;
@@ -1482,7 +1515,7 @@ impl Engine {
             if h.out_lap && c.lap_completed > h.exit_completed {
                 h.out_lap = false;
             }
-            h.was_on_pit = c.on_pit_road;
+            h.was_on_pit = on_pit;
             if c.last_lap > 0.0 && (c.last_lap - h.last_lap_seen).abs() > 1e-4 {
                 h.last_lap_seen = c.last_lap;
                 h.laps.push_back(LapRec { time: c.last_lap, wet, at: now, pit: h.pit_this_lap, caution: h.caution_this_lap });
@@ -2323,8 +2356,11 @@ pub(crate) mod tests {
                 *t += 0.1;
                 step(e, *t, 0.012 + k as f32 * 0.002, surface::ON_TRACK, true, 0);
             }
-            *t += 0.1;
-            step(e, *t, 0.06, surface::ON_TRACK, false, 0);
+            // Off pit road (counted as off once it stays off a moment).
+            for k in 0..20 {
+                *t += 0.1;
+                step(e, *t, 0.06 + k as f32 * 0.003, surface::ON_TRACK, false, 0);
+            }
             e.hist[1].pit_time().unwrap()
         };
         assert!(e.hist[1].pit_time().is_none());
@@ -2394,11 +2430,59 @@ pub(crate) mod tests {
             t += 0.1;
             step(&mut e, t, 6, 0.027 + k as f32 * 0.002, surface::APPROACHING_PITS, true);
         }
-        t += 0.1;
-        step(&mut e, t, 6, 0.08, surface::ON_TRACK, false);
+        for k in 0..20 {
+            t += 0.1;
+            step(&mut e, t, 6, 0.08 + k as f32 * 0.003, surface::ON_TRACK, false);
+        }
         let (p, live) = e.hist[1].pit_time().expect("a pit time");
         assert!(!live);
         assert!((31.0..33.5).contains(&p.service), "{p:?}");
+    }
+
+    #[test]
+    fn pit_time_survives_the_pit_road_flag_dropping_for_a_moment() {
+        // A car far from yours: the game drops its pit road flag (and its place in the world)
+        // for a moment during its stop. Still one 30 s stop, counted once.
+        let mut e = engine(2, true);
+        e.info.track_length_km = 1.0;
+        let step = |e: &mut Engine, t: f64, pct: f32, surf: i32, pit: bool| {
+            e.tel.session_time = t;
+            place(e, 0, 3, 0.5);
+            place(e, 1, 3, pct);
+            e.tel.cars[1].surface = surf;
+            e.tel.cars[1].on_pit_road = pit;
+            e.tick();
+        };
+        let mut t = 0.0;
+        for k in 0..30 {
+            t += 0.1;
+            step(&mut e, t, 0.80 + k as f32 * 0.003, surface::ON_TRACK, false);
+        }
+        for k in 0..20 {
+            t += 0.1;
+            step(&mut e, t, 0.89 + k as f32 * 0.002, surface::APPROACHING_PITS, true);
+        }
+        let stops = e.hist[1].pit_stops;
+        for k in 0..300 {
+            t += 0.1;
+            match k {
+                100..=105 => step(&mut e, t, 0.93, surface::APPROACHING_PITS, false),
+                200..=204 => step(&mut e, t, -1.0, surface::NOT_IN_WORLD, false),
+                _ => step(&mut e, t, 0.93, surface::IN_PIT_STALL, true),
+            }
+        }
+        for k in 0..20 {
+            t += 0.1;
+            step(&mut e, t, 0.932 + k as f32 * 0.002, surface::APPROACHING_PITS, true);
+        }
+        for k in 0..30 {
+            t += 0.1;
+            step(&mut e, t, 0.98 + k as f32 * 0.003, surface::ON_TRACK, false);
+        }
+        let (p, live) = e.hist[1].pit_time().unwrap();
+        assert!(!live);
+        assert!((29.0..31.0).contains(&p.service), "{p:?}");
+        assert_eq!(e.hist[1].pit_stops, stops);
     }
 
     #[test]
@@ -2452,8 +2536,10 @@ pub(crate) mod tests {
             t += 0.1;
             step(&mut e, t, 0.005 + k as f32 * 0.003, surface::ON_TRACK, true);
         }
-        t += 0.1;
-        step(&mut e, t, 0.07, surface::ON_TRACK, false);
+        for k in 0..20 {
+            t += 0.1;
+            step(&mut e, t, 0.07 + k as f32 * 0.003, surface::ON_TRACK, false);
+        }
         let (p, live) = e.hist[1].pit_time().unwrap();
         assert!(!live);
         // 30 s and the moments within a metre either side, not the queue or the slow rolling.
