@@ -117,7 +117,9 @@ jobs:
           set -euo pipefail
           if [ -z "$TOKEN" ]; then echo "::error::RELEASES_TOKEN is not set (see docs/PUBLISHING.md)"; exit 1; fi
           url="https://x-access-token:${TOKEN}@github.com/${RELEASES_REPO}.git"
-          git clone --depth 1 "$url" pub || { mkdir pub && git -C pub init -q -b main; }
+          # The checkout's own credentials (this repository's token) must not be sent there:
+          # each command against the downloads repository clears them and uses the token above.
+          git -c http.extraheader= -c "http.https://github.com/.extraheader=" clone --depth 1 "$url" pub || { mkdir pub && git -C pub init -q -b main; }
           # The app's files are written over; anything else the repository has is kept.
           cp -r public/. pub/
           cp LICENSE.txt THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt CHANGELOG.md pub/
@@ -128,11 +130,11 @@ jobs:
           git config user.name "Apex Overlays release"
           git config user.email "actions@users.noreply.github.com"
           git add -A
-          if git diff --cached --quiet; then echo "nothing to update"; else git commit -q -m "Apex Overlays ${TAG:-update}" && git push -q "$url" HEAD:main; fi
+          if git diff --cached --quiet; then echo "nothing to update"; else git commit -q -m "Apex Overlays ${TAG:-update}" && git -c http.extraheader= -c "http.https://github.com/.extraheader=" push -q "$url" HEAD:main; fi
           cd ..
           # The Layout Market's shared layouts, the first time.
-          if ! git ls-remote --exit-code "$url" market >/dev/null 2>&1 && git ls-remote --exit-code origin market >/dev/null 2>&1; then
-            git fetch -q origin market && git push -q "$url" FETCH_HEAD:refs/heads/market
+          if ! git -c http.extraheader= -c "http.https://github.com/.extraheader=" ls-remote --exit-code "$url" market >/dev/null 2>&1 && git ls-remote --exit-code origin market >/dev/null 2>&1; then
+            git fetch -q origin market && git -c http.extraheader= -c "http.https://github.com/.extraheader=" push -q "$url" FETCH_HEAD:refs/heads/market
           fi
       - uses: softprops/action-gh-release@v2
         with:
