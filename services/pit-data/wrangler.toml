@@ -6,4 +6,4 @@ compatibility_date = "2025-09-01"
 binding = "DB"
 database_name = "apex-pit-data"
 # Set by `wrangler d1 create apex-pit-data` (see README.md).
-database_id = "REPLACE_WITH_DATABASE_ID"
+database_id = "9967692f-a936-4819-91f8-eb36f6ae0b95"
