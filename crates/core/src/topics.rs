@@ -1341,9 +1341,10 @@ pub fn race_clock(e: &Engine, focus: usize) -> fuel::RaceClock {
     fuel::RaceClock {
         laps_total: def.and_then(|d| d.laps).filter(|_| race),
         time_remaining: def.and_then(|d| d.time).map(|_| t.session_time_remain),
-        leader_progress: if race { e.progress(leader) } else { e.progress(focus) },
+        // Laps done: the lap a car is on counts from 1 (lap 11 a quarter round is 10.25 done).
+        leader_progress: if race { e.progress(leader) } else { e.progress(focus) } - 1.0,
         leader_lap: if race && leader != focus { e.green_lap(leader) } else { player_lap },
-        player_progress: e.progress(focus),
+        player_progress: e.progress(focus) - 1.0,
         player_lap,
     }
 }

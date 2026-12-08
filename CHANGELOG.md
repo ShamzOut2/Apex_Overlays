@@ -6,6 +6,10 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ## Unreleased
 
+### Fixes
+- Fuel calculator, races over a set number of laps: it counted one lap too few to go (the lap you are on was taken as done), so the fuel to the finish was a lap short and only the safety margin covered it
+- Fuel calculator, pit window with two or more stops to go: it opened after it closed. It now opens once the full tanks left after the next stop reach the finish
+
 ### New features
 - Pit stop controls: set up your next stop in iRacing without the black box, from hotkeys or wheel buttons (Settings → Hotkeys → Pit stop: fuel / tyres)
   - Fuel: the Fuel calculator's amount to the finish (plus extra laps if you want), add more, add less, fill up, fuel on / off; windscreen tear-off and fast repair on / off; clear everything
