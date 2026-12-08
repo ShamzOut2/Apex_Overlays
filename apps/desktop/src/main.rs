@@ -453,7 +453,8 @@ fn publish_update(app: &AppHandle, v: serde_json::Value) {
 
 /// Ask GitHub Releases (via the signed `latest.json`) whether a newer version exists.
 /// `prompt`: pop up the update window when one is found, unless the user postponed that version.
-async fn check_update(app: AppHandle, prompt: bool) {
+/// False when the check failed (no answer).
+async fn check_update(app: AppHandle, prompt: bool) -> bool {
     use tauri_plugin_updater::UpdaterExt;
     publish_update(&app, serde_json::json!({ "status": "checking" }));
     let result = match app.updater() {
@@ -479,11 +480,16 @@ async fn check_update(app: AppHandle, prompt: bool) {
             if prompt && !postponed {
                 show_update_prompt(&app);
             }
+            true
         }
-        Ok(None) => publish_update(&app, serde_json::json!({ "status": "none" })),
+        Ok(None) => {
+            publish_update(&app, serde_json::json!({ "status": "none" }));
+            true
+        }
         Err(e) => {
-            log::warn!("update check failed: {e}");
-            publish_update(&app, serde_json::json!({ "status": "error", "message": e }))
+            log::warn!("update check failed (tried again later): {e}");
+            publish_update(&app, serde_json::json!({ "status": "error", "message": e }));
+            false
         }
     }
 }
@@ -491,7 +497,8 @@ async fn check_update(app: AppHandle, prompt: bool) {
 /// Download the update, verify its signature and run the installer (the app closes and restarts).
 async fn install_update(app: AppHandle) {
     let Some(update) = app.state::<Core>().update.lock().await.take() else {
-        return check_update(app, false).await;
+        check_update(app, false).await;
+        return;
     };
     let version = update.version.clone();
     let mut done: usize = 0;
@@ -684,38 +691,40 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
 fn main() {
     let mock = std::env::args().any(|a| a == "--mock");
     let data_dir = apex_core::config::default_data_dir();
-    apex_core::logging::init(&data_dir, false);
-    let opts = |port| apex_core::Options { data_dir: data_dir.clone(), mock, ui_dir: None, port };
-    // If the configured port is taken, fall back to any free port so the app still works.
-    let core = apex_core::start(opts(None))
-        .or_else(|e| {
-            log::warn!("the configured port is not free ({e}): using another");
-            apex_core::start(opts(Some(0)))
-        })
-        .unwrap_or_else(|e| {
-            log::error!("could not start: {e}");
-            panic!("failed to start Apex Overlays: {e}")
-        });
 
     tauri::Builder::default()
+        // First: a second copy started while one runs only brings up the running one's
+        // settings and exits, before it touches the log or connects to the game.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_settings(app)))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(Core {
-            opened_on_track: AtomicBool::new(false),
-            hub: core.hub.clone(),
-            config: core.config.clone(),
-            url: core.url(),
-            port: core.addr.port(),
-            pending: Mutex::new(HashMap::new()),
-            vr_active: AtomicBool::new(false),
-            auto_size: Mutex::new(HashMap::new()),
-            interactive: Mutex::new(HashSet::new()),
-            group_drag: Mutex::new(None),
-            update: tokio::sync::Mutex::new(None),
-            hwnds: Mutex::new(HashMap::new()),
-        })
-        .setup(|app| {
+        .setup(move |app| {
+            apex_core::logging::init(&data_dir, false);
+            let opts = |port| apex_core::Options { data_dir: data_dir.clone(), mock, ui_dir: None, port };
+            // If the configured port is taken, fall back to any free port so the app still works.
+            let core = apex_core::start(opts(None))
+                .or_else(|e| {
+                    log::warn!("the configured port is not free ({e}): using another");
+                    apex_core::start(opts(Some(0)))
+                })
+                .unwrap_or_else(|e| {
+                    log::error!("could not start: {e}");
+                    panic!("failed to start Apex Overlays: {e}")
+                });
+            app.manage(Core {
+                opened_on_track: AtomicBool::new(false),
+                hub: core.hub.clone(),
+                config: core.config.clone(),
+                url: core.url(),
+                port: core.addr.port(),
+                pending: Mutex::new(HashMap::new()),
+                vr_active: AtomicBool::new(false),
+                auto_size: Mutex::new(HashMap::new()),
+                interactive: Mutex::new(HashSet::new()),
+                group_drag: Mutex::new(None),
+                update: tokio::sync::Mutex::new(None),
+                hwnds: Mutex::new(HashMap::new()),
+            });
             let handle = app.handle().clone();
             tray(&handle)?;
             register_hotkeys(&handle);
@@ -725,7 +734,14 @@ fn main() {
                 let h = handle.clone();
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(Duration::from_secs(8)).await;
-                    check_update(h, true).await;
+                    // Tried again a few times if the network is not up yet (just after
+                    // Windows starts) or GitHub did not answer.
+                    for wait in [60, 300, 1800] {
+                        if check_update(h.clone(), true).await {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_secs(wait)).await;
+                    }
                 });
             }
             reconcile(&handle);

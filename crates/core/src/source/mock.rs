@@ -826,6 +826,59 @@ mod tests {
         assert!(e.tel.track_wetness >= 3, "{}", e.tel.track_wetness);
     }
 
+    /// A whole short race: nobody finished before the leader takes the chequered flag (a lap
+    /// after the clock runs out with the white flag), everyone once they cross after it; and
+    /// every stop in a box has a pit time.
+    #[test]
+    fn mock_race_finish_and_pit_times() {
+        // Twice: as the game reports it, and with the pit road flag of cars on pit road
+        // dropping for half a second now and then (as iRacing does for cars far from yours).
+        let mut last = vec![];
+        for drop in [false, true] {
+            let mut m = Mock::new();
+            m.race_seconds = 900.0;
+            m.fast_forward_until = 1e9;
+            let mut e = Engine::new(crate::config::Config::default(), None);
+            let mut tel = Telemetry::default();
+            let mut stood = std::collections::BTreeSet::new();
+            for k in 0..(60 * 1300) {
+                if let Poll::Data { session_yaml: Some(y) } = m.poll(&mut tel) {
+                    e.set_session(SessionInfo::parse(&y));
+                }
+                e.tel.clone_from(&tel);
+                if drop && k % 300 < 30 {
+                    for (i, c) in e.tel.cars.iter_mut().enumerate() {
+                        if i % 2 == 1 && c.on_pit_road {
+                            c.on_pit_road = false;
+                            c.surface = crate::model::surface::OFF_TRACK;
+                        }
+                    }
+                }
+                e.tick();
+                for (i, h) in e.hist.iter().enumerate() {
+                    if h.finished {
+                        assert!(m.checkered, "car {i} finished before the chequered flag at {}", m.time);
+                    }
+                    if h.pit_time().is_some_and(|(p, _)| p.service + p.penalty > 1.0) {
+                        stood.insert(i);
+                    }
+                }
+            }
+            assert!(m.checkered);
+            let racing: Vec<usize> = e.order.iter().map(|r| r.idx).collect();
+            let finished = racing.iter().filter(|&&i| e.hist[i].finished).count();
+            assert_eq!(finished, racing.len(), "all cars finished well after the flag");
+            let pitted = racing.iter().filter(|&&i| e.hist[i].pit_stops > 0).count();
+            assert_eq!(stood.len(), pitted, "a pit time for each car that stopped (drop {drop})");
+            let times: Vec<(usize, Option<f32>, i32)> =
+                racing.iter().map(|&i| (i, e.hist[i].pit_last.map(|p| (p.service + p.penalty).round()), e.hist[i].pit_stops)).collect();
+            if drop {
+                assert_eq!(times, last, "the same stops, the same times");
+            }
+            last = times;
+        }
+    }
+
     /// Endurance: a whole 24-hour race through the engine, every overlay's data built at its
     /// usual rate, as the app does. Memory, time per update and data sizes must not keep
     /// growing. Takes some minutes:

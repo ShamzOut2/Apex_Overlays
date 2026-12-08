@@ -151,6 +151,10 @@ pub struct CarHist {
     gone_at: Option<f64>,
 }
 
+/// The leader's last lap takes at least this long (seconds): a crossing sooner after the white
+/// flag came out is the one that started it.
+const WHITE_LAP_MIN: f64 = 10.0;
+
 /// Off pit road for less than this (seconds): still the same pit visit.
 const LANE_GAP: f64 = 1.5;
 /// Out of the world for longer than this (seconds): left the session or went to its garage.
@@ -481,6 +485,8 @@ pub struct Engine {
     remote_countries: std::collections::BTreeMap<i64, String>,
     /// Session time the leader took the chequered flag.
     checkered_at: Option<f64>,
+    /// When the game first showed the white flag this race (the leader on its last lap).
+    white_at: Option<f64>,
     last_session: (i64, i32),
     last_state: i32,
     /// Le Mans Ultimate qualifying: times two cars were seen in the same spot on track (they
@@ -538,6 +544,7 @@ impl Engine {
             remote_track: None,
             remote_countries: Default::default(),
             checkered_at: None,
+            white_at: None,
             last_session: (-1, -1),
             last_state: 0,
             ghost_hits: 0,
@@ -1145,6 +1152,7 @@ impl Engine {
             self.fuel.new_session();
             self.energy.new_session();
             self.checkered_at = None;
+            self.white_at = None;
             self.ghost_hits = 0;
             self.sector_times = Default::default();
             self.gap_history = Default::default();
@@ -1161,10 +1169,18 @@ impl Engine {
         self.update_slowdowns();
         self.compute_order();
         self.compute_ir();
-        if self.is_race() && self.tel.session_state >= STATE_CHECKERED && self.checkered_at.is_none() {
-            // The game says the chequered flag is out: from the leader's crossing, if it has just
-            // crossed. Not before: in a timed race the game can show it as soon as the clock runs
-            // out, while the leader (and everyone else) still has a lap to finish.
+        let flags_now = self.tel.session_flags;
+        let white_long_ago = self.white_at.is_none_or(|w| self.tel.session_time - w >= WHITE_LAP_MIN);
+        if self.is_race()
+            && self.tel.session_state >= STATE_CHECKERED
+            && flags_now & flags::CHECKERED != 0
+            && flags_now & flags::WHITE == 0
+            && white_long_ago
+            && self.checkered_at.is_none()
+        {
+            // The game shows the chequered flag: from the leader's crossing, if it has just
+            // crossed. Not at the white flag: in an iRacing timed race the clock running out
+            // brings the white flag, and everyone still has a lap to run.
             let now = self.tel.session_time;
             if let Some(leader) = self.order.first().map(|r| r.idx) {
                 if now - self.hist[leader].last_cross_at < 2.0 {
@@ -1398,10 +1414,16 @@ impl Engine {
         let overall_leader = self.order.first().map(|r| r.idx);
         let class_leaders: Vec<usize> = self.order.iter().filter(|r| r.class_pos == 1).map(|r| r.idx).collect();
         let mut checkered_at = self.checkered_at;
-        // The race is run when its time is up (timed) or the leader has done its laps: the
-        // leader's next crossing is the chequered flag.
+        // The leader's crossing that ends the race: the first after its last lap began. iRacing
+        // shows the white flag for that lap (when a timed race's clock runs out, the leader's
+        // next crossing brings the white flag and there is one more lap); Le Mans Ultimate ends
+        // a timed race at the leader's first crossing after the clock runs out. Or the laps done.
+        if racing && self.tel.session_flags & flags::WHITE != 0 && self.white_at.is_none() {
+            self.white_at = Some(now);
+        }
         let def = self.session_def();
         let time_up = def.is_some_and(|d| d.time.is_some()) && self.tel.session_time_remain <= 0.5 && self.tel.session_time_remain > -1e6;
+        let last_lap_run = if self.source == "lmu" { time_up } else { self.white_at.is_some_and(|w| now - w >= WHITE_LAP_MIN) };
         let laps_total = def.and_then(|d| d.laps).filter(|&l| l > 0);
         // The player's own fuel in litres where the game only tells it for the player (iRacing).
         let player = usize::try_from(self.tel.player_idx).ok();
@@ -1422,15 +1444,6 @@ impl Engine {
             };
             h.track_fuel(fuel, c.on_pit_road && c.in_world());
             let pace = refs.next().unwrap_or(100.0);
-            // Out of the world for a while: left, or back to its garage.
-            if c.in_world() {
-                h.gone_at = None;
-                if !c.on_pit_road && h.speed > 5.0 {
-                    h.raced = true;
-                }
-            } else if now - *h.gone_at.get_or_insert(now) > GONE_FOR {
-                h.raced = false;
-            }
             // On pit road, through a moment's gap in the game's flag.
             let raw_pit = c.on_pit_road && c.in_world();
             let on_pit = if raw_pit {
@@ -1450,6 +1463,19 @@ impl Engine {
             // the lap count and the fraction do not always turn over on the same tick.
             let moved = (c.pct as f64 - h.last_progress.rem_euclid(1.0)).rem_euclid(1.0);
             let drove = moved.min(1.0 - moved) * (lap_m as f64) < 150.0;
+            // Driven on track since it joined. Not after it was put in its box (reset to the pits,
+            // towed, back from the garage: a jump, not driving there) or out of the world a
+            // while (left, or in the garage): its time sitting there is not a pit stop.
+            if c.in_world() {
+                h.gone_at = None;
+                if h.seen && !drove {
+                    h.raced = false;
+                } else if !c.on_pit_road && h.speed > 5.0 {
+                    h.raced = true;
+                }
+            } else if now - *h.gone_at.get_or_insert(now) > GONE_FOR {
+                h.raced = false;
+            }
             if on_pit && !h.lane_on && h.seen && h.speed > 5.0 && drove {
                 h.lane_in = Some((now, c.pct));
             }
@@ -1487,7 +1513,7 @@ impl Engine {
                 }
                 // The leader crossing with the race run: the chequered flag, from now on for
                 // everyone crossing the line.
-                if racing && checkered_at.is_none() && overall_leader == Some(i) && (time_up || laps_total.is_some_and(|l| c.lap_completed >= l)) {
+                if racing && checkered_at.is_none() && overall_leader == Some(i) && (last_lap_run || laps_total.is_some_and(|l| c.lap_completed >= l)) {
                     checkered_at = Some(now);
                 }
                 if checkered_at.is_some_and(|t| now >= t - 0.05) {
@@ -2040,6 +2066,7 @@ pub(crate) mod tests {
         assert_eq!(e.points(1).0, Some(18.5));
         // Chequered flag: the leader finishes, the others when they next cross the line.
         e.tel.session_state = STATE_CHECKERED;
+        e.tel.session_flags = flags::CHECKERED;
         lap(&mut e, 210.0, [(4, 0.01), (2, 0.99), (2, 0.98)]);
         assert!(e.hist[0].finished);
         assert!(!e.hist[1].finished);
@@ -2050,7 +2077,47 @@ pub(crate) mod tests {
 
     #[test]
     fn chequered_flag_waits_for_the_leader() {
+        // An iRacing timed race: the clock runs out mid-lap, the leader's next crossing brings
+        // the white flag, the one after that the chequered flag. Whether or not the game already
+        // calls the session "chequered" when the clock runs out.
+        for state_at_time_up in [STATE_RACING, STATE_CHECKERED] {
+            let mut e = engine(2, true);
+            e.source = "iracing";
+            let lap = |e: &mut Engine, t: f64, cars: [(i32, f32); 2]| {
+                e.tel.session_time = t;
+                for (i, (l, p)) in cars.into_iter().enumerate() {
+                    place(e, i, l, p);
+                    e.tel.cars[i].lap_completed = l - 1;
+                }
+                e.tick();
+            };
+            lap(&mut e, 0.0, [(3, 0.50), (3, 0.90)]);
+            // The clock runs out mid-lap.
+            e.tel.session_time_remain = 0.0;
+            e.tel.session_state = state_at_time_up;
+            lap(&mut e, 10.0, [(3, 0.60), (3, 0.95)]);
+            // The leader crosses: the white flag, one lap to go.
+            e.tel.session_flags = flags::WHITE;
+            lap(&mut e, 40.0, [(4, 0.01), (3, 0.98)]);
+            assert!(e.checkered_at.is_none() && !e.hist[0].finished, "white flag at {state_at_time_up}");
+            // The other car crosses: its last lap too.
+            lap(&mut e, 42.0, [(4, 0.03), (4, 0.01)]);
+            assert!(!e.hist[1].finished);
+            // The leader crosses again: the chequered flag.
+            e.tel.session_state = STATE_CHECKERED;
+            e.tel.session_flags = flags::CHECKERED;
+            lap(&mut e, 140.0, [(5, 0.01), (4, 0.97)]);
+            assert!(e.hist[0].finished && !e.hist[1].finished);
+            lap(&mut e, 143.0, [(5, 0.03), (5, 0.01)]);
+            assert!(e.hist[1].finished);
+        }
+    }
+
+    #[test]
+    fn chequered_flag_in_le_mans_ultimate_at_the_first_crossing_after_time_up() {
         let mut e = engine(2, true);
+        e.source = "lmu";
+        e.info.sessions[0].time = Some(1200.0);
         let lap = |e: &mut Engine, t: f64, cars: [(i32, f32); 2]| {
             e.tel.session_time = t;
             for (i, (l, p)) in cars.into_iter().enumerate() {
@@ -2059,18 +2126,14 @@ pub(crate) mod tests {
             }
             e.tick();
         };
-        lap(&mut e, 0.0, [(3, 0.50), (3, 0.90)]);
-        // The clock runs out mid-lap: the game shows the chequered flag, nobody has finished.
-        e.tel.session_state = STATE_CHECKERED;
-        lap(&mut e, 10.0, [(3, 0.60), (3, 0.95)]);
-        assert!(e.checkered_at.is_none());
-        // A car behind the leader crosses first: it has a lap to go.
-        lap(&mut e, 20.0, [(3, 0.70), (4, 0.02)]);
+        e.tel.session_time_remain = 30.0;
+        lap(&mut e, 0.0, [(3, 0.90), (3, 0.50)]);
+        e.tel.session_time_remain = 0.0;
+        lap(&mut e, 10.0, [(3, 0.95), (3, 0.60)]);
         assert!(!e.hist[1].finished);
-        // The leader crosses: finished, and the other car on its next crossing.
-        lap(&mut e, 60.0, [(4, 0.01), (4, 0.40)]);
-        assert!(e.hist[0].finished && !e.hist[1].finished);
-        lap(&mut e, 100.0, [(4, 0.30), (5, 0.01)]);
+        lap(&mut e, 40.0, [(4, 0.01), (3, 0.70)]);
+        assert!(e.hist[0].finished);
+        lap(&mut e, 42.0, [(4, 0.60), (4, 0.01)]);
         assert!(e.hist[1].finished);
     }
 
@@ -2483,6 +2546,59 @@ pub(crate) mod tests {
         assert!(!live);
         assert!((29.0..31.0).contains(&p.service), "{p:?}");
         assert_eq!(e.hist[1].pit_stops, stops);
+    }
+
+    #[test]
+    fn reset_to_the_pits_is_not_a_pit_stop() {
+        // Practice: driving, then reset to the pits (put in the box at once, not driven there),
+        // sitting there 30 s, driving out. No pit time. A real stop after that still counts.
+        let mut e = engine(2, false);
+        e.info.track_length_km = 1.0;
+        let step = |e: &mut Engine, t: f64, pct: f32, surf: i32, pit: bool| {
+            e.tel.session_time = t;
+            place(e, 0, 3, 0.5);
+            place(e, 1, 3, pct);
+            e.tel.cars[1].surface = surf;
+            e.tel.cars[1].on_pit_road = pit;
+            e.tick();
+        };
+        let mut t = 0.0;
+        for k in 0..50 {
+            t += 0.1;
+            step(&mut e, t, 0.40 + k as f32 * 0.003, surface::ON_TRACK, false);
+        }
+        for _ in 0..300 {
+            t += 0.1;
+            step(&mut e, t, 0.93, surface::IN_PIT_STALL, true);
+        }
+        let drive_out = |e: &mut Engine, t: &mut f64| {
+            for k in 0..20 {
+                *t += 0.1;
+                step(e, *t, 0.932 + k as f32 * 0.002, surface::APPROACHING_PITS, true);
+            }
+            for k in 0..30 {
+                *t += 0.1;
+                step(e, *t, 0.98 + k as f32 * 0.003, surface::ON_TRACK, false);
+            }
+        };
+        drive_out(&mut e, &mut t);
+        assert!(e.hist[1].pit_time().is_none(), "{:?}", e.hist[1].pit_time());
+        // Round and into the pits for a real stop.
+        for k in 0..200 {
+            t += 0.1;
+            step(&mut e, t, (0.07 + k as f32 * 0.004) % 1.0, surface::ON_TRACK, false);
+        }
+        for k in 0..20 {
+            t += 0.1;
+            step(&mut e, t, 0.89 + k as f32 * 0.002, surface::APPROACHING_PITS, true);
+        }
+        for _ in 0..200 {
+            t += 0.1;
+            step(&mut e, t, 0.93, surface::IN_PIT_STALL, true);
+        }
+        drive_out(&mut e, &mut t);
+        let (p, _) = e.hist[1].pit_time().expect("the real stop");
+        assert!((19.0..21.0).contains(&p.service), "{p:?}");
     }
 
     #[test]
