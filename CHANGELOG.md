@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Fixes
+- Chequered flag (iRacing timed races): drivers were again shown as finished a lap early. When the clock runs out, iRacing shows the white flag at the leader's next crossing and the race runs one more lap; 1.6.2 took that crossing as the finish. Now the finish is the leader's crossing after the white flag (or after its last lap in a race over a set number of laps), and each driver's first crossing after that
+
 ## 1.6.2
 
 ### Improvements
