@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### New features
+- SimHub (and other apps): more numbers. The cars ahead and behind in your class (gap, its trend, laps to catch, last lap, name, number, position), gap to the class leader and the leader, your delta to your session and all-time best (as the delta bar) and iRacing's, the predicted lap, last / best / current lap, stint lap, time and laps left, cars, incidents. Install the SimHub plugin again (Settings → App → SimHub) to get them
+
 ## 1.7.0
 
 ### New features

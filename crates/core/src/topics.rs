@@ -2523,7 +2523,7 @@ pub fn external(e: &Engine) -> serde_json::Value {
     let me = usize::try_from(e.tel.player_idx).ok();
     let row = me.and_then(|i| e.order.iter().find(|r| r.idx == i));
     let r1 = |v: Option<f32>| v.map(|x| round(x, 1));
-    json!({
+    let mut out = json!({
         "Connected": e.connected,
         "Game": e.source,
         "Imperial": units(e) == "imperial",
@@ -2558,6 +2558,95 @@ pub fn external(e: &Engine) -> serde_json::Value {
         "Pit.FastRepair": p.fast_repair,
         "Pit.AutoFuel": e.tel.auto_fuel,
         "Pit.RepairTime": p.repair,
+    });
+    // Gaps, delta, laps and the session (see `external_more`).
+    if let (serde_json::Value::Object(m), serde_json::Value::Object(more)) = (&mut out, external_more(e)) {
+        m.extend(more);
+    }
+    out
+}
+
+/// Time against a reference lap at this point of the lap (negative: ahead of it).
+fn delta_to(r: &crate::garage61::Reference, clock: f32, pct: f32) -> Option<f32> {
+    let n = r.times.len();
+    if n < 2 || !(0.0..1.0).contains(&pct) {
+        return None;
+    }
+    let x = pct * (n - 1) as f32;
+    let k = (x as usize).min(n - 2);
+    let at = r.times[k] + (r.times[k + 1] - r.times[k]) * (x - k as f32);
+    Some(clock - at)
+}
+
+/// The rest of the numbers for other apps: the cars around you, your delta and laps, the session.
+fn external_more(e: &Engine) -> serde_json::Value {
+    use serde_json::json;
+    let t = &e.tel;
+    let r1 = |v: Option<f32>| v.map(|x| round(x, 1));
+    let b = battle_out(e);
+    let car = |c: &Option<BattleCar>| {
+        let c = c.as_ref();
+        let s = c.and_then(|c| e.static_of(c.d.idx));
+        (
+            c.and_then(|c| c.gap.map(|g| r3(g.abs()))),
+            c.and_then(|c| c.trend.map(r3)),
+            c.and_then(|c| c.laps_to_catch.map(|v| round(v, 1))),
+            c.and_then(|c| c.last_lap.map(r3)),
+            s.map(|s| s.name.clone()),
+            s.map(|s| s.number.clone()),
+            c.map(|c| c.class_position),
+        )
+    };
+    let (ag, at, al, alap, an, anum, apos) = car(&b.class.ahead);
+    let (bg, bt, bl, blap, bn, bnum, bpos) = car(&b.class.behind);
+    let me = usize::try_from(t.player_idx).ok();
+    let row = me.and_then(|i| e.order.iter().find(|r| r.idx == i));
+    // Delta: against your best laps (the app's), as the delta bar does, and iRacing's own.
+    let clock = e.laps.lap_clock(t);
+    let pct = t.lap_dist_pct;
+    let delta = |r: Option<&crate::garage61::Reference>| clock.zip(r).and_then(|(c, r)| delta_to(r, c, pct)).map(r3);
+    let d_session = delta(e.laps.session.as_ref());
+    let d_all = delta(e.laps.all_time.as_ref());
+    let predicted = |r: Option<&crate::garage61::Reference>, d: Option<f32>| r.zip(d).map(|(r, d)| r3(r.lap_time as f32 + d));
+    let s = session(e);
+    let stint = me.map(|i| match e.stint(i) {
+        crate::engine::Stint::Lap(n) => n,
+        _ => 0,
+    });
+    json!({
+        "Gap.Ahead": ag,
+        "Gap.AheadTrend": at,
+        "Gap.AheadLapsToCatch": al,
+        "Gap.AheadLastLap": alap,
+        "Gap.AheadName": an,
+        "Gap.AheadNumber": anum,
+        "Gap.AheadPosition": apos,
+        "Gap.Behind": bg,
+        "Gap.BehindTrend": bt,
+        "Gap.BehindLapsToCatch": bl,
+        "Gap.BehindLastLap": blap,
+        "Gap.BehindName": bn,
+        "Gap.BehindNumber": bnum,
+        "Gap.BehindPosition": bpos,
+        "Gap.ToClassLeader": row.and_then(|r| r.gap).map(r3),
+        "Gap.ToClassLeaderLaps": row.map(|r| r.gap_laps),
+        "Gap.ToLeader": row.and_then(|r| r.gap_overall).map(r3),
+        "Delta.SessionBest": d_session,
+        "Delta.AllTimeBest": d_all,
+        "Delta.Game": t.delta_best_ok.then(|| r3(t.delta_best)),
+        "Delta.PredictedLap": predicted(e.laps.session.as_ref(), d_session),
+        "Lap.Last": opt_time(t.lap_last_time),
+        "Lap.Best": opt_time(t.lap_best_time),
+        "Lap.SessionBestRef": e.laps.session.as_ref().map(|r| r3(r.lap_time as f32)),
+        "Lap.AllTimeBest": e.laps.all_time.as_ref().map(|r| r3(r.lap_time as f32)),
+        "Lap.Current": r3(t.lap_current_time),
+        "Lap.Stint": stint,
+        "Session.Type": s.session_type,
+        "Session.TimeLeft": s.time_remain.map(|v| round(v, 0)),
+        "Session.LapsLeft": s.laps_remain,
+        "Session.EstLapsLeft": r1(s.est_laps_left),
+        "Session.Cars": e.order.len(),
+        "Incidents": t.incidents,
     })
 }
 
