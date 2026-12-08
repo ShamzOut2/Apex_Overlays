@@ -1444,15 +1444,6 @@ impl Engine {
             };
             h.track_fuel(fuel, c.on_pit_road && c.in_world());
             let pace = refs.next().unwrap_or(100.0);
-            // Out of the world for a while: left, or back to its garage.
-            if c.in_world() {
-                h.gone_at = None;
-                if !c.on_pit_road && h.speed > 5.0 {
-                    h.raced = true;
-                }
-            } else if now - *h.gone_at.get_or_insert(now) > GONE_FOR {
-                h.raced = false;
-            }
             // On pit road, through a moment's gap in the game's flag.
             let raw_pit = c.on_pit_road && c.in_world();
             let on_pit = if raw_pit {
@@ -1472,6 +1463,19 @@ impl Engine {
             // the lap count and the fraction do not always turn over on the same tick.
             let moved = (c.pct as f64 - h.last_progress.rem_euclid(1.0)).rem_euclid(1.0);
             let drove = moved.min(1.0 - moved) * (lap_m as f64) < 150.0;
+            // Driven on track since it joined. Not after it was put in its box (reset to the pits,
+            // towed, back from the garage: a jump, not driving there) or out of the world a
+            // while (left, or in the garage): its time sitting there is not a pit stop.
+            if c.in_world() {
+                h.gone_at = None;
+                if h.seen && !drove {
+                    h.raced = false;
+                } else if !c.on_pit_road && h.speed > 5.0 {
+                    h.raced = true;
+                }
+            } else if now - *h.gone_at.get_or_insert(now) > GONE_FOR {
+                h.raced = false;
+            }
             if on_pit && !h.lane_on && h.seen && h.speed > 5.0 && drove {
                 h.lane_in = Some((now, c.pct));
             }
@@ -2542,6 +2546,59 @@ pub(crate) mod tests {
         assert!(!live);
         assert!((29.0..31.0).contains(&p.service), "{p:?}");
         assert_eq!(e.hist[1].pit_stops, stops);
+    }
+
+    #[test]
+    fn reset_to_the_pits_is_not_a_pit_stop() {
+        // Practice: driving, then reset to the pits (put in the box at once, not driven there),
+        // sitting there 30 s, driving out. No pit time. A real stop after that still counts.
+        let mut e = engine(2, false);
+        e.info.track_length_km = 1.0;
+        let step = |e: &mut Engine, t: f64, pct: f32, surf: i32, pit: bool| {
+            e.tel.session_time = t;
+            place(e, 0, 3, 0.5);
+            place(e, 1, 3, pct);
+            e.tel.cars[1].surface = surf;
+            e.tel.cars[1].on_pit_road = pit;
+            e.tick();
+        };
+        let mut t = 0.0;
+        for k in 0..50 {
+            t += 0.1;
+            step(&mut e, t, 0.40 + k as f32 * 0.003, surface::ON_TRACK, false);
+        }
+        for _ in 0..300 {
+            t += 0.1;
+            step(&mut e, t, 0.93, surface::IN_PIT_STALL, true);
+        }
+        let drive_out = |e: &mut Engine, t: &mut f64| {
+            for k in 0..20 {
+                *t += 0.1;
+                step(e, *t, 0.932 + k as f32 * 0.002, surface::APPROACHING_PITS, true);
+            }
+            for k in 0..30 {
+                *t += 0.1;
+                step(e, *t, 0.98 + k as f32 * 0.003, surface::ON_TRACK, false);
+            }
+        };
+        drive_out(&mut e, &mut t);
+        assert!(e.hist[1].pit_time().is_none(), "{:?}", e.hist[1].pit_time());
+        // Round and into the pits for a real stop.
+        for k in 0..200 {
+            t += 0.1;
+            step(&mut e, t, (0.07 + k as f32 * 0.004) % 1.0, surface::ON_TRACK, false);
+        }
+        for k in 0..20 {
+            t += 0.1;
+            step(&mut e, t, 0.89 + k as f32 * 0.002, surface::APPROACHING_PITS, true);
+        }
+        for _ in 0..200 {
+            t += 0.1;
+            step(&mut e, t, 0.93, surface::IN_PIT_STALL, true);
+        }
+        drive_out(&mut e, &mut t);
+        let (p, _) = e.hist[1].pit_time().expect("the real stop");
+        assert!((19.0..21.0).contains(&p.service), "{p:?}");
     }
 
     #[test]

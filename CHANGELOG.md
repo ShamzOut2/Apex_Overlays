@@ -7,6 +7,9 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### Fixes
+- Starting Apex Overlays a second time while it runs no longer moves the running copy's log aside (it went on in apex.previous.log) or briefly starts a second copy: the running one just shows its settings
+- Pit time: being reset to the pits (or towed, or back from the garage) and sitting in the box no longer shows as a pit stop
+- Update check and shared pit stop times: tried again a few minutes later when the network is not up yet (just after Windows starts), and the log says why it failed
 - Chequered flag (iRacing timed races): drivers were again shown as finished a lap early. When the clock runs out, iRacing shows the white flag at the leader's next crossing and the race runs one more lap; 1.6.2 took that crossing as the finish. Now the finish is the leader's crossing after the white flag (or after its last lap in a race over a set number of laps), and each driver's first crossing after that
 
 ## 1.6.2

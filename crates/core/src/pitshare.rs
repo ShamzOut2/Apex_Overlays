@@ -56,6 +56,7 @@ pub fn spawn(config: ConfigStore, data_dir: PathBuf, link: Arc<Mutex<Link>>) {
         let mut cache: Cache = std::fs::read_to_string(&cache_file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
         let mut asked: Option<(i64, Instant)> = None;
         let mut send_after = Instant::now();
+        let mut retry_at = Instant::now();
         loop {
             std::thread::sleep(Duration::from_secs(5));
             let cfg = config.read(|c| c.pit_rejoin.clone());
@@ -92,13 +93,13 @@ pub fn spawn(config: ConfigStore, data_dir: PathBuf, link: Arc<Mutex<Link>>) {
                 }
                 continue;
             }
-            if asked.is_some_and(|(c, at)| c == car && at.elapsed() < Duration::from_secs(3600)) {
+            if asked.is_some_and(|(c, at)| c == car && at.elapsed() < Duration::from_secs(3600)) || Instant::now() < retry_at {
                 continue;
             }
             asked = Some((car, Instant::now()));
             let url = format!("{SERVICE}/v1/stops?game=iracing&car={car}");
-            match agent.get(&url).call().ok().and_then(|r| r.into_json::<Pool>().ok()) {
-                Some(pool) => {
+            match agent.get(&url).call().map_err(|e| e.to_string()).and_then(|r| r.into_json::<Pool>().map_err(|e| e.to_string())) {
+                Ok(pool) => {
                     let stops: Vec<StopSample> = pool.stops.into_iter().filter(|s| s.car_id == car && s.plausible()).collect();
                     let model = ServiceModel::from_samples(&stops);
                     log::info!("pit data: {} shared stop(s) for car {car}", stops.len());
@@ -106,7 +107,12 @@ pub fn spawn(config: ConfigStore, data_dir: PathBuf, link: Arc<Mutex<Link>>) {
                     let _ = std::fs::write(&cache_file, serde_json::to_string(&cache).unwrap_or_default());
                     link.lock().unwrap().inbox.push((car, model));
                 }
-                None => log::warn!("pit data: shared stop times not reachable"),
+                Err(e) => {
+                    // Tried again in a few minutes (the network may not be up yet).
+                    log::warn!("pit data: shared stop times not reachable ({e}); trying again in 5 minutes");
+                    asked = None;
+                    retry_at = Instant::now() + Duration::from_secs(300);
+                }
             }
         }
     });
