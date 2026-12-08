@@ -10,10 +10,6 @@
 
 use std::path::{Path, PathBuf};
 
-/// The pit stop dashboard's preview picture (shown in SimHub's Dash Studio).
-#[cfg_attr(not(windows), allow(dead_code))]
-const PREVIEW: &[u8] = include_bytes!("../../../data/simhub/preview.png");
-
 /// The plugin's file in SimHub's folder.
 pub const PLUGIN_DLL: &str = "ApexOverlays.SimHub.dll";
 
@@ -328,24 +324,29 @@ pub fn install(data_dir: &Path, actions: &[(String, String)]) -> Result<String, 
     if !out.is_file() {
         return Err(format!("The plugin did not compile: {}", log.trim()));
     }
-    // The pit stop dashboard, made ready beside the plugin.
-    let dash = crate::simhubdash::NAME;
-    let dash_work = work.join(dash);
-    std::fs::create_dir_all(&dash_work).map_err(|e| e.to_string())?;
-    std::fs::write(dash_work.join(format!("{dash}.djson")), crate::simhubdash::dashboard().to_string()).map_err(|e| e.to_string())?;
-    std::fs::write(dash_work.join(format!("{dash}.djson.metadata")), crate::simhubdash::metadata().to_string()).map_err(|e| e.to_string())?;
-    std::fs::write(dash_work.join(format!("{dash}.djson.png")), PREVIEW).map_err(|e| e.to_string())?;
-    let dash_dest = simhub.join("DashTemplates").join(dash);
+    // The dashboards, made ready beside the plugin.
     let mut files: Vec<(PathBuf, PathBuf)> = vec![(out.clone(), simhub.join(PLUGIN_DLL))];
-    for f in [format!("{dash}.djson"), format!("{dash}.djson.metadata"), format!("{dash}.djson.png")] {
-        files.push((dash_work.join(&f), dash_dest.join(&f)));
+    let mut dirs: Vec<PathBuf> = vec![];
+    for (dash, d, meta, png) in crate::simhubdash::dashboards() {
+        let dash_work = work.join(dash);
+        std::fs::create_dir_all(&dash_work).map_err(|e| e.to_string())?;
+        std::fs::write(dash_work.join(format!("{dash}.djson")), d.to_string()).map_err(|e| e.to_string())?;
+        std::fs::write(dash_work.join(format!("{dash}.djson.metadata")), meta.to_string()).map_err(|e| e.to_string())?;
+        std::fs::write(dash_work.join(format!("{dash}.djson.png")), png).map_err(|e| e.to_string())?;
+        let dash_dest = simhub.join("DashTemplates").join(dash);
+        for f in [format!("{dash}.djson"), format!("{dash}.djson.metadata"), format!("{dash}.djson.png")] {
+            files.push((dash_work.join(&f), dash_dest.join(&f)));
+        }
+        dirs.push(dash_dest);
     }
     let copied = |files: &[(PathBuf, PathBuf)]| files.iter().all(|(a, b)| std::fs::read(a).ok().is_some_and(|x| std::fs::read(b).ok() == Some(x)));
-    let _ = std::fs::create_dir_all(&dash_dest);
+    for d in &dirs {
+        let _ = std::fs::create_dir_all(d);
+    }
     let direct = files.iter().all(|(a, b)| std::fs::copy(a, b).is_ok());
     if !direct {
         // SimHub's folder is under Program Files: copied with Windows' permission prompt.
-        let mut script = format!("mkdir \"{}\" 2>nul", dash_dest.display());
+        let mut script = dirs.iter().map(|d| format!("mkdir \"{}\" 2>nul", d.display())).collect::<Vec<_>>().join(" & ");
         for (a, b) in &files {
             script += &format!(" & copy /y \"{}\" \"{}\"", a.display(), b.display());
         }
@@ -360,8 +361,9 @@ pub fn install(data_dir: &Path, actions: &[(String, String)]) -> Result<String, 
     }
     log::info!("simhub: plugin installed in {}", simhub.display());
     Ok(format!(
-        "Installed, with the “{}” dashboard. {} SimHub: it asks to enable the new plugin, say yes. The dashboard is in Dash Studio.",
-        crate::simhubdash::NAME,
+        "Installed, with the “{}” and “{}” dashboards. {} SimHub: it asks to enable the new plugin, say yes. The dashboards are in Dash Studio.",
+        crate::simhubdash::PIT,
+        crate::simhubdash::RACE,
         if simhub_running() { "Restart" } else { "Start" }
     ))
 }
