@@ -35,7 +35,7 @@ vars! {
     engine_warnings = "EngineWarnings", in_pit_stall = "PlayerCarInPitStall", pitstop_active = "PitstopActive",
     pit_sv_status = "PlayerCarPitSvStatus", pit_repair_left = "PitRepairLeft", pit_opt_repair_left = "PitOptRepairLeft",
     pit_sv_flags = "PitSvFlags", pit_sv_fuel = "PitSvFuel", pit_sv_lfp = "PitSvLFP", pit_sv_rfp = "PitSvRFP",
-    pit_sv_lrp = "PitSvLRP", pit_sv_rrp = "PitSvRRP", pit_sv_compound = "PitSvTireCompound", fast_repairs_used = "PlayerFastRepairsUsed",
+    pit_sv_lrp = "PitSvLRP", pit_sv_rrp = "PitSvRRP", pit_sv_compound = "PitSvTireCompound", fast_repairs_used = "PlayerFastRepairsUsed", auto_fuel = "dpFuelAutoFillActive",
     cam_group = "CamGroupNumber", cam_camera = "CamCameraNumber",
     car_lap = "CarIdxLap", car_lap_completed = "CarIdxLapCompleted", car_pct = "CarIdxLapDistPct",
     car_est = "CarIdxEstTime", car_f2 = "CarIdxF2Time", car_pos = "CarIdxPosition", car_class_pos = "CarIdxClassPosition",
@@ -165,6 +165,7 @@ pub fn fill(v: &Vars, r: Row, t: &mut Telemetry) {
     t.pit_sv_pressures = [r.f32(v.pit_sv_lfp), r.f32(v.pit_sv_rfp), r.f32(v.pit_sv_lrp), r.f32(v.pit_sv_rrp)];
     t.pit_sv_compound = r.i32(v.pit_sv_compound);
     t.fast_repairs_used = r.i32(v.fast_repairs_used);
+    t.auto_fuel = r.bool(v.auto_fuel);
     t.pit_opt_repair_left = r.f32(v.pit_opt_repair_left);
     t.cam_group = r.i32(v.cam_group);
     t.cam_camera = r.i32(v.cam_camera);
@@ -277,6 +278,11 @@ impl Source for IRacing {
     }
 
     #[cfg(windows)]
+    fn pit_chat(&mut self, lines: &[String]) -> Result<(), String> {
+        chat::send(lines)
+    }
+
+    #[cfg(windows)]
     fn pit_command(&mut self, cmds: &[crate::engine::pitcontrol::PitCmd]) -> bool {
         use apex_irsdk::{broadcast, BroadcastMsg};
         for c in cmds {
@@ -358,6 +364,51 @@ impl Source for IRacing {
             shm.session_info(&h)
         });
         Poll::Data { session_yaml }
+    }
+}
+
+/// iRacing's chat: pit macros typed in ("#fuel 42l"), as a driver would. The chat box is
+/// opened with the SDK, the line typed as keystrokes, so iRacing has to be the active window.
+#[cfg(windows)]
+mod chat {
+    use std::time::Duration;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VIRTUAL_KEY, VK_RETURN,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW};
+
+    fn key(vk: VIRTUAL_KEY, scan: u16, flags: windows::Win32::UI::Input::KeyboardAndMouse::KEYBD_EVENT_FLAGS) -> INPUT {
+        INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
+    }
+
+    /// The active window is iRacing's.
+    fn iracing_active() -> bool {
+        let mut buf = [0u16; 256];
+        let n = unsafe { GetWindowTextW(GetForegroundWindow(), &mut buf) };
+        String::from_utf16_lossy(&buf[..n.max(0) as usize]).contains("iRacing")
+    }
+
+    pub fn send(lines: &[String]) -> Result<(), String> {
+        if !iracing_active() {
+            return Err("Pit stop controls through the chat: click into iRacing first (it must be the active window)".into());
+        }
+        for line in lines {
+            apex_irsdk::broadcast(apex_irsdk::BroadcastMsg::ChatCommand, 1, 0);
+            std::thread::sleep(Duration::from_millis(60));
+            let mut inputs: Vec<INPUT> = vec![];
+            for c in line.encode_utf16() {
+                inputs.push(key(VIRTUAL_KEY(0), c, KEYEVENTF_UNICODE));
+                inputs.push(key(VIRTUAL_KEY(0), c, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP));
+            }
+            inputs.push(key(VK_RETURN, 0, Default::default()));
+            inputs.push(key(VK_RETURN, 0, KEYEVENTF_KEYUP));
+            let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+            if sent as usize != inputs.len() {
+                return Err("Pit stop controls through the chat: Windows did not take the keystrokes".into());
+            }
+            std::thread::sleep(Duration::from_millis(60));
+        }
+        Ok(())
     }
 }
 

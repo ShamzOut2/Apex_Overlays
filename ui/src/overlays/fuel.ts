@@ -216,7 +216,7 @@ export const fuel: OverlayDef = {
     const boxVal = h('span', 'fl-box-val');
     box.append(label('PIT STOP'), boxVal);
     box.hidden = true;
-    const toast = pitToast((a) => /^(fuel|tearoff|fastRepair|pitClear)/.test(a));
+    const toast = pitToast((a) => /^(fuel|autoFuel|tearoff|fastRepair|pitClear)/.test(a));
     root.append(box, toast.el);
     let plan: PitPlan | null = null;
     let toAdd: number | null = null;

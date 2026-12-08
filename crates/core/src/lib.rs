@@ -234,8 +234,23 @@ fn run(
                         ("Pit stop controls: get in the car first".to_string(), false)
                     } else {
                         let st = topics::pit_state(&e);
+                        let chat = e.cfg.pit_controls.method == "chat";
+                        let compounds: Vec<i32> = st.compounds.iter().map(|c| c.0).collect();
                         match engine::pitcontrol::plan(&action, &st, &e.cfg.pit_controls) {
+                            // Auto fuel: only iRacing's chat has it.
+                            Some((_, text)) if action == "autoFuelToggle" => match source.pit_chat(&[engine::pitcontrol::AUTO_FUEL_CHAT.to_string()]) {
+                                Ok(()) => (text, true),
+                                Err(why) => (why, false),
+                            },
                             Some((cmds, text)) if cmds.is_empty() => (text, false),
+                            Some((cmds, text)) if chat && e.source == "iracing" => {
+                                let lines: Vec<String> = cmds.iter().map(|c| c.chat(&compounds)).collect();
+                                log::info!("pit stop: chat {}", lines.join(" | "));
+                                match source.pit_chat(&lines) {
+                                    Ok(()) => (text, true),
+                                    Err(why) => (why, false),
+                                }
+                            }
                             Some((cmds, text)) => {
                                 let sent = source.pit_command(&cmds);
                                 (if sent { text } else { "Pit stop controls: the game did not take it".into() }, sent)

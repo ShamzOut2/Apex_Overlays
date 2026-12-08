@@ -11,6 +11,8 @@ pub enum BroadcastMsg {
     CamSwitchNum = 1,
     /// Speed, slow motion (0/1).
     ReplaySetPlaySpeed = 3,
+    /// Chat (irsdk_ChatCommandMode: 1 opens the chat box).
+    ChatCommand = 8,
     /// Pit command (irsdk_PitCommandMode), its value (litres, kPa, compound).
     PitCommand = 9,
     /// Session number, session time in milliseconds.

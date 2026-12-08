@@ -57,4 +57,8 @@ pub trait Source: Send {
     fn pit_command(&mut self, _cmds: &[crate::engine::pitcontrol::PitCmd]) -> bool {
         false
     }
+    /// Type lines into the game's chat (iRacing's pit macros). Err: why not.
+    fn pit_chat(&mut self, _lines: &[String]) -> Result<(), String> {
+        Err("Pit stop controls through the chat work in iRacing only".into())
+    }
 }

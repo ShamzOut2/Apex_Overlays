@@ -2042,6 +2042,7 @@ const PIT_ACTIONS: [string, string, 'fuel' | 'tyres', string][] = [
   ['fuelRemove', 'Fuel: add less', 'fuel', 'Down to none: fuel unticked'],
   ['fuelFull', 'Fuel: fill up', 'fuel', ''],
   ['fuelToggle', 'Fuel: on / off', 'fuel', 'Ticks or unticks refuelling, keeping the amount'],
+  ['autoFuelToggle', 'Auto fuel: on / off', 'fuel', 'iRacing’s own auto fuel. Sent through iRacing’s chat, so iRacing must be the active window'],
   ['tearoffToggle', 'Windscreen tear-off: on / off', 'fuel', ''],
   ['fastRepairToggle', 'Fast repair: on / off', 'fuel', ''],
   ['pitClear', 'Clear everything', 'fuel', 'Unticks fuel, tyres, tear-off and fast repair'],
@@ -2554,7 +2555,8 @@ const generalPage: Page = {
     const layouts = cfg.layouts ?? [];
     section('Hotkeys', 'hk-overlays', 'Overlays', [editHot(), visHot()], [controllersNote()]);
     // Pit stop controls: the black box from hotkeys and wheel buttons (iRacing).
-    cfg.pitControls ??= { fuelStep: 1, pressureStep: 6.9, planExtraLaps: 0 };
+    cfg.pitControls ??= { fuelStep: 1, pressureStep: 6.9, planExtraLaps: 0, method: 'direct' };
+    cfg.pitControls.method ??= 'direct';
     const pitVals = cfg.pitControls as unknown as Values;
     const pitField = (d: SettingDef): Item => ({
       el: dotted(field(d, pitVals, () => save())),
@@ -2586,6 +2588,17 @@ const generalPage: Page = {
       'hk-fuel',
       'Pit stop: fuel',
       [
+        pitField({
+          key: 'method',
+          label: 'How changes reach iRacing',
+          type: 'select',
+          default: 'direct',
+          options: [
+            ['direct', 'Directly (recommended)'],
+            ['chat', 'Through iRacing’s chat (pit macros)'],
+          ],
+          help: 'Directly: iRacing’s own pit commands, whatever window is active. Chat: typed into iRacing’s chat as pit macros (#fuel 42l), the way a driver would; iRacing must be the active window. Try chat if a change does not show in the black box',
+        }),
         ...pitRows('fuel'),
         pitField({ key: 'fuelStep', label: 'Fuel per press (add more / less)', type: 'number', default: 1, min: 0.1, max: 50, step: 0.1, unit: 'L', help: '1 US gallon = 3.79 L' }),
         pitField({ key: 'planExtraLaps', label: 'Extra on top of the calculator’s amount', type: 'number', default: 0, min: 0, max: 10, step: 0.1, unit: 'laps', help: 'Laps of fuel added to “the calculator’s amount” (its safety margin is already in it)' }),

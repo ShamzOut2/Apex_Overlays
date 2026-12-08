@@ -2556,6 +2556,7 @@ pub fn external(e: &Engine) -> serde_json::Value {
         "Pit.Compound": p.compound,
         "Pit.TearOff": p.tearoff,
         "Pit.FastRepair": p.fast_repair,
+        "Pit.AutoFuel": e.tel.auto_fuel,
         "Pit.RepairTime": p.repair,
     })
 }
@@ -2575,6 +2576,7 @@ pub fn pit_state(e: &Engine) -> crate::engine::pitcontrol::PitState {
         plan: f.fuel_to_add,
         per_lap: f.per_lap_avg,
         imperial: units(e) == "imperial",
+        auto_fuel: t.auto_fuel,
     }
 }
 

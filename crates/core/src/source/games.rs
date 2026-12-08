@@ -169,6 +169,13 @@ impl Source for Games {
     fn pit_command(&mut self, cmds: &[crate::engine::pitcontrol::PitCmd]) -> bool {
         self.active == Some(Game::IRacing) && self.iracing.pit_command(cmds)
     }
+
+    fn pit_chat(&mut self, lines: &[String]) -> Result<(), String> {
+        if self.active != Some(Game::IRacing) {
+            return Err("Pit stop controls through the chat work in iRacing only".into());
+        }
+        self.iracing.pit_chat(lines)
+    }
 }
 
 #[cfg(test)]

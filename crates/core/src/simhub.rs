@@ -47,6 +47,7 @@ pub const PROPERTIES: &[&str] = &[
     "Pit.Compound",
     "Pit.TearOff",
     "Pit.FastRepair",
+    "Pit.AutoFuel",
     "Pit.RepairTime",
     "Pit.Message",
 ];

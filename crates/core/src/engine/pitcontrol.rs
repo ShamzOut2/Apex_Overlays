@@ -24,6 +24,25 @@ pub enum PitCmd {
 }
 
 impl PitCmd {
+    /// The same as an iRacing chat command (pit macro): "#fuel 42l", "#lf 172k", "#-ws".
+    /// `compounds`: the car's compound indexes in order (the chat counts them from 1).
+    pub fn chat(&self, compounds: &[i32]) -> String {
+        const T: [&str; 4] = ["lf", "rf", "lr", "rr"];
+        match *self {
+            PitCmd::Clear => "#clear".into(),
+            PitCmd::Tearoff => "#ws".into(),
+            PitCmd::Fuel(l) => format!("#fuel {}l", l.round().max(1.0)),
+            PitCmd::Tyre(i, kpa) if kpa > 0.0 => format!("#{} {}k", T[i.min(3)], kpa.round()),
+            PitCmd::Tyre(i, _) => format!("#{}", T[i.min(3)]),
+            PitCmd::ClearTyres => "#cleartires".into(),
+            PitCmd::FastRepair => "#fr".into(),
+            PitCmd::ClearTearoff => "#-ws".into(),
+            PitCmd::ClearFastRepair => "#-fr".into(),
+            PitCmd::ClearFuel => "#-fuel".into(),
+            PitCmd::Compound(c) => format!("#tc {}", compounds.iter().position(|x| *x == c).map_or(c + 1, |p| p as i32 + 1)),
+        }
+    }
+
     /// irsdk_PitCommandMode and its value.
     pub fn code(&self) -> (i32, i32) {
         match *self {
@@ -51,11 +70,14 @@ pub struct PitControls {
     pub pressure_step: f32,
     /// Extra fuel on top of the calculator's amount (laps of fuel).
     pub plan_extra_laps: f32,
+    /// How changes reach the game: "direct" (iRacing's pit commands) or "chat" (typed as pit
+    /// macros into iRacing's chat; iRacing must be the active window).
+    pub method: String,
 }
 
 impl Default for PitControls {
     fn default() -> Self {
-        Self { fuel_step: 1.0, pressure_step: 6.9, plan_extra_laps: 0.0 }
+        Self { fuel_step: 1.0, pressure_step: 6.9, plan_extra_laps: 0.0, method: "direct".into() }
     }
 }
 
@@ -78,7 +100,12 @@ pub struct PitState {
     pub per_lap: Option<f32>,
     /// Show fuel in gallons and pressures in psi.
     pub imperial: bool,
+    /// iRacing's auto fuel is on.
+    pub auto_fuel: bool,
 }
+
+/// Auto fuel on / off: iRacing has it only as a chat command.
+pub const AUTO_FUEL_CHAT: &str = "#!autofuel";
 
 const FUEL: u32 = 0x10;
 const TEAROFF: u32 = 0x20;
@@ -92,6 +119,7 @@ pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("fuelRemove", "Fuel: add less", "fuel"),
     ("fuelFull", "Fuel: fill up", "fuel"),
     ("fuelToggle", "Fuel: on / off", "fuel"),
+    ("autoFuelToggle", "Auto fuel: on / off", "fuel"),
     ("tearoffToggle", "Windscreen tear-off: on / off", "fuel"),
     ("fastRepairToggle", "Fast repair: on / off", "fuel"),
     ("pitClear", "Clear everything", "fuel"),
@@ -210,6 +238,8 @@ pub fn plan(action: &str, st: &PitState, cfg: &PitControls) -> Option<(Vec<PitCm
             }
         }
         "pitClear" => (vec![PitCmd::Clear], "Pit stop: nothing ticked".into()),
+        // Only through the chat: see `AUTO_FUEL_CHAT`.
+        "autoFuelToggle" => (vec![], if st.auto_fuel { "Auto fuel: off" } else { "Auto fuel: on" }.into()),
         "tyresAll" => toggle_group([true; 4]),
         "tyresFront" => toggle_group([true, true, false, false]),
         "tyresRear" => toggle_group([false, false, true, true]),
@@ -292,6 +322,7 @@ mod tests {
             plan: Some(41.3),
             per_lap: Some(3.0),
             imperial: false,
+            auto_fuel: false,
         }
     }
 
@@ -374,6 +405,14 @@ mod tests {
         assert_eq!(PitCmd::Tyre(3, 172.4).code(), (6, 172));
         assert_eq!(PitCmd::Compound(1).code(), (12, 1));
         assert!(ACTIONS.iter().all(|a| plan(a.0, &state(), &PitControls::default()).is_some()), "every action is planned");
+        // As chat commands.
+        let c = [0, 1];
+        assert_eq!(PitCmd::Fuel(42.4).chat(&c), "#fuel 42l");
+        assert_eq!(PitCmd::Tyre(0, 172.4).chat(&c), "#lf 172k");
+        assert_eq!(PitCmd::Tyre(3, 0.0).chat(&c), "#rr");
+        assert_eq!(PitCmd::ClearFuel.chat(&c), "#-fuel");
+        assert_eq!(PitCmd::Compound(1).chat(&c), "#tc 2");
+        assert_eq!(plan("autoFuelToggle", &state(), &PitControls::default()).unwrap().1, "Auto fuel: on");
     }
 
     fn state_with(flags: u32) -> PitState {

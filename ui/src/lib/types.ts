@@ -606,7 +606,7 @@ export interface Config {
   /** VR (desktop app with SteamVR). */
   vr: { enabled: boolean; mode: 'auto' | 'steamvr' | 'openxr'; distance: number; width: number; height: number; offset: number };
   /** Pit stop controls: how much each press changes. */
-  pitControls?: { fuelStep: number; pressureStep: number; planExtraLaps: number };
+  pitControls?: { fuelStep: number; pressureStep: number; planExtraLaps: number; method?: string };
   hotkeys: {
     toggleEdit: string;
     toggleVisibility: string;
