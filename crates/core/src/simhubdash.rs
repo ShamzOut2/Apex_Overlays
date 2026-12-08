@@ -182,6 +182,7 @@ fn key(items: &mut Vec<Value>, name: &str, l: f64, t: f64, w: f64, h: f64, label
 }
 
 /// A soft glow round something lit (a green halo while `on_js` is true, nothing otherwise).
+#[allow(clippy::too_many_arguments)]
 fn glow(items: &mut Vec<Value>, name: &str, l: f64, t: f64, w: f64, h: f64, radius: f64, on_js: &str) {
     for (k, (grow, alpha)) in [(10.0, "14"), (5.0, "2A")].iter().enumerate() {
         items.push(rect(
