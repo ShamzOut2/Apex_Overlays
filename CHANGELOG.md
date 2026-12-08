@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 1.6.3
 
 ### Fixes
 - Starting Apex Overlays a second time while it runs no longer moves the running copy's log aside (it went on in apex.previous.log) or briefly starts a second copy: the running one just shows its settings
