@@ -8,6 +8,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ### New features
 - SimHub (and other apps): more numbers. The cars ahead and behind in your class (gap, its trend, laps to catch, last lap, name, number, position), gap to the class leader and the leader, your delta to your session and all-time best (as the delta bar) and iRacing's, the predicted lap, last / best / current lap, stint lap, time and laps left, cars, incidents. Install the SimHub plugin again (Settings → App → SimHub) to get them
+- SimHub: the "Apex Overlays Pit Stop" dashboard, installed with the plugin. Set up your iRacing stop from a phone, tablet or wheel screen: a button for each change (fuel more / less / to the finish / fill up / on-off, auto fuel, tear-off, fast repair, each tyre, fronts, rears, all four, pressures, compound, clear), what is set (fuel, tyres lit, pressures, compound), what the last press did and the fuel calculator's numbers
 
 ## 1.7.0
 
