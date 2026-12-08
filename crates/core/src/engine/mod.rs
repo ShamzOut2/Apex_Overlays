@@ -5,6 +5,7 @@ pub mod fuel;
 pub mod incidents;
 pub mod laps;
 pub mod pit;
+pub mod pitcontrol;
 pub mod pitservice;
 pub mod race;
 pub mod radar;
@@ -2333,6 +2334,67 @@ pub(crate) mod tests {
         // A 30-minute race with 1000 s left: planned at 100 s laps, not 160 s.
         let clock = crate::topics::race_clock(&e, 0);
         assert!((clock.leader_lap - 100.0).abs() < 0.01 && (clock.player_lap - 100.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn laps_to_go_in_a_race_over_a_set_number_of_laps() {
+        // 20 laps; on lap 11 (10 done) a quarter round: 9.75 laps to go, not 8.75.
+        let mut e = engine(2, true);
+        for i in 0..2 {
+            place(&mut e, i, 11, 0.25 + i as f32 * 0.01);
+            e.tel.cars[i].lap_completed = 10;
+        }
+        e.tick();
+        let me = 0;
+        let left = fuel::laps_remaining(&crate::topics::race_clock(&e, me)).unwrap();
+        assert!((left - 9.75).abs() < 1e-3, "{left}");
+    }
+
+    #[test]
+    fn timed_race_laps_to_go_against_the_race_as_driven() {
+        // A 20-minute race, two cars at a steady 99 s and 104 s a lap, you the slower one: the
+        // laps to go worked out every 10 s against the laps you then drive to the flag (the
+        // leader's first crossing after the clock runs out, each car's next one after it).
+        let mut e = engine(2, true);
+        e.info.sessions[0].laps = None;
+        e.info.sessions[0].time = Some(1200.0);
+        e.tel.player_idx = 1;
+        // Ended by the clock alone (no flags from the game here).
+        e.source = "lmu";
+        let (lead, me) = (99.0f64, 104.0f64);
+        let mut predictions: Vec<(f64, f64)> = vec![];
+        let mut t = 0.0;
+        let mut finished_at = None;
+        while t < 1500.0 && finished_at.is_none() {
+            t += 0.1;
+            e.tel.session_time = t;
+            e.tel.session_time_remain = 1200.0 - t;
+            for (i, lap) in [(0, lead), (1, me)] {
+                // Both start their first lap at the green, at the line.
+                let done = t / lap;
+                place(&mut e, i, done as i32 + 1, (done.fract()) as f32);
+                e.tel.cars[i].lap_completed = done as i32;
+                if done >= 1.0 {
+                    e.tel.cars[i].last_lap = lap as f32;
+                }
+            }
+            e.tick();
+            if (t * 10.0).round() as i64 % 100 == 0 && t > 150.0 && t < 1150.0 {
+                if let Some(left) = fuel::laps_remaining(&crate::topics::race_clock(&e, 1)) {
+                    predictions.push((t / me, left));
+                }
+            }
+            if e.hist[1].finished {
+                finished_at = Some(t / me);
+            }
+        }
+        let end = finished_at.expect("you finished");
+        // The leader: 12.1 laps done at 1200 s, so the flag at 13 (1287 s); you finish the lap you
+        // are on then.
+        assert!((end - (13.0 * lead / me).ceil()).abs() < 0.01, "{end}");
+        for (done, left) in predictions {
+            assert!((done + left - end.round()).abs() < 0.01, "at {done:.2} laps done: {left:.2} to go, finished at {end:.2}");
+        }
     }
 
     #[test]

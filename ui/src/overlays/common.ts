@@ -5,7 +5,7 @@ import * as f from '../lib/format';
 import { columnOn, type SettingDef, type Values } from '../lib/settings';
 import { BADGE_COLORS, classBadge } from '../lib/classBadges';
 import { chip, contrast, type Col } from '../lib/table';
-import type { Driver, Extras } from '../lib/types';
+import type { Driver, Extras, PitCmd } from '../lib/types';
 import type { Units } from '../lib/format';
 
 /** ISO code → flag emoji (rendered by the bundled flag font). Handles GB-SCT style UK nations. */
@@ -660,5 +660,32 @@ export function privateQualifyingSetting(group: string): SettingDef {
     default: true,
     group,
     help: 'In private qualifying each driver is alone on track, so the other cars are left off the relative, track map, radar, spotter, battle box and safety alert. Open qualifying (everyone out together) shows them as usual. The app tells which it is: iRacing by the session (Lone Qualify is private), Le Mans Ultimate by the cars passing through each other, which only happens when they are not really on track together. One switch for all of them (also under General → Display)',
+  };
+}
+
+/** What a pit stop control just did ("Fuel: 42.0 L"), shown for a few seconds. The message
+ *  already there when the overlay opens is not shown. `which`: only these actions. */
+export function pitToast(which?: (action: string) => boolean) {
+  const el = h('div', 'pit-toast');
+  el.hidden = true;
+  let first = true;
+  let timer = 0;
+  return {
+    el,
+    update(c: PitCmd) {
+      if (first) {
+        first = false;
+        return;
+      }
+      if (which && !which(c.action)) return;
+      text(el, c.text);
+      toggle(el, 'bad', !c.ok);
+      el.hidden = false;
+      el.classList.remove('flash');
+      void el.offsetWidth;
+      el.classList.add('flash');
+      clearTimeout(timer);
+      timer = window.setTimeout(() => (el.hidden = true), 3500);
+    },
   };
 }

@@ -4,6 +4,23 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## 1.7.0
+
+### New features
+- Pit stop controls: set up your next stop in iRacing without the black box, from hotkeys or wheel buttons (Settings → Hotkeys → Pit stop: fuel / tyres)
+  - Fuel: the Fuel calculator's amount to the finish (plus extra laps if you want), add more, add less, fill up, fuel on / off; windscreen tear-off and fast repair on / off; clear everything
+  - Tyres: all four, fronts, rears, lefts, rights or each tyre on / off; pressures up and down (the tyres ticked, or all four); next compound
+  - What each press did shows on the Pit strategy overlay, and on the Fuel calculator for fuel, with the fuel set for the stop (ticked when it is enough for the finish)
+  - Auto fuel on / off (iRacing's own auto fuel, through its chat)
+  - How changes reach iRacing: directly (iRacing's pit commands, the default) or through iRacing's chat as pit macros (#fuel 42l), the way a driver would; for chat, iRacing must be the active window
+- Wheel and button box buttons as hotkeys: every hotkey has a 🎮 box next to it; click it and press the button. Any wheel, button box or controller Windows knows, read while the game has the focus
+- SimHub: Settings → App → SimHub installs an Apex Overlays plugin made for your SimHub. Every Apex Overlays action (show / hide, layouts, the pit stop controls) under SimHub's Controls and events, and the fuel calculator and pit stop numbers as SimHub properties for dashboards
+- Other apps on this PC (Stream Deck and the like) can run any action with a web request (`POST http://127.0.0.1:<port>/api/action/<id>`, the list at `/api/actions`) and read the numbers at `/api/external`
+
+### Fixes
+- Fuel calculator, races over a set number of laps: it counted one lap too few to go (the lap you are on was taken as done), so the fuel to the finish was a lap short and only the safety margin covered it
+- Fuel calculator, pit window with two or more stops to go: it opened after it closed. It now opens once the full tanks left after the next stop reach the finish
+
 ## 1.6.3
 
 ### Fixes

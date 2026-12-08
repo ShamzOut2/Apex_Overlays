@@ -272,6 +272,8 @@ pub struct Telemetry {
     pub pit_sv_pressures: [f32; 4],
     pub pit_sv_compound: i32,
     pub fast_repairs_used: i32,
+    /// iRacing's auto fuel is on (dpFuelAutoFillActive).
+    pub auto_fuel: bool,
     /// Camera group and camera in use (for replays).
     pub cam_group: i32,
     pub cam_camera: i32,
@@ -353,6 +355,7 @@ impl Default for Telemetry {
             pit_sv_pressures: [0.0; 4],
             pit_sv_compound: -1,
             fast_repairs_used: 0,
+            auto_fuel: false,
             cam_group: 0,
             cam_camera: 0,
             cars: vec![CarTel { surface: surface::NOT_IN_WORLD, pct: -1.0, ..Default::default() }; MAX_CARS],

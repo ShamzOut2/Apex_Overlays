@@ -100,6 +100,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/market/{id}", get(market_layout))
         .route("/api/market/preview/{file}", get(market_preview))
         .route("/api/log", get(log_file))
+        .route("/api/actions", get(action_list))
+        .route("/api/action/{id}", axum::routing::post(action))
+        .route("/api/external", get(external))
         .route("/api/licence", get(licence_status).post(licence_set).delete(licence_remove))
         .route("/api/licence/check", axum::routing::post(licence_check))
         .route("/api/team-logo", axum::routing::post(upload_team_logo).layer(axum::extract::DefaultBodyLimit::max(TEAM_LOGO_MAX)))
@@ -138,6 +141,42 @@ async fn licence_check(State(s): State<AppState>) -> Response {
 
 async fn licence_remove(State(s): State<AppState>) -> Response {
     licence_call(s, |l| Ok(l.remove())).await
+}
+
+/// Every action other apps can run (`POST /api/action/<id>`): `[{id, name}]`.
+async fn action_list(s: State<AppState>) -> axum::Json<serde_json::Value> {
+    let list: Vec<serde_json::Value> = s.config.read(crate::actions::all).into_iter().map(|(id, name)| serde_json::json!({ "id": id, "name": name })).collect();
+    axum::Json(serde_json::Value::Array(list))
+}
+
+/// Runs an action for another app on this PC (SimHub, Stream Deck...). Not from web pages:
+/// a request a browser makes for another site carries that site as its Origin.
+async fn action(s: State<AppState>, headers: axum::http::HeaderMap, Path(id): Path<String>) -> Response {
+    if let Some(origin) = headers.get(header::ORIGIN).and_then(|o| o.to_str().ok()) {
+        let local = origin.starts_with("http://127.0.0.1:") || origin.starts_with("http://localhost:");
+        if !local {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+    }
+    if crate::actions::run(&s.hub, &s.config, &id, "action from another app") {
+        StatusCode::NO_CONTENT.into_response()
+    } else {
+        StatusCode::NOT_FOUND.into_response()
+    }
+}
+
+/// The numbers for other apps (`topics::external`): fuel, the pit stop set up, position.
+async fn external(s: State<AppState>) -> Response {
+    let body = {
+        let mut x = s.hub.external.lock().unwrap();
+        x.1 = Some(std::time::Instant::now());
+        if x.0.is_empty() {
+            "{}".to_string()
+        } else {
+            x.0.clone()
+        }
+    };
+    ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")], body).into_response()
 }
 
 async fn log_file(s: State<AppState>) -> Response {
@@ -376,6 +415,9 @@ enum ClientMsg {
         #[serde(default)]
         message: String,
     },
+    /// SimHub: what there is (found, plugin installed), or make and install the plugin.
+    SimhubStatus,
+    SimhubInstall,
     /// Plain-text secrets are masked immediately and never stored.
     SetIracingApi {
         client_id: String,
@@ -516,6 +558,30 @@ fn handle(s: &AppState, m: ClientMsg, subs: &mut HashSet<String>, send_now: &mut
         ClientMsg::Replay { session_num, session_time } => s.hub.command(Command::Replay { session_num, session_time }),
         ClientMsg::SetInteractive { id, value } => s.hub.host(HostEvent::Interactive { id, value }),
         ClientMsg::OpenSettings => s.hub.host(HostEvent::OpenSettings),
+        ClientMsg::SimhubStatus => {
+            let hub = s.hub.clone();
+            std::thread::spawn(move || {
+                hub.publish("simhub", &crate::simhub::status().to_string());
+            });
+        }
+        ClientMsg::SimhubInstall => {
+            let (hub, config, data_dir) = (s.hub.clone(), s.config.clone(), s.data_dir.clone());
+            std::thread::spawn(move || {
+                let mut st = crate::simhub::status();
+                st["busy"] = true.into();
+                hub.publish("simhub", &st.to_string());
+                let result = crate::simhub::install(&data_dir, &config.read(crate::actions::all));
+                let mut st = crate::simhub::status();
+                match result {
+                    Ok(m) => st["message"] = m.into(),
+                    Err(e) => {
+                        log::warn!("simhub: {e}");
+                        st["error"] = e.into();
+                    }
+                }
+                hub.publish("simhub", &st.to_string());
+            });
+        }
         ClientMsg::OpenLogs => s.hub.host(HostEvent::OpenFolder { path: crate::logging::dir(&s.data_dir) }),
         ClientMsg::OpenUrl { url } => {
             if crate::market::may_open(&url) {

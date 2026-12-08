@@ -1,0 +1,355 @@
+//! SimHub: a plugin that puts Apex Overlays in SimHub, made on this PC.
+//!
+//! The plugin's source is written here and compiled with the C# compiler that comes with
+//! Windows (.NET Framework), against the SimHub this PC has, then copied into SimHub's folder.
+//! In SimHub it gives:
+//! - every Apex Overlays action (hotkeys, pit stop controls) under Controls and events, to put
+//!   on any button SimHub knows: it calls `POST /api/action/<id>`;
+//! - the numbers from `/api/external` (fuel, the pit stop set up...) as SimHub properties
+//!   (`ApexOverlays.Fuel.ToAdd`), for dashboards on wheel screens and phones.
+
+use std::path::{Path, PathBuf};
+
+/// The plugin's file in SimHub's folder.
+pub const PLUGIN_DLL: &str = "ApexOverlays.SimHub.dll";
+
+/// The properties (see `topics::external`).
+pub const PROPERTIES: &[&str] = &[
+    "Connected",
+    "Game",
+    "Imperial",
+    "Position",
+    "ClassPosition",
+    "Lap",
+    "Fuel.Level",
+    "Fuel.Capacity",
+    "Fuel.PerLap",
+    "Fuel.LastLap",
+    "Fuel.LapsInTank",
+    "Fuel.LapsToGo",
+    "Fuel.ToFinish",
+    "Fuel.ToAdd",
+    "Fuel.Stops",
+    "Fuel.SavePerLap",
+    "Fuel.WindowOpensLap",
+    "Pit.Available",
+    "Pit.FuelOn",
+    "Pit.FuelAdd",
+    "Pit.FuelAfterStop",
+    "Pit.TyreLF",
+    "Pit.TyreRF",
+    "Pit.TyreLR",
+    "Pit.TyreRR",
+    "Pit.PressureLF",
+    "Pit.PressureRF",
+    "Pit.PressureLR",
+    "Pit.PressureRR",
+    "Pit.Compound",
+    "Pit.TearOff",
+    "Pit.FastRepair",
+    "Pit.AutoFuel",
+    "Pit.RepairTime",
+    "Pit.Message",
+];
+
+/// The file the app writes its web address's port to, for the plugin (it can change when the
+/// configured port is taken).
+pub const PORT_FILE: &str = "api-port.txt";
+
+fn cs_string(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// The plugin's C# source (C# 5: the compiler that comes with Windows).
+pub fn plugin_source(actions: &[(String, String)], data_dir: &Path) -> String {
+    let props = PROPERTIES.iter().map(|p| cs_string(p)).collect::<Vec<_>>().join(", ");
+    let acts = actions.iter().map(|(id, _)| cs_string(id)).collect::<Vec<_>>().join(", ");
+    let port_file = cs_string(&data_dir.join(PORT_FILE).to_string_lossy());
+    format!(
+        r#"// Apex Overlays for SimHub. Made by Apex Overlays on this PC; made again from its settings.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Threading;
+using System.Web.Script.Serialization;
+using GameReaderCommon;
+using SimHub.Plugins;
+
+namespace ApexOverlaysSimHub
+{{
+    [PluginDescription("Apex Overlays: its actions (hotkeys, pit stop controls) for your buttons, its fuel and pit stop numbers as properties")]
+    [PluginAuthor("Apex Labs")]
+    [PluginName("Apex Overlays")]
+    public class ApexOverlays : IPlugin, IDataPlugin
+    {{
+        static readonly string[] Properties = new string[] {{ {props} }};
+        static readonly string[] Actions = new string[] {{ {acts} }};
+        const string PortFile = {port_file};
+
+        readonly object gate = new object();
+        Dictionary<string, object> values = new Dictionary<string, object>();
+        volatile bool running;
+
+        public PluginManager PluginManager {{ get; set; }}
+
+        static string Address()
+        {{
+            int port = 8182;
+            try {{ port = int.Parse(File.ReadAllText(PortFile).Trim()); }} catch {{ }}
+            return "http://127.0.0.1:" + port;
+        }}
+
+        object Get(string name)
+        {{
+            lock (gate)
+            {{
+                object v;
+                return values.TryGetValue(name, out v) ? v : null;
+            }}
+        }}
+
+        static void Run(string id)
+        {{
+            ThreadPool.QueueUserWorkItem(delegate
+            {{
+                try
+                {{
+                    var req = (HttpWebRequest)WebRequest.Create(Address() + "/api/action/" + id);
+                    req.Method = "POST";
+                    req.ContentLength = 0;
+                    req.Timeout = 2000;
+                    using (req.GetResponse()) {{ }}
+                }}
+                catch {{ }}
+            }});
+        }}
+
+        void Poll()
+        {{
+            var json = new JavaScriptSerializer();
+            while (running)
+            {{
+                try
+                {{
+                    var req = (HttpWebRequest)WebRequest.Create(Address() + "/api/external");
+                    req.Timeout = 1000;
+                    using (var res = req.GetResponse())
+                    using (var r = new StreamReader(res.GetResponseStream()))
+                    {{
+                        var v = json.DeserializeObject(r.ReadToEnd()) as Dictionary<string, object>;
+                        if (v != null) lock (gate) values = v;
+                    }}
+                }}
+                catch
+                {{
+                    lock (gate) values = new Dictionary<string, object>();
+                    Thread.Sleep(2000);
+                }}
+                Thread.Sleep(200);
+            }}
+        }}
+
+        public void Init(PluginManager pluginManager)
+        {{
+            foreach (var p in Properties)
+            {{
+                var name = p;
+                this.AttachDelegate(name, () => Get(name));
+            }}
+            foreach (var a in Actions)
+            {{
+                var id = a;
+                this.AddAction(id, (m, b) => Run(id));
+            }}
+            running = true;
+            var t = new Thread(Poll);
+            t.IsBackground = true;
+            t.Name = "Apex Overlays";
+            t.Start();
+        }}
+
+        public void DataUpdate(PluginManager pluginManager, ref GameData data) {{ }}
+
+        public void End(PluginManager pluginManager)
+        {{
+            running = false;
+        }}
+    }}
+}}
+"#
+    )
+}
+
+/// SimHub's folder: from the running SimHub, the SIMHUB_INSTALL_PATH variable, or where its
+/// installer puts it.
+pub fn find_simhub() -> Option<PathBuf> {
+    let ok = |p: &Path| p.join("SimHub.Plugins.dll").is_file();
+    let mut candidates: Vec<PathBuf> = vec![];
+    let mut sys = sysinfo::System::new();
+    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    for p in sys.processes().values() {
+        if p.name().to_string_lossy().eq_ignore_ascii_case("SimHubWPF.exe") {
+            if let Some(dir) = p.exe().and_then(|e| e.parent()) {
+                candidates.push(dir.to_path_buf());
+            }
+        }
+    }
+    if let Some(p) = std::env::var_os("SIMHUB_INSTALL_PATH") {
+        candidates.push(PathBuf::from(p));
+    }
+    for var in ["ProgramFiles(x86)", "ProgramFiles"] {
+        if let Some(p) = std::env::var_os(var) {
+            candidates.push(PathBuf::from(p).join("SimHub"));
+        }
+    }
+    candidates.push(PathBuf::from(r"C:\Program Files (x86)\SimHub"));
+    candidates.into_iter().find(|p| ok(p))
+}
+
+/// Is SimHub running (it loads plugins when it starts, and keeps their files open)?
+pub fn simhub_running() -> bool {
+    let mut sys = sysinfo::System::new();
+    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    sys.processes().values().any(|p| p.name().to_string_lossy().eq_ignore_ascii_case("SimHubWPF.exe"))
+}
+
+/// What the settings page shows: SimHub found, the plugin installed.
+pub fn status() -> serde_json::Value {
+    let dir = find_simhub();
+    let installed = dir.as_ref().is_some_and(|d| d.join(PLUGIN_DLL).is_file());
+    serde_json::json!({
+        "found": dir.is_some(),
+        "folder": dir.map(|d| d.display().to_string()),
+        "installed": installed,
+        "running": simhub_running(),
+    })
+}
+
+/// The missing reference a C# compiler error asks for (CS0012: "You must add a reference to
+/// assembly 'PresentationCore, Version=...'").
+#[cfg_attr(not(windows), allow(dead_code))]
+fn missing_reference(out: &str) -> Vec<String> {
+    out.lines().filter(|l| l.contains("CS0012")).filter_map(|l| l.split("assembly '").nth(1)?.split([',', '\'']).next().map(str::to_string)).collect()
+}
+
+/// Makes the plugin and puts it in SimHub's folder. Ok: what to tell the user.
+#[cfg(windows)]
+pub fn install(data_dir: &Path, actions: &[(String, String)]) -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    const NO_WINDOW: u32 = 0x0800_0000;
+    let simhub = find_simhub().ok_or("SimHub was not found. Install SimHub (or start it) and try again.")?;
+    let windir = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    let fw = windir.join(r"Microsoft.NET\Framework64\v4.0.30319");
+    let fw = if fw.join("csc.exe").is_file() { fw } else { windir.join(r"Microsoft.NET\Framework\v4.0.30319") };
+    let csc = fw.join("csc.exe");
+    if !csc.is_file() {
+        return Err("The C# compiler that comes with Windows (.NET Framework 4) was not found.".into());
+    }
+    let work = data_dir.join("simhub");
+    std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
+    let src = work.join("ApexOverlays.SimHub.cs");
+    std::fs::write(&src, plugin_source(actions, data_dir)).map_err(|e| e.to_string())?;
+    let out = work.join(PLUGIN_DLL);
+    let mut refs: Vec<PathBuf> = vec![
+        simhub.join("SimHub.Plugins.dll"),
+        simhub.join("GameReaderCommon.dll"),
+        fw.join("System.Web.Extensions.dll"),
+        fw.join("WPF").join("PresentationCore.dll"),
+        fw.join("WPF").join("PresentationFramework.dll"),
+        fw.join("WPF").join("WindowsBase.dll"),
+        fw.join("System.Xaml.dll"),
+    ];
+    let mut log = String::new();
+    // Compiled; when the compiler asks for another of SimHub's (or Windows') libraries, again with it.
+    for _ in 0..12 {
+        let mut cmd = std::process::Command::new(&csc);
+        cmd.arg("/nologo").arg("/target:library").arg("/optimize+").arg(format!("/out:{}", out.display()));
+        for r in refs.iter().filter(|r| r.is_file()) {
+            cmd.arg(format!("/reference:{}", r.display()));
+        }
+        cmd.arg(&src).creation_flags(NO_WINDOW);
+        let res = cmd.output().map_err(|e| format!("Could not run the C# compiler: {e}"))?;
+        log = String::from_utf8_lossy(&res.stdout).into_owned() + &String::from_utf8_lossy(&res.stderr);
+        if res.status.success() {
+            break;
+        }
+        let more: Vec<PathBuf> = missing_reference(&log)
+            .into_iter()
+            .flat_map(|name| [simhub.join(format!("{name}.dll")), fw.join(format!("{name}.dll")), fw.join("WPF").join(format!("{name}.dll"))])
+            .filter(|p| p.is_file() && !refs.contains(p))
+            .collect();
+        if more.is_empty() {
+            log::warn!("simhub: the plugin did not compile:\n{log}");
+            return Err(format!(
+                "The plugin did not compile against this SimHub (the log has the details): {}",
+                log.lines().find(|l| l.contains("error")).unwrap_or("").trim()
+            ));
+        }
+        refs.extend(more);
+    }
+    if !out.is_file() {
+        return Err(format!("The plugin did not compile: {}", log.trim()));
+    }
+    let dest = simhub.join(PLUGIN_DLL);
+    if std::fs::copy(&out, &dest).is_err() {
+        if simhub_running() && dest.is_file() {
+            return Err("SimHub has the plugin open: close SimHub, then install again.".into());
+        }
+        // SimHub's folder is under Program Files: copied with Windows' permission prompt.
+        let ps = format!(
+            "Start-Process -FilePath cmd.exe -ArgumentList '/c copy /y \"{}\" \"{}\"' -Verb RunAs -Wait -WindowStyle Hidden",
+            out.display(),
+            dest.display()
+        );
+        let _ = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &ps]).creation_flags(NO_WINDOW).status();
+        if !dest.is_file() || std::fs::read(&dest).ok() != std::fs::read(&out).ok() {
+            return Err("The plugin could not be copied into SimHub's folder (Windows' permission was not given).".into());
+        }
+    }
+    log::info!("simhub: plugin installed in {}", simhub.display());
+    Ok(if simhub_running() {
+        "Installed. Restart SimHub: it asks to enable the new plugin, say yes.".into()
+    } else {
+        "Installed. Start SimHub: it asks to enable the new plugin, say yes.".into()
+    })
+}
+
+#[cfg(not(windows))]
+pub fn install(_data_dir: &Path, _actions: &[(String, String)]) -> Result<String, String> {
+    Err("SimHub runs on Windows.".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_has_the_actions_and_properties() {
+        let src = plugin_source(
+            &[("fuelAdd".into(), "Fuel: add more".into()), ("layout:a\"b".into(), "x".into())],
+            Path::new(r"C:\Users\Me\AppData\Roaming\Apex Overlays"),
+        );
+        assert!(src.contains(r#""fuelAdd", "layout:a\"b""#), "{src}");
+        assert!(src.contains(r#""Fuel.ToAdd""#) && src.contains(r#""Pit.Message""#));
+        assert!(src.contains(r#"C:\\Users\\Me\\AppData\\Roaming\\Apex Overlays"#) && src.contains("api-port.txt"), "{src}");
+        // C# 5 (the compiler that comes with Windows): no string interpolation or `=>` members.
+        assert!(!src.contains("$\"") && !src.contains("?."));
+        assert_eq!(src.matches('{').count(), src.matches('}').count());
+    }
+
+    #[test]
+    fn missing_references_from_compiler_errors() {
+        let out = "x.cs(1,1): error CS0012: The type 'System.Windows.Media.ImageSource' is defined in an assembly that is not referenced. You must add a reference to assembly 'PresentationCore, Version=4.0.0.0, Culture=neutral'.\nother line";
+        assert_eq!(missing_reference(out), vec!["PresentationCore".to_string()]);
+    }
+
+    #[test]
+    fn every_property_is_published() {
+        let e = crate::engine::Engine::new(crate::config::Config::default(), None);
+        let v = crate::topics::external(&e);
+        for p in PROPERTIES.iter().filter(|p| **p != "Pit.Message") {
+            assert!(v.get(*p).is_some(), "{p}");
+        }
+    }
+}

@@ -24,6 +24,13 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 Share your overlay layout with everyone: in the app, **Layout Market → Share my layout**. It opens a
 "Share a layout" issue here; once submitted, it is checked and listed in the app in a minute or two.
 
+## Wheel buttons, SimHub and Stream Deck
+
+- **Wheel and button box buttons**: every hotkey under **Settings → General → Hotkeys** has a 🎮 box next to it. Click it and press the button.
+- **Pit stop controls (iRacing)**: hotkeys and buttons that set up your next stop without the black box: fuel (the Fuel calculator's amount, more, less, fill up, on / off), tyres (all, fronts, rears, sides, each one, pressures, compound), tear-off and fast repair.
+- **SimHub**: **Settings → General → App → SimHub → Install the SimHub plugin**. Then start SimHub and enable *Apex Overlays*. Its actions are under *Controls and events*, its numbers are the `ApexOverlays.*` properties.
+- **Stream Deck and other apps**: send `POST http://127.0.0.1:8182/api/action/<id>` (the ids: `http://127.0.0.1:8182/api/actions`). The numbers: `http://127.0.0.1:8182/api/external`.
+
 ## Licence
 
 Apex Overlays is proprietary software, licensed, not sold: see [LICENSE.txt](LICENSE.txt). It may not be

@@ -4,10 +4,10 @@ import * as f from '../lib/format';
 import { commonFor, merge, type SettingDef, SHOW_WHEN, type Values, showWhenOf, type TrackValues, trackValue } from '../lib/settings';
 import { essentials, isFolded, masterOf, type SettingNode, sectionOf, setFolded, type Tab, TABS, tabOf, tree } from './sections';
 import { applyUiTheme, PRESETS, THEME, themeValues } from '../lib/theme';
-import type { OverlayInstance, Player, SavedLayout, ScreenMonitor } from '../lib/types';
+import type { OverlayInstance, Player, SavedLayout, ScreenMonitor, SimhubState } from '../lib/types';
 import { byKind, hiddenKind, OVERLAYS } from '../overlays/registry';
 import { CHOICES, field, form } from './form';
-import { hotkeyInput } from './hotkey';
+import { buttonInput, hotkeyInput } from './hotkey';
 import { releaseHistory } from './releaseNotes';
 import { STATS } from '../lib/monitorStats';
 import { client, download, fetchOnce, listen, save, state, uid, upload } from './state';
@@ -2035,6 +2035,86 @@ function logViewer(): { el: HTMLElement; toggle: () => void } {
   };
 }
 
+/** The pit stop actions: id, name, group, what it does. */
+const PIT_ACTIONS: [string, string, 'fuel' | 'tyres', string][] = [
+  ['fuelPlan', 'Fuel: the calculator’s amount', 'fuel', 'Sets the fuel to add to what the Fuel calculator says gets you to the finish'],
+  ['fuelAdd', 'Fuel: add more', 'fuel', ''],
+  ['fuelRemove', 'Fuel: add less', 'fuel', 'Down to none: fuel unticked'],
+  ['fuelFull', 'Fuel: fill up', 'fuel', ''],
+  ['fuelToggle', 'Fuel: on / off', 'fuel', 'Ticks or unticks refuelling, keeping the amount'],
+  ['autoFuelToggle', 'Auto fuel: on / off', 'fuel', 'iRacing’s own auto fuel. Sent through iRacing’s chat, so iRacing must be the active window'],
+  ['tearoffToggle', 'Windscreen tear-off: on / off', 'fuel', ''],
+  ['fastRepairToggle', 'Fast repair: on / off', 'fuel', ''],
+  ['pitClear', 'Clear everything', 'fuel', 'Unticks fuel, tyres, tear-off and fast repair'],
+  ['tyresAll', 'Tyres: all four on / off', 'tyres', ''],
+  ['tyresFront', 'Tyres: fronts on / off', 'tyres', ''],
+  ['tyresRear', 'Tyres: rears on / off', 'tyres', ''],
+  ['tyresLeft', 'Tyres: lefts on / off', 'tyres', 'For ovals: the left side'],
+  ['tyresRight', 'Tyres: rights on / off', 'tyres', 'For ovals: the right side'],
+  ['tyreLF', 'Tyre: left front on / off', 'tyres', ''],
+  ['tyreRF', 'Tyre: right front on / off', 'tyres', ''],
+  ['tyreLR', 'Tyre: left rear on / off', 'tyres', ''],
+  ['tyreRR', 'Tyre: right rear on / off', 'tyres', ''],
+  ['pressureUp', 'Tyre pressures up', 'tyres', ''],
+  ['pressureDown', 'Tyre pressures down', 'tyres', ''],
+  ['compoundNext', 'Tyre compound: next', 'tyres', 'Dry, wet… for cars with more than one'],
+];
+
+/** Which wheels and button boxes the app reads (their buttons can be hotkeys). */
+function controllersNote(): HTMLElement {
+  const p = h('p', 'dim small');
+  const draw = () => {
+    const list = state.controllers ?? [];
+    text(
+      p,
+      list.length
+        ? `Wheel buttons: click 🎮 next to a hotkey, then press the button. Found: ${list.map((d) => d.name).join(', ')}.`
+        : 'Wheel buttons: click 🎮 next to a hotkey, then press a button on your wheel or button box (plug it in first; the desktop app on Windows reads them).',
+    );
+  };
+  listen((t) => {
+    if (t === 'controllers' && p.isConnected) draw();
+  });
+  draw();
+  return p;
+}
+
+/** SimHub: the Apex Overlays plugin, made and installed on this PC. */
+function simhubCard(): HTMLElement {
+  const st = h('p', '');
+  const msg = h('p', 'small');
+  const btn = button('Install the SimHub plugin', () => {
+    client.send({ op: 'simhubInstall' });
+    text(msg, 'Making the plugin…');
+  });
+  const draw = () => {
+    const s = (state as Record<string, unknown>).simhub as SimhubState | undefined;
+    if (!s) return text(st, 'Looking for SimHub…');
+    text(st, !s.found ? 'SimHub not found on this PC.' : s.installed ? `Plugin installed in ${s.folder}.` : `SimHub found in ${s.folder}. The plugin is not installed yet.`);
+    btn.disabled = !s.found || !!s.busy;
+    text(btn, s.installed ? 'Update the SimHub plugin' : 'Install the SimHub plugin');
+    msg.className = `small ${s.error ? 'bad' : s.message ? 'good' : 'dim'}`;
+    text(msg, s.busy ? 'Making the plugin…' : (s.error ?? s.message ?? ''));
+  };
+  listen((t) => {
+    if (t === 'simhub' && st.isConnected) draw();
+  });
+  client.send({ op: 'simhubStatus' });
+  draw();
+  return card(
+    'SimHub',
+    h(
+      'p',
+      'dim',
+      'The Apex Overlays plugin for SimHub: every Apex Overlays action (show / hide, layouts, the pit stop controls) under SimHub’s Controls and events for any button SimHub knows, and the fuel calculator and pit stop numbers as SimHub properties (ApexOverlays.Fuel.ToAdd, ApexOverlays.Pit.FuelAdd…) for dashboards on your wheel or phone.',
+    ),
+    h('p', 'dim small', 'It is made on this PC for the SimHub you have. Windows asks once for permission to put it in SimHub’s folder; then start SimHub and say yes to the new plugin. Install it again after adding layouts or overlays, to give them actions too.'),
+    st,
+    btn,
+    msg,
+  );
+}
+
 /** Where the log file is, to open its folder or copy it for a bug report. */
 function logsCard(): HTMLElement {
   const where = h('code', '', '…');
@@ -2285,6 +2365,12 @@ const generalPage: Page = {
     // One entry per hotkey setting (Show / hide all appears on two tabs but is one hotkey).
     const hots = new Map<string, { label: string; get: () => string }>();
     const warns: [HTMLElement, () => string][] = [];
+    // The action each row runs (the same for its wheel button).
+    const actionOf = (id: string) =>
+      ({ edit: 'toggleEdit', visibility: 'toggleVisibility', next: 'nextLayout', recentre: 'vrRecenter', bookmark: 'bookmark', rival: 'rival' })[id] ??
+      id.replace(/^layout-/, 'layout:').replace(/^overlay-/, 'overlay:').replace(/^pit-/, '');
+    hk.buttons ??= {};
+    hk.pit ??= {};
     const hotRow = (id: string, label: string, get: () => string, set: (v: string) => void, def = '', sub = '', twice = false): Item => {
       hots.set(id, { label, get });
       const row = h('div', 'field hotkey-row');
@@ -2295,21 +2381,30 @@ const generalPage: Page = {
       warn.hidden = true;
       lab.append(warn);
       warns.push([warn, get]);
-      row.append(
-        lab,
+      const action = actionOf(id);
+      const keys = h('span', 'hotkey-pair');
+      keys.append(
         hotkeyInput(get() ?? '', (v) => {
           set(v);
           save(true);
           if (twice) rerender();
           else refresh();
         }),
+        buttonInput(hk.buttons![action] ?? '', (v) => {
+          if (v) hk.buttons![action] = v;
+          else delete hk.buttons![action];
+          save(true);
+          refresh();
+        }),
       );
+      row.append(lab, keys);
       return {
         el: dotted(row),
         hot: { get },
-        changed: () => (get() ?? '') !== def,
+        changed: () => (get() ?? '') !== def || !!hk.buttons![action],
         reset: () => {
           set(def);
+          delete hk.buttons![action];
           save(true);
           rerender();
         },
@@ -2458,7 +2553,65 @@ const generalPage: Page = {
 
     // Hotkeys.
     const layouts = cfg.layouts ?? [];
-    section('Hotkeys', 'hk-overlays', 'Overlays', [editHot(), visHot()]);
+    section('Hotkeys', 'hk-overlays', 'Overlays', [editHot(), visHot()], [controllersNote()]);
+    // Pit stop controls: the black box from hotkeys and wheel buttons (iRacing).
+    cfg.pitControls ??= { fuelStep: 1, pressureStep: 6.9, planExtraLaps: 0, method: 'direct' };
+    cfg.pitControls.method ??= 'direct';
+    const pitVals = cfg.pitControls as unknown as Values;
+    const pitField = (d: SettingDef): Item => ({
+      el: dotted(field(d, pitVals, () => save())),
+      changed: () => pitVals[d.key] !== d.default,
+      reset: () => {
+        pitVals[d.key] = d.default;
+        save(true);
+        rerender();
+      },
+    });
+    const pitRows = (group: string) =>
+      PIT_ACTIONS.filter((a) => a[2] === group).map(([id, name, , sub]) =>
+        hotRow(
+          `pit-${id}`,
+          name,
+          () => hk.pit![id] ?? '',
+          (v) => {
+            if (v) hk.pit![id] = v;
+            else delete hk.pit![id];
+          },
+          '',
+          sub,
+        ),
+      );
+    const pitIntro = (what: string) =>
+      h('p', 'dim small', `Set up your next stop without the black box: ${what}. iRacing, in the car. What each press did shows on the Pit strategy overlay (and the Fuel calculator for fuel).`);
+    section(
+      'Hotkeys',
+      'hk-fuel',
+      'Pit stop: fuel',
+      [
+        pitField({
+          key: 'method',
+          label: 'How changes reach iRacing',
+          type: 'select',
+          default: 'direct',
+          options: [
+            ['direct', 'Directly (recommended)'],
+            ['chat', 'Through iRacing’s chat (pit macros)'],
+          ],
+          help: 'Directly: iRacing’s own pit commands, whatever window is active. Chat: typed into iRacing’s chat as pit macros (#fuel 42l), the way a driver would; iRacing must be the active window. Try chat if a change does not show in the black box',
+        }),
+        ...pitRows('fuel'),
+        pitField({ key: 'fuelStep', label: 'Fuel per press (add more / less)', type: 'number', default: 1, min: 0.1, max: 50, step: 0.1, unit: 'L', help: '1 US gallon = 3.79 L' }),
+        pitField({ key: 'planExtraLaps', label: 'Extra on top of the calculator’s amount', type: 'number', default: 0, min: 0, max: 10, step: 0.1, unit: 'laps', help: 'Laps of fuel added to “the calculator’s amount” (its safety margin is already in it)' }),
+      ],
+      [pitIntro('fuel, tear-off and fast repair')],
+    );
+    section(
+      'Hotkeys',
+      'hk-tyres',
+      'Pit stop: tyres',
+      [...pitRows('tyres'), pitField({ key: 'pressureStep', label: 'Pressure per press', type: 'number', default: 6.9, min: 0.5, max: 30, step: 0.1, unit: 'kPa', help: '6.9 kPa = 1 psi. Up / down changes the tyres ticked, or all four when none are' })],
+      [pitIntro('which tyres to change, their pressures and the compound')],
+    );
     section(
       'Hotkeys',
       'hk-layouts',
@@ -2572,6 +2725,7 @@ const generalPage: Page = {
       }),
       danger,
     ]);
+    section('App', 'simhub', 'SimHub', [], cardBody(simhubCard()));
     section('App', 'logs', 'Logs', [], cardBody(logsCard()));
 
     // Tabs, search, "Set only" (hotkeys) and "Changed only".

@@ -2,7 +2,8 @@ import { h, show, style, text, toggle } from '../lib/dom';
 import * as f from '../lib/format';
 import type { OverlayDef } from '../lib/overlay';
 import { onColor } from '../lib/theme';
-import type { Fuel, Session } from '../lib/types';
+import type { Fuel, PitCmd, PitPlan, Session } from '../lib/types';
+import { pitToast } from './common';
 
 /** Extra details, shown under the main figures in the same style: key, label, on by default. */
 const EXTRAS: [string, string, string, boolean][] = [
@@ -32,7 +33,7 @@ export const fuel: OverlayDef = {
   name: 'Fuel calculator',
   description:
     'Laps of fuel left against laps to go: cyan when you make it, amber when close, red with how much to add. Plus use per lap, stops and the pit window.',
-  topics: ['fuel', 'session'],
+  topics: ['fuel', 'session', 'pitplan', 'pitcmd'],
   size: [340, 210],
   commonDefaults: { autoHeight: true },
   settings: [
@@ -89,6 +90,14 @@ export const fuel: OverlayDef = {
     { key: 'lineColor', label: 'Finish line on the bar', type: 'color', default: '#ffffff', group: 'Colours' },
     { key: 'segments', when: (v) => v.showGauge !== false && full(v), label: 'Bar segments', type: 'number', default: 20, min: 6, max: 40, group: 'Bar', help: 'One lap per segment, more laps per segment in long races' },
     { key: 'compactSegments', when: (v) => v.showGauge !== false && !full(v), label: 'Bar segments', type: 'number', default: 12, min: 4, max: 30, group: 'Bar' },
+    {
+      key: 'showBox',
+      label: 'Fuel set for the pit stop (iRacing)',
+      type: 'bool',
+      default: true,
+      group: 'Layout',
+      help: 'What the black box will put in, ticked green when it is enough for the finish. The fuel pit stop hotkeys and wheel buttons (Settings → Hotkeys) change it, and what each press did shows here',
+    },
     { key: 'decimals', label: 'Decimals per lap', type: 'number', default: 2, min: 0, max: 3, group: 'Format' },
   ],
   create(root, ctx) {
@@ -202,6 +211,23 @@ export const fuel: OverlayDef = {
       show(hist, !!s.showHistory);
       root.append(top, main, bar, coach, row, more, raceRow, hist);
     }
+    // The black box: fuel set for the stop, and what the pit stop controls just did.
+    const box = h('div', 'fl-box');
+    const boxVal = h('span', 'fl-box-val');
+    box.append(label('PIT STOP'), boxVal);
+    box.hidden = true;
+    const toast = pitToast((a) => /^(fuel|autoFuel|tearoff|fastRepair|pitClear)/.test(a));
+    root.append(box, toast.el);
+    let plan: PitPlan | null = null;
+    let toAdd: number | null = null;
+    const drawBox = () => {
+      box.hidden = s.showBox === false || !plan?.available;
+      if (box.hidden || !plan) return;
+      const enough = toAdd == null || !plan.fuel ? null : plan.fuelFits >= toAdd - 0.05;
+      text(boxVal, plan.fuel && plan.fuelAdd > 0 ? `+${f.fuel(plan.fuelFits, u()).toFixed(1)} ${f.fuelUnit(u())}${enough == null ? '' : enough ? ' ✓' : ` (needs +${f.fuel(toAdd!, u()).toFixed(1)})`}` : 'NO FUEL');
+      toggle(box, 'enough', enough === true);
+      toggle(box, 'short', enough === false);
+    };
 
     const vol = (l: number | null | undefined, d = dec) => (l == null ? '–' : `${f.fuel(l, u()).toFixed(d)} ${f.fuelUnit(u())}`);
     const signed = (l: number, withUnit: boolean) => {
@@ -219,8 +245,15 @@ export const fuel: OverlayDef = {
           if (extras.estLaps) text(extras.estLaps.v, est == null ? '–' : `~${est.toFixed(s.estDecimals as number)}`);
           return;
         }
+        if (topic === 'pitcmd') return toast.update(data as PitCmd);
+        if (topic === 'pitplan') {
+          plan = data as PitPlan;
+          return drawBox();
+        }
         if (topic !== 'fuel') return;
         const d = data as Fuel;
+        toAdd = d.fuelToAdd ?? null;
+        drawBox();
         const perLap = d.perLapAvg;
         const inTank = d.lapsInTank;
         const toGo = d.lapsRemaining;

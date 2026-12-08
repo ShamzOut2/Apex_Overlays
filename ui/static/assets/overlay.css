@@ -1091,3 +1091,15 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .panel.modern .class-head::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--class, var(--accent)) 60%, transparent), transparent); }
 .panel.modern .class-name { padding: 0.12em 0.85em 0.08em; background: var(--class, var(--accent)); color: var(--class-fg, var(--text)); font-family: var(--fig); font-size: 0.95em; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1.2; text-shadow: none; clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
 .panel.modern .class-head .info { font-size: 0.8em; }
+
+/* Pit stop controls: what a hotkey or wheel button just changed, and the fuel set for the stop. */
+.pit-toast { margin-top: 0.35em; padding: 0.3em 0.6em; border-radius: 6px; font-weight: 700; text-align: center; background: color-mix(in srgb, #3ddc84 22%, rgba(0, 0, 0, 0.5)); color: #fff; }
+.pit-toast.bad { background: color-mix(in srgb, #ff5a3c 30%, rgba(0, 0, 0, 0.5)); }
+.pit-toast[hidden] { display: none; }
+.pit-toast.flash { animation: pit-toast-in 0.25s ease-out; }
+@keyframes pit-toast-in { from { transform: scale(0.92); opacity: 0.3; } to { transform: none; opacity: 1; } }
+.fl-box { display: flex; align-items: baseline; justify-content: space-between; gap: 0.6em; margin-top: 0.3em; }
+.fl-box[hidden] { display: none; }
+.fl-box-val { font-weight: 700; font-variant-numeric: tabular-nums; }
+.fl-box.enough .fl-box-val { color: var(--fl-ok, #3dd6f5); }
+.fl-box.short .fl-box-val { color: var(--fl-short, #ff5a3c); }

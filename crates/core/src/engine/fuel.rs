@@ -285,6 +285,7 @@ pub struct RaceClock {
     pub laps_total: Option<i32>,
     /// Seconds left in a timed session.
     pub time_remaining: Option<f64>,
+    /// Laps done (completed laps and the share of the one under way), the leader's and yours.
     pub leader_progress: f64,
     pub leader_lap: f32,
     pub player_progress: f64,
@@ -360,7 +361,8 @@ pub fn plan(level: f32, capacity: f32, per_lap: f32, laps_left: f32, margin_laps
         stops,
         laps_per_tank,
         target_per_lap: if laps_left > 0.0 { level / (laps_left + margin_laps) } else { 0.0 },
-        window_opens_in: (laps_left + margin_laps - laps_per_tank).max(0.0),
+        // The next stop can come once the stops left after it, each a full tank, reach the end.
+        window_opens_in: (laps_left + margin_laps - laps_per_tank * stops.max(1) as f32).max(0.0),
         window_closes_in: level / per_lap,
     }
 }
@@ -428,6 +430,28 @@ mod tests {
         }
         assert!((h.get(&key).unwrap().per_lap - 2.5).abs() < 0.05);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn plan_numbers() {
+        // 30 laps to go + 1 margin at 3 L a lap: 93 L needed, 20 L in a 60 L tank.
+        let p = plan(20.0, 60.0, 3.0, 30.0, 1.0);
+        assert_eq!(p.stops, 2);
+        assert!((p.fuel_to_finish - 93.0).abs() < 1e-4);
+        // The next stop fills the tank (73 L short, only 40 L fit).
+        assert!((p.fuel_to_add - 40.0).abs() < 1e-4);
+        assert!((p.laps_per_tank - 20.0).abs() < 1e-4);
+        // Dry in 6.67 laps; two full tanks after the next stop reach the end from any lap.
+        assert!((p.window_closes_in - 20.0 / 3.0).abs() < 1e-4);
+        assert_eq!(p.window_opens_in, 0.0);
+        // One stop: from when one full tank reaches the end.
+        let p = plan(20.0, 60.0, 3.0, 25.0, 1.0);
+        assert_eq!(p.stops, 1);
+        assert!((p.window_opens_in - 6.0).abs() < 1e-4);
+        assert!((p.fuel_to_add - 40.0).abs() < 1e-4);
+        // Enough: no stop.
+        let p = plan(60.0, 60.0, 3.0, 15.0, 1.0);
+        assert_eq!((p.stops, p.fuel_to_add), (0, 0.0));
     }
 
     #[test]
