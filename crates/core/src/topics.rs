@@ -2513,6 +2513,70 @@ pub struct PitPlanOut {
     pub opt_repair: f32,
 }
 
+/// The numbers other apps (SimHub, Stream Deck) read from `/api/external`: one flat object,
+/// fuel in litres, pressures in kPa, times in seconds. Names are the SimHub property names.
+pub fn external(e: &Engine) -> serde_json::Value {
+    use serde_json::json;
+    let f = fuel_out(e);
+    let p = pit_plan(e);
+    let me = usize::try_from(e.tel.player_idx).ok();
+    let row = me.and_then(|i| e.order.iter().find(|r| r.idx == i));
+    let r1 = |v: Option<f32>| v.map(|x| round(x, 1));
+    json!({
+        "Connected": e.connected,
+        "Game": e.source,
+        "Imperial": units(e) == "imperial",
+        "Position": row.map(|r| r.pos),
+        "ClassPosition": row.map(|r| r.class_pos),
+        "Lap": e.tel.lap,
+        "Fuel.Level": round(f.level, 1),
+        "Fuel.Capacity": round(f.capacity, 1),
+        "Fuel.PerLap": r1(f.per_lap_avg),
+        "Fuel.LastLap": r1(f.per_lap_last),
+        "Fuel.LapsInTank": r1(f.laps_in_tank),
+        "Fuel.LapsToGo": r1(f.laps_remaining),
+        "Fuel.ToFinish": r1(f.fuel_to_finish),
+        "Fuel.ToAdd": r1(f.fuel_to_add),
+        "Fuel.Stops": f.stops,
+        "Fuel.SavePerLap": r1(f.save_per_lap),
+        "Fuel.WindowOpensLap": f.window_opens_lap,
+        "Pit.Available": p.available,
+        "Pit.FuelOn": p.fuel,
+        "Pit.FuelAdd": p.fuel_add,
+        "Pit.FuelAfterStop": round(p.level + p.fuel_fits, 1),
+        "Pit.TyreLF": p.tyres[0],
+        "Pit.TyreRF": p.tyres[1],
+        "Pit.TyreLR": p.tyres[2],
+        "Pit.TyreRR": p.tyres[3],
+        "Pit.PressureLF": p.pressures[0],
+        "Pit.PressureRF": p.pressures[1],
+        "Pit.PressureLR": p.pressures[2],
+        "Pit.PressureRR": p.pressures[3],
+        "Pit.Compound": p.compound,
+        "Pit.TearOff": p.tearoff,
+        "Pit.FastRepair": p.fast_repair,
+        "Pit.RepairTime": p.repair,
+    })
+}
+
+/// The black box as it is now, with the fuel calculator's amount: for the pit stop controls.
+pub fn pit_state(e: &Engine) -> crate::engine::pitcontrol::PitState {
+    let t = &e.tel;
+    let f = fuel_out(e);
+    crate::engine::pitcontrol::PitState {
+        flags: t.pit_sv_flags,
+        fuel: t.pit_sv_fuel.max(0.0),
+        level: t.fuel_level,
+        capacity: e.info.fuel_capacity(),
+        pressures: t.pit_sv_pressures,
+        compound: t.pit_sv_compound,
+        compounds: e.info.tires.iter().map(|c| (c.index, c.kind.clone())).collect(),
+        plan: f.fuel_to_add,
+        per_lap: f.per_lap_avg,
+        imperial: units(e) == "imperial",
+    }
+}
+
 pub fn pit_plan(e: &Engine) -> PitPlanOut {
     let t = &e.tel;
     if !matches!(e.source, "iracing" | "mock") || !e.connected {

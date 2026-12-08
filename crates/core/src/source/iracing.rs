@@ -277,6 +277,16 @@ impl Source for IRacing {
     }
 
     #[cfg(windows)]
+    fn pit_command(&mut self, cmds: &[crate::engine::pitcontrol::PitCmd]) -> bool {
+        use apex_irsdk::{broadcast, BroadcastMsg};
+        for c in cmds {
+            let (mode, value) = c.code();
+            broadcast(BroadcastMsg::PitCommand, mode, value);
+        }
+        true
+    }
+
+    #[cfg(windows)]
     fn replay(&mut self, session_num: i32, session_time: f64, car_number_raw: Option<i32>, camera: (i32, i32)) {
         use apex_irsdk::{broadcast, BroadcastMsg};
         if let Some(car) = car_number_raw {

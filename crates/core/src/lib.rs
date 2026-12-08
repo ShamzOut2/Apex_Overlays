@@ -2,8 +2,10 @@
 //! derives race information at the simulator's 60 Hz, and serves it to
 //! overlays over a local WebSocket.
 
+pub mod actions;
 pub mod changelog;
 pub mod config;
+pub mod controllers;
 pub mod corners;
 pub mod countries;
 pub mod engine;
@@ -23,6 +25,7 @@ pub mod net;
 pub mod pitshare;
 pub mod safety;
 pub mod server;
+pub mod simhub;
 pub mod source;
 pub mod svgmap;
 pub mod topics;
@@ -79,6 +82,8 @@ pub fn start(opts: Options) -> std::io::Result<App> {
     let listener = std::net::TcpListener::bind(SocketAddr::from((ip, port)))?;
     listener.set_nonblocking(true)?;
     let addr = listener.local_addr()?;
+    // Where other apps on this PC find the web address (the SimHub plugin).
+    let _ = std::fs::write(opts.data_dir.join(simhub::PORT_FILE), addr.port().to_string());
 
     // The optional Apex Labs key (General → Licence): checked at start and once a day.
     let licence = std::sync::Arc::new(licence::Licence::new(&opts.data_dir));
@@ -115,6 +120,7 @@ pub fn start(opts: Options) -> std::io::Result<App> {
 
     let (cmd_tx, cmd_rx) = mpsc::channel();
     hub.set_command_sender(cmd_tx);
+    controllers::spawn(hub.clone(), config.clone());
     let wanted = Arc::new(Mutex::new(Vec::new()));
     countries::spawn(hub.clone(), config.clone(), opts.data_dir.clone(), wanted.clone());
     // Files from the community track and car data this app no longer uses: removed so nothing
@@ -184,6 +190,8 @@ fn run(
     let mut logged_session: (i64, String) = (0, String::new());
     // What each log line says is going on: session and lap.
     let mut log_context: (String, i32) = (String::new(), i32::MIN);
+    // Pit stop control messages, numbered so each one is sent.
+    let mut pit_seq = 0u64;
     loop {
         if cfg_rx.has_changed().unwrap_or(false) {
             cfg_rx.mark_unchanged();
@@ -219,6 +227,27 @@ fn run(
         }
         while let Ok(cmd) = cmds.try_recv() {
             match cmd {
+                Command::Pit(action) => {
+                    let (text, ok) = if !e.connected || !matches!(e.source, "iracing" | "mock") {
+                        ("Pit stop controls work in iRacing (no game connected)".to_string(), false)
+                    } else if !e.tel.is_on_track && e.source == "iracing" {
+                        ("Pit stop controls: get in the car first".to_string(), false)
+                    } else {
+                        let st = topics::pit_state(&e);
+                        match engine::pitcontrol::plan(&action, &st, &e.cfg.pit_controls) {
+                            Some((cmds, text)) if cmds.is_empty() => (text, false),
+                            Some((cmds, text)) => {
+                                let sent = source.pit_command(&cmds);
+                                (if sent { text } else { "Pit stop controls: the game did not take it".into() }, sent)
+                            }
+                            None => (format!("No pit stop action called {action}"), false),
+                        }
+                    };
+                    log::info!("pit stop: {text}");
+                    *hub.pit_message.lock().unwrap() = text.clone();
+                    pit_seq += 1;
+                    hub.publish("pitcmd", &serde_json::json!({ "text": text, "ok": ok, "action": action, "seq": pit_seq }).to_string());
+                }
                 Command::SetTrackData { track_id, data, source } => e.set_track_data(track_id, data, source),
                 Command::SetCountries(c) => e.set_remote_countries(c),
                 Command::Bookmark => e.bookmark(),
@@ -404,6 +433,15 @@ fn run(
                 hub.on_track.store(driving && !e.tel.on_pit_road, Ordering::Relaxed);
                 let t0 = std::time::Instant::now();
                 e.tick();
+                // The numbers for other apps, a few times a second while something reads them.
+                if hub.stats.ticks.load(Ordering::Relaxed).is_multiple_of(15) {
+                    let asked = hub.external.lock().unwrap().1.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(10));
+                    if asked {
+                        let mut v = topics::external(&e);
+                        v["Pit.Message"] = hub.pit_message.lock().unwrap().clone().into();
+                        hub.external.lock().unwrap().0 = v.to_string();
+                    }
+                }
                 let kind = e.session_def().map(|s| s.kind.as_str()).unwrap_or_default();
                 if log_context.0 != kind || log_context.1 != e.tel.lap {
                     log_context = (kind.to_string(), e.tel.lap);

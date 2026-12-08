@@ -2,6 +2,7 @@
 // Keys are stored the way the desktop app's global shortcuts read them, e.g. "Ctrl+Shift+1".
 
 import { h, text } from '../lib/dom';
+import { listen, state } from './state';
 
 const MODIFIERS = new Set(['Control', 'Shift', 'Alt', 'Meta', 'OS']);
 
@@ -105,5 +106,60 @@ export function hotkeyInput(value: string, onChange: (v: string) => void): HTMLE
   };
   show();
   wrap.append(saved, box, clear);
+  return wrap;
+}
+
+/** A wheel or button box button's readable name: the device as it is called now if plugged in. */
+export function buttonName(b: string): string {
+  const [, dev = '', part = ''] = b.split(':');
+  const name = state.controllers?.find((d) => d.id === dev)?.name ?? dev;
+  const m = /^pov(\d)([urdl])$/.exec(part);
+  const dirs: Record<string, string> = { u: 'up', r: 'right', d: 'down', l: 'left' };
+  const what = part.startsWith('b') ? `button ${part.slice(1)}` : m ? `hat ${m[1] === '1' ? '' : `${m[1]} `}${dirs[m[2]]}` : part;
+  return `${name} ${what}`;
+}
+
+/** A wheel button box: click it, then press a button on the wheel or a button box; ✕ clears it.
+ *  Buttons are read by the desktop app (Windows). */
+export function buttonInput(value: string, onChange: (v: string) => void): HTMLElement {
+  const wrap = h('span', 'hotkey hotkey-button');
+  const box = h('button', 'hotkey-box');
+  const clear = h('button', 'mini subtle', '✕');
+  clear.title = 'Remove this button';
+  box.title = 'Click, then press the button on your wheel or button box';
+  let current = value;
+  let since = -1;
+  const show = (msg?: string) => {
+    box.classList.toggle('unset', !current && !msg);
+    text(box, msg ?? (current ? `🎮 ${buttonName(current)}` : '🎮 Wheel button'));
+    clear.hidden = !current;
+  };
+  const stop = () => {
+    since = -1;
+    box.classList.remove('listening');
+    show();
+  };
+  box.onclick = (e) => {
+    e.preventDefault();
+    if (since >= 0) return stop();
+    since = state.controller?.seq ?? 0;
+    box.classList.add('listening');
+    show(state.controllers?.length ? 'Press a wheel button…' : 'Press a wheel button… (none found yet)');
+    window.setTimeout(() => since >= 0 && stop(), 10000);
+  };
+  listen((t) => {
+    if (t !== 'controller' || since < 0 || !state.controller || state.controller.seq <= since || !wrap.isConnected) return;
+    current = state.controller.button;
+    onChange(current);
+    stop();
+  });
+  clear.onclick = (e) => {
+    e.preventDefault();
+    current = '';
+    onChange('');
+    stop();
+  };
+  show();
+  wrap.append(box, clear);
   return wrap;
 }

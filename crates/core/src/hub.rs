@@ -61,11 +61,15 @@ pub enum HostEvent {
     VrActive {
         value: bool,
     },
+    /// Recentre VR (a hotkey or button).
+    VrRecenter,
 }
 
 /// Commands for the telemetry thread.
 #[derive(Debug, Clone)]
 pub enum Command {
+    /// A pit stop action (`engine::pitcontrol::ACTIONS`): sent to the game's black box.
+    Pit(String),
     ResetTrackMap,
     /// Jump the replay to `session_time` (seconds) in session `session_num`, watching the player.
     Replay {
@@ -121,6 +125,11 @@ pub struct Hub {
     pub session_yaml: Mutex<String>,
     /// Running totals for the Monitoring section (see `monitor`).
     pub stats: Stats,
+    /// The numbers for other apps (`topics::external`), and when they were last asked for
+    /// (worked out only while something reads them).
+    pub external: Mutex<(String, Option<std::time::Instant>)>,
+    /// The last pit stop control message (for other apps).
+    pub pit_message: Mutex<String>,
 }
 
 /// Counters the monitor turns into rates.
@@ -151,6 +160,8 @@ impl Default for Hub {
             source: Mutex::new("none"),
             updates_supported: AtomicBool::new(false),
             session_yaml: Mutex::new(String::new()),
+            external: Default::default(),
+            pit_message: Default::default(),
         }
     }
 }

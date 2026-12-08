@@ -226,6 +226,8 @@ const FLAIRS: [&str; 12] =
 const PLAYER: usize = 14;
 
 pub struct Mock {
+    /// The player's black box (pit commands change it).
+    black_box: std::cell::RefCell<crate::engine::pitcontrol::PitState>,
     track: Circuit,
     cars: Vec<Car>,
     rng: Rng,
@@ -302,6 +304,7 @@ impl Mock {
             pit_lap: std::env::var("APEX_OVERLAYS_MOCK_PIT_LAP").ok().and_then(|v| v.parse().ok()),
             limiter_until: Default::default(),
             player_was_on_pit: Default::default(),
+            black_box: Default::default(),
         }
     }
 
@@ -683,10 +686,24 @@ impl Mock {
             t.on_pit_road || self.time < self.limiter_until.get() || matches!(me.pit, Pit::Requested) && (PIT_ENTRY - 0.003..PIT_ENTRY).contains(&pct);
         t.engine_warnings = if limiter { 0x10 } else { 0 };
         t.in_pit_stall = matches!(me.pit, Pit::Stopped(_));
-        // The black box: fill up and a tear-off, no tyres.
-        t.pit_sv_flags = 0x30;
+        // The black box: fill up and a tear-off, no tyres, until changed.
+        {
+            let mut b = self.black_box.borrow_mut();
+            if b.capacity == 0.0 {
+                *b = crate::engine::pitcontrol::PitState {
+                    flags: 0x30,
+                    fuel: CLASSES[me.class].4 as f32,
+                    capacity: 1.0,
+                    pressures: [165.0; 4],
+                    ..Default::default()
+                };
+            }
+            t.pit_sv_flags = b.flags;
+            t.pit_sv_fuel = b.fuel;
+            t.pit_sv_pressures = b.pressures;
+            t.pit_sv_compound = b.compound;
+        }
         t.fast_repairs_used = 0;
-        t.pit_sv_fuel = CLASSES[me.class].4 as f32;
         t.pitstop_active = matches!(me.pit, Pit::Stopped(until) if self.time < until - 0.5);
         t.pit_sv_status = match me.pit {
             Pit::Stopped(_) if t.pitstop_active => 1,
@@ -778,6 +795,11 @@ impl Source for Mock {
 
     fn pit_lane(&self) -> Option<(f32, f32)> {
         Some((PIT_ENTRY as f32, PIT_EXIT as f32))
+    }
+
+    fn pit_command(&mut self, cmds: &[crate::engine::pitcontrol::PitCmd]) -> bool {
+        crate::engine::pitcontrol::apply(&mut self.black_box.borrow_mut(), cmds);
+        true
     }
 
     fn corners(&self) -> Option<Vec<crate::config::Corner>> {

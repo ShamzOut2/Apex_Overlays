@@ -311,6 +311,7 @@ fn handle_host_event(app: &AppHandle, ev: HostEvent) {
                 let _ = w.as_ref().window().start_resize_dragging(d);
             }
         }
+        HostEvent::VrRecenter => vr::RECENTER.store(true, Ordering::Relaxed),
         HostEvent::VrActive { value } => {
             let core = app.state::<Core>();
             // Moves made before the switch are saved where they belong first.
@@ -578,48 +579,10 @@ fn flush_geometry(app: &AppHandle) {
     });
 }
 
-/// What a hotkey does.
-#[derive(Clone, Debug)]
-enum HotkeyAction {
-    ToggleEdit,
-    ToggleVisible,
-    NextLayout,
-    Layout(String),
-    Overlay(String),
-    VrRecenter,
-    Bookmark,
-    Rival,
-}
-
-/// The hotkeys in use and what they do (blank ones and ones for missing layouts / overlays left out).
-fn hotkey_bindings(c: &Config) -> Vec<(String, HotkeyAction)> {
-    let k = &c.hotkeys;
-    let mut out = vec![
-        (k.toggle_edit.clone(), HotkeyAction::ToggleEdit),
-        (k.toggle_visibility.clone(), HotkeyAction::ToggleVisible),
-        (k.next_layout.clone(), HotkeyAction::NextLayout),
-        (k.vr_recenter.clone(), HotkeyAction::VrRecenter),
-        (k.bookmark.clone(), HotkeyAction::Bookmark),
-        (k.rival.clone(), HotkeyAction::Rival),
-    ];
-    for l in &c.layouts {
-        if let Some(key) = k.layouts.get(&l.id) {
-            out.push((key.clone(), HotkeyAction::Layout(l.id.clone())));
-        }
-    }
-    for o in &c.overlays {
-        if let Some(key) = k.overlays.get(&o.id) {
-            out.push((key.clone(), HotkeyAction::Overlay(o.id.clone())));
-        }
-    }
-    out.retain(|(key, _)| !key.trim().is_empty());
-    out
-}
-
 /// (Re-)register every global hotkey; called at start-up and whenever the bindings change.
 fn register_hotkeys(app: &AppHandle) {
     let core = app.state::<Core>();
-    let bindings = core.config.read(hotkey_bindings);
+    let bindings = core.config.read(apex_core::actions::keys);
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
     for (key, action) in bindings {
@@ -628,36 +591,8 @@ fn register_hotkeys(app: &AppHandle) {
             if ev.state != ShortcutState::Pressed {
                 return;
             }
-            // A hotkey also used in the game would switch things on and off while driving.
-            log::info!(
-                "hotkey pressed: {}",
-                match &action {
-                    HotkeyAction::ToggleEdit => "edit mode".to_string(),
-                    HotkeyAction::ToggleVisible => "show / hide overlays".to_string(),
-                    HotkeyAction::NextLayout => "next layout".to_string(),
-                    HotkeyAction::Layout(id) => format!("layout {id}"),
-                    HotkeyAction::Overlay(id) => format!("show / hide overlay {id}"),
-                    HotkeyAction::VrRecenter => "VR recentre".to_string(),
-                    HotkeyAction::Bookmark => "bookmark".to_string(),
-                    HotkeyAction::Rival => "rival: car ahead".to_string(),
-                }
-            );
-            match &action {
-                HotkeyAction::ToggleEdit => hub.set_edit_mode(!hub.edit_mode.load(Ordering::Relaxed)),
-                HotkeyAction::ToggleVisible => hub.set_visible(!hub.visible.load(Ordering::Relaxed)),
-                HotkeyAction::NextLayout => config.update(|c| {
-                    if let Some(id) = c.next_layout() {
-                        c.apply_layout(&id);
-                    }
-                }),
-                HotkeyAction::Layout(id) => config.update(|c| {
-                    c.apply_layout(id);
-                }),
-                HotkeyAction::Overlay(id) => config.update(|c| c.toggle_overlay(id)),
-                HotkeyAction::VrRecenter => vr::RECENTER.store(true, Ordering::Relaxed),
-                HotkeyAction::Bookmark => hub.command(apex_core::hub::Command::Bookmark),
-                HotkeyAction::Rival => hub.command(apex_core::hub::Command::RivalAhead),
-            }
+            // Logged: a hotkey also used in the game would switch things on and off while driving.
+            apex_core::actions::run(&hub, &config, &action, "hotkey");
         });
         if let Err(e) = result {
             log::warn!("hotkey {key}: {e}");
@@ -768,7 +703,7 @@ fn main() {
                 publish_monitors(&h);
                 let mut ticks = 0u32;
                 // Hotkeys are re-registered only when their bindings change.
-                let binding_key = |c: &Config| format!("{:?}", hotkey_bindings(c));
+                let binding_key = |c: &Config| format!("{:?}", apex_core::actions::keys(c));
                 let mut bound = config.read(binding_key);
                 loop {
                     tokio::select! {

@@ -165,6 +165,10 @@ impl Source for Games {
             self.iracing.replay(session_num, session_time, car_number_raw, camera);
         }
     }
+
+    fn pit_command(&mut self, cmds: &[crate::engine::pitcontrol::PitCmd]) -> bool {
+        self.active == Some(Game::IRacing) && self.iracing.pit_command(cmds)
+    }
 }
 
 #[cfg(test)]

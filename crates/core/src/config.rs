@@ -37,6 +37,8 @@ pub struct Config {
     pub layout_game: String,
     pub game_sets: std::collections::BTreeMap<String, GameSet>,
     pub hotkeys: Hotkeys,
+    /// Pit stop controls (hotkeys and wheel buttons): how much each press changes.
+    pub pit_controls: crate::engine::pitcontrol::PitControls,
     pub vr: VrConfig,
     pub fuel: FuelConfig,
     /// The pit rejoin overlay's stop time and pit lane loss (until one is measured).
@@ -187,6 +189,7 @@ impl Default for Config {
             layout_game: String::new(),
             game_sets: Default::default(),
             hotkeys: Hotkeys::default(),
+            pit_controls: Default::default(),
             vr: VrConfig::default(),
             fuel: FuelConfig::default(),
             pit_rejoin: PitRejoinConfig::default(),
@@ -306,6 +309,10 @@ pub struct Hotkeys {
     pub bookmark: String,
     /// The car ahead in your class becomes your rival (pressed again: no rival).
     pub rival: String,
+    /// Pit stop action (see `engine::pitcontrol::ACTIONS`) → hotkey.
+    pub pit: std::collections::BTreeMap<String, String>,
+    /// Action (see `actions`) → wheel or button box button ("joy:<device>:b<n>").
+    pub buttons: std::collections::BTreeMap<String, String>,
 }
 
 impl Default for Hotkeys {
@@ -319,6 +326,8 @@ impl Default for Hotkeys {
             vr_recenter: String::new(),
             bookmark: String::new(),
             rival: String::new(),
+            pit: Default::default(),
+            buttons: Default::default(),
         }
     }
 }

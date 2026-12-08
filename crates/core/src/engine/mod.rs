@@ -5,6 +5,7 @@ pub mod fuel;
 pub mod incidents;
 pub mod laps;
 pub mod pit;
+pub mod pitcontrol;
 pub mod pitservice;
 pub mod race;
 pub mod radar;

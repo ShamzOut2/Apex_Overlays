@@ -64,6 +64,7 @@ dependencies = [
  "sysinfo",
  "tokio",
  "ureq",
+ "windows",
 ]
 
 [[package]]

@@ -5,7 +5,8 @@
 import { h, show, style, text, toggle } from '../lib/dom';
 import * as f from '../lib/format';
 import type { OverlayDef } from '../lib/overlay';
-import type { PitPlan, Status } from '../lib/types';
+import type { PitCmd, PitPlan, Status } from '../lib/types';
+import { pitToast } from './common';
 
 /** Shown while placing the overlay. */
 const SAMPLE: PitPlan = {
@@ -36,8 +37,8 @@ export const pitStrategy: OverlayDef = {
   kind: 'pitStrategy',
   name: 'Pit strategy',
   description:
-    'Your next pit stop as set in iRacing’s black box: fuel to add, the four tyres (lit when ticked), tear-off and fast repairs left. iRacing only.',
-  topics: ['pitplan', 'status'],
+    'Your next pit stop as set in iRacing’s black box: fuel to add, the four tyres (lit when ticked), tear-off and fast repairs left, and what each pit stop hotkey or wheel button just changed. iRacing only.',
+  topics: ['pitplan', 'status', 'pitcmd'],
   size: [360, 190],
   commonDefaults: { autoHeight: true },
   settings: [
@@ -114,7 +115,8 @@ export const pitStrategy: OverlayDef = {
     show(tear.c, s.showTearoff !== false);
     show(fast.c, s.showFastRepair !== false);
     const note = h('div', 'ps-note dim', 'iRacing only: the black box is not in Le Mans Ultimate’s data');
-    root.append(head, main, chips, note);
+    const toast = pitToast();
+    root.append(head, main, chips, note, toast.el);
 
     let editing = false;
     let live: PitPlan | null = null;
@@ -166,6 +168,7 @@ export const pitStrategy: OverlayDef = {
           draw();
           return;
         }
+        if (topic === 'pitcmd') return toast.update(data as PitCmd);
         if (topic !== 'pitplan') return;
         live = data as PitPlan;
         draw();

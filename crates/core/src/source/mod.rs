@@ -53,4 +53,8 @@ pub trait Source: Send {
     }
     /// Jump the replay to a moment and watch a car (`car_number_raw`, with the camera in use).
     fn replay(&mut self, _session_num: i32, _session_time: f64, _car_number_raw: Option<i32>, _camera: (i32, i32)) {}
+    /// Set up the next pit stop (the black box). False: this game cannot.
+    fn pit_command(&mut self, _cmds: &[crate::engine::pitcontrol::PitCmd]) -> bool {
+        false
+    }
 }

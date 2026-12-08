@@ -605,6 +605,8 @@ export interface Config {
   overlays: OverlayInstance[];
   /** VR (desktop app with SteamVR). */
   vr: { enabled: boolean; mode: 'auto' | 'steamvr' | 'openxr'; distance: number; width: number; height: number; offset: number };
+  /** Pit stop controls: how much each press changes. */
+  pitControls?: { fuelStep: number; pressureStep: number; planExtraLaps: number };
   hotkeys: {
     toggleEdit: string;
     toggleVisibility: string;
@@ -620,6 +622,10 @@ export interface Config {
     bookmark?: string;
     /** The car ahead in your class becomes your rival. */
     rival?: string;
+    /** Pit stop action → hotkey. */
+    pit?: Record<string, string>;
+    /** Action → wheel or button box button ("joy:<device>:b<n>"). */
+    buttons?: Record<string, string>;
   };
   /** Saved arrangements of overlays, and the one in use. */
   layouts: SavedLayout[];
@@ -1094,7 +1100,44 @@ export interface Bookmark {
   number: string;
 }
 
+/** A wheel or button box button pressed (desktop app on Windows). */
+export interface ControllerPress {
+  button: string;
+  label: string;
+  device: string;
+  seq: number;
+}
+
+/** A controller the app reads. */
+export interface ControllerDevice {
+  id: string;
+  name: string;
+}
+
+/** SimHub: found, the plugin installed, and the answer to "install". */
+export interface SimhubState {
+  found: boolean;
+  folder: string | null;
+  installed: boolean;
+  running: boolean;
+  busy?: boolean;
+  message?: string;
+  error?: string;
+}
+
+/** What a pit stop control did ("Fuel: 42.0 L"). */
+export interface PitCmd {
+  text: string;
+  ok: boolean;
+  action: string;
+  seq: number;
+}
+
 export interface TopicMap {
+  controller: ControllerPress;
+  controllers: ControllerDevice[];
+  simhub: SimhubState;
+  pitcmd: PitCmd;
   rival: RivalData;
   stint: StintData;
   bookmarks: { list: Bookmark[] };
