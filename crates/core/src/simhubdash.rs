@@ -750,7 +750,8 @@ fn race_drive() -> Vec<Value> {
             )),
             None,
         ));
-        let closing = if k == 0 { "tr < 0" } else { "tr < 0" };
+        // A gap shrinking (trend below 0) is closing, ahead or behind.
+        let closing = "tr < 0";
         let good = if k == 0 { "tr < 0" } else { "tr > 0" };
         items.push(text(
             &format!("{side}Trend"),
