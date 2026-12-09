@@ -39,6 +39,8 @@ pub struct Config {
     pub hotkeys: Hotkeys,
     /// Pit stop controls (hotkeys and wheel buttons): how much each press changes.
     pub pit_controls: crate::engine::pitcontrol::PitControls,
+    /// The SimHub race dashboard: what its two boxes either side of the main page show.
+    pub simhub_dash: SimhubDash,
     pub vr: VrConfig,
     pub fuel: FuelConfig,
     /// The pit rejoin overlay's stop time and pit lane loss (until one is measured).
@@ -190,6 +192,7 @@ impl Default for Config {
             game_sets: Default::default(),
             hotkeys: Hotkeys::default(),
             pit_controls: Default::default(),
+            simhub_dash: Default::default(),
             vr: VrConfig::default(),
             fuel: FuelConfig::default(),
             pit_rejoin: PitRejoinConfig::default(),
@@ -329,6 +332,21 @@ impl Default for Hotkeys {
             pit: Default::default(),
             buttons: Default::default(),
         }
+    }
+}
+
+/// The SimHub race dashboard's two boxes either side of the main page: each shows one of
+/// `simhubdash::WIDGETS` ("STANDINGS", "RELATIVE"...).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SimhubDash {
+    pub left: String,
+    pub right: String,
+}
+
+impl Default for SimhubDash {
+    fn default() -> Self {
+        Self { left: "STANDINGS".into(), right: "RELATIVE".into() }
     }
 }
 

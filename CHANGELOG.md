@@ -4,7 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## 1.8.0
+## Unreleased
+
+### Improvements
+- SimHub race dashboard, main page: the boxes either side now show a view each instead of keys to other pages: standings, relative, map, timing (delta, last, best, predicted), fuel (laps, spare or short, per lap, at the finish, to add), tyres (temperatures, pressures, tread), car (TC, TC2, ABS, BB, MAP, MIX) or gaps (ahead, behind, closing or pulling away, to the leader). A tap on a box shows its next view; hotkeys or wheel buttons can step either box forwards or back (Settings → Hotkeys → SimHub race dashboard, or the ApexOverlays.dashLeftNext... actions in SimHub). Each box keeps its view between sessions. The full pages are a tap away ("ALL PAGES ›"), each with a key to the next page and back to the main one. Install the SimHub plugin again to get it
+
 
 ### New features
 - SimHub (and other apps): many more numbers, all as ApexOverlays.* properties. The cars ahead and behind in your class (gap, trend, laps to catch, last lap, name, number, position) and where they are on the lap, gaps to the class leader and leader, delta to your session and all-time best and iRacing's, predicted lap, lap times, stint lap; the car: speed, gear, revs and shift point, pedals, steering, G, every setting (brake bias, TC, TC2, ABS, throttle map, fuel mix and more), the engine (running, stalled, limiter, warning lights); each tyre (tread temperatures, pressure, wear, brake, carcass); the track and corner you are in, weather; fuel at the finish, target per lap, this lap's fuel; time and laps left, cars, incidents; the standings of your class, the relative (3 ahead, 3 behind) and the track map (the outline and every car on it). Install the SimHub plugin again (Settings → App → SimHub) to get them
