@@ -14,7 +14,16 @@ pub const GENERAL: &[(&str, &str)] = &[
     ("vrRecenter", "Recentre VR"),
     ("bookmark", "Bookmark this moment"),
     ("rival", "Rival: the car ahead"),
+    ("dashLeftNext", "SimHub dashboard: left box, next view"),
+    ("dashLeftPrevious", "SimHub dashboard: left box, view before"),
+    ("dashRightNext", "SimHub dashboard: right box, next view"),
+    ("dashRightPrevious", "SimHub dashboard: right box, view before"),
 ];
+
+/// Actions that can have a hotkey beside the fixed ones (kept with the pit stop ones).
+pub fn takes_hotkey(id: &str) -> bool {
+    pitcontrol::is_pit_action(id) || id.starts_with("dash")
+}
 
 /// Every action there is now (with this config's layouts and overlays): id and name.
 pub fn all(c: &Config) -> Vec<(String, String)> {
@@ -47,7 +56,7 @@ pub fn keys(c: &Config) -> Vec<(String, String)> {
         }
     }
     for (a, key) in &k.pit {
-        if pitcontrol::is_pit_action(a) {
+        if takes_hotkey(a) {
             out.push((key.clone(), a.clone()));
         }
     }
@@ -89,6 +98,17 @@ pub fn run(hub: &Hub, config: &ConfigStore, id: &str, from: &str) -> bool {
         }
         "rival" => {
             hub.command(Command::RivalAhead);
+            true
+        }
+        "dashLeftNext" | "dashLeftPrevious" | "dashRightNext" | "dashRightPrevious" => {
+            let left = id.starts_with("dashLeft");
+            let step = if id.ends_with("Next") { 1 } else { crate::simhubdash::WIDGETS.len() - 1 };
+            config.update(|c| {
+                let d = &mut c.simhub_dash;
+                let now = if left { &mut d.left } else { &mut d.right };
+                let at = crate::simhubdash::WIDGETS.iter().position(|w| *w == now.as_str()).unwrap_or(0);
+                *now = crate::simhubdash::WIDGETS[(at + step) % crate::simhubdash::WIDGETS.len()].to_string();
+            });
             true
         }
         a if pitcontrol::is_pit_action(a) => {
@@ -151,6 +171,14 @@ mod tests {
         assert!(run(&hub, &config, "toggleEdit", "test"));
         assert!(hub.edit_mode.load(Ordering::Relaxed));
         assert!(!run(&hub, &config, "launchRockets", "test"));
+        // The SimHub dashboard's boxes cycle through their views, both ways.
+        let left = || config.read(|c| c.simhub_dash.left.clone());
+        assert_eq!(left(), "STANDINGS");
+        assert!(run(&hub, &config, "dashLeftNext", "test"));
+        assert_eq!(left(), crate::simhubdash::WIDGETS[1]);
+        assert!(run(&hub, &config, "dashLeftPrevious", "test"));
+        assert!(run(&hub, &config, "dashLeftPrevious", "test"));
+        assert_eq!(left(), *crate::simhubdash::WIDGETS.last().unwrap());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

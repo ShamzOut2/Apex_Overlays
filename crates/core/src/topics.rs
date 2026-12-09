@@ -2580,9 +2580,6 @@ pub const EXTERNAL_RELATIVE: i32 = 3;
 /// Points of the track outline for other apps (`Map.X0`..), and cars on it (`Map.C0`..).
 pub const EXTERNAL_MAP_POINTS: usize = 100;
 pub const EXTERNAL_MAP_CARS: usize = 40;
-/// The shape of the box the outline is fitted to (width over height): the SimHub race
-/// dashboard's map.
-pub const EXTERNAL_MAP_ASPECT: f32 = 620.0 / 280.0;
 
 /// The standings, the relative and the track map for other apps: fixed slots of flat numbers
 /// (a slot with no car is all null), so a dashboard can lay them out row by row.
@@ -2657,7 +2654,8 @@ fn external_tables(e: &Engine) -> serde_json::Value {
         m.insert(format!("{p}.Me"), json!(r.map(|r| Some(r.d.idx) == me)));
     }
 
-    // The track map: the outline fitted to the dashboard's box, and the cars on it.
+    // The track map: the outline in its own box (x and y each 0..1 across it; `Map.Aspect` is
+    // its width over its height, to draw it in any box without stretching), and the cars on it.
     let tm = trackmap(e);
     let pts: Vec<[f32; 2]> = tm.points.as_deref().map(|p| p.to_vec()).unwrap_or_default();
     let fit = (pts.len() >= 10).then(|| {
@@ -2668,12 +2666,11 @@ fn external_tables(e: &Engine) -> serde_json::Value {
             x1 = x1.max(p[0]);
             y1 = y1.max(p[1]);
         }
-        // One scale for both, centred in the box (x 0..1 over its width, y 0..1 down its height).
-        let a = EXTERNAL_MAP_ASPECT;
-        let scale = ((x1 - x0) / a).max(y1 - y0).max(1e-6);
-        let (ox, oy) = ((a - (x1 - x0) / scale) / 2.0, (1.0 - (y1 - y0) / scale) / 2.0);
-        move |p: [f32; 2]| [((p[0] - x0) / scale + ox) / a, (p[1] - y0) / scale + oy]
+        let (w, h) = ((x1 - x0).max(1e-6), (y1 - y0).max(1e-6));
+        (w / h, move |p: [f32; 2]| [(p[0] - x0) / w, (p[1] - y0) / h])
     });
+    m.insert("Map.Aspect".into(), json!(fit.as_ref().map(|f| round(f.0, 3))));
+    let fit = fit.map(|f| f.1);
     let at_pct = |pct: f32| -> Option<[f32; 2]> {
         let f = fit.as_ref()?;
         let n = pts.len();
@@ -2684,6 +2681,9 @@ fn external_tables(e: &Engine) -> serde_json::Value {
         Some(f([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]))
     };
     m.insert("Map.Ready".into(), json!(fit.is_some()));
+    // The SimHub race dashboard's two boxes either side of the main page: what each shows.
+    m.insert("Dash.Left".into(), json!(e.cfg.simhub_dash.left));
+    m.insert("Dash.Right".into(), json!(e.cfg.simhub_dash.right));
     for i in 0..EXTERNAL_MAP_POINTS {
         let p = at_pct(i as f32 / EXTERNAL_MAP_POINTS as f32);
         m.insert(format!("Map.X{i}"), json!(p.map(|p| round(p[0], 4))));

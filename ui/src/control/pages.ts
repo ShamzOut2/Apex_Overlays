@@ -2111,7 +2111,7 @@ function simhubCard(): HTMLElement {
     h(
       'p',
       'dim small',
-      'With it come two dashboards for Dash Studio, 1280 × 400 for a wheel or dash screen: “Apex Overlays Pit Stop” (set up your stop with a button for each change, see what is set and what the last press did) and “Apex Overlays Race” (a main page with revs, the gear and laps left, and a dock to Drive, Relative, Standings, Map, Car, Tyres and Strategy).',
+      'With it come two dashboards for Dash Studio, 1280 × 400 for a wheel or dash screen: “Apex Overlays Pit Stop” (set up your stop with a button for each change, see what is set and what the last press did) and “Apex Overlays Race” (a main page with revs, the gear, laps left and the car’s settings between two boxes you choose what to show in: standings, relative, map, timing, fuel, tyres or gaps; and full pages for each).',
     ),
     h('p', 'dim small', 'It is made on this PC for the SimHub you have. Windows asks once for permission to put it in SimHub’s folder; then start SimHub and say yes to the new plugin. Install it again after adding layouts or overlays, to give them actions too.'),
     st,
@@ -2609,6 +2609,36 @@ const generalPage: Page = {
         pitField({ key: 'planExtraLaps', label: 'Extra on top of the calculator’s amount', type: 'number', default: 0, min: 0, max: 10, step: 0.1, unit: 'laps', help: 'Laps of fuel added to “the calculator’s amount” (its safety margin is already in it)' }),
       ],
       [pitIntro('fuel, tear-off and fast repair')],
+    );
+    section(
+      'Hotkeys',
+      'hk-simhub',
+      'SimHub race dashboard',
+      (
+        [
+          ['dashLeftNext', 'Left box: next view'],
+          ['dashLeftPrevious', 'Left box: view before'],
+          ['dashRightNext', 'Right box: next view'],
+          ['dashRightPrevious', 'Right box: view before'],
+        ] as const
+      ).map(([id, name]) =>
+        hotRow(
+          `pit-${id}`,
+          name,
+          () => hk.pit![id] ?? '',
+          (v) => {
+            if (v) hk.pit![id] = v;
+            else delete hk.pit![id];
+          },
+        ),
+      ),
+      [
+        h(
+          'p',
+          'dim small',
+          'The boxes either side of the main page of the “Apex Overlays Race” SimHub dashboard: standings, relative, map, timing, fuel, tyres or gaps. A tap on a box changes it too.',
+        ),
+      ],
     );
     section(
       'Hotkeys',
