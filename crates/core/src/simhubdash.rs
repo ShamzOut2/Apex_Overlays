@@ -237,6 +237,39 @@ fn setting(name: &str, d: usize) -> String {
     num(&prop(name), d)
 }
 
+/// The car's settings, each in its own colour wherever it shows: (label, long label,
+/// property, decimals, colour).
+const SETTINGS: [(&str, &str, &str, usize, &str); 6] = [
+    ("BB", "BRAKE BIAS", "Car.BrakeBias", 1, "#FFFF8A3D"),
+    ("TC", "TC", "Car.TC", 0, "#FF60A5FA"),
+    ("TC2", "TC2", "Car.TC2", 0, "#FF22D3EE"),
+    ("ABS", "ABS", "Car.ABS", 0, "#FFFACC15"),
+    ("MAP", "THROTTLE MAP", "Car.ThrottleMap", 0, "#FFC084FC"),
+    ("MIX", "FUEL MIX", "Car.FuelMix", 0, "#FF4ADE80"),
+];
+
+/// `color` ("#FFrrggbb") at `alpha` ("33" for a fifth).
+fn faded(color: &str, alpha: &str) -> String {
+    format!("#{alpha}{}", &color[3..])
+}
+
+/// The car's settings as a row of chips filled in each one's colour across `[x, y, w, h]`
+/// (faded, the figure in the colour, while the car hasn't got it).
+fn setting_chips(items: &mut Vec<Value>, r: [f64; 4]) {
+    let [x, y, w, h] = r;
+    let gap = 8.0;
+    let cw = (w - gap * (SETTINGS.len() - 1) as f64) / SETTINGS.len() as f64;
+    for (k, (label, _, p, d, color)) in SETTINGS.into_iter().enumerate() {
+        let l = x + k as f64 * (cw + gap);
+        let has = format!("{} != null", prop(p));
+        let dim = faded(color, "33");
+        items.push(rect(&format!("Chip{label}"), l, y, cw, h, 10.0, color, Some(format!("return {has} ? '{color}' : '{dim}';"))));
+        let ink = |a: &str| Some(format!("return {has} ? '#{a}000000' : '{color}';"));
+        items.push(text(&format!("Chip{label}Label"), l, y + 4.0, cw, 16.0, 14.0, "Bold", "#B3000000", 1, label, None, ink("B3")));
+        items.push(text(&format!("Chip{label}Value"), l, y + 17.0, cw, h - 19.0, 28.0, "Bold", "#FF000000", 1, "", Some(setting(p, d)), ink("FF")));
+    }
+}
+
 // ---------------------------------------------------------------------------------------
 // The race dashboard.
 
@@ -342,11 +375,16 @@ fn race_frame(items: &mut Vec<Value>, page: &str) {
 
 /// The row along the bottom, left of the page key.
 fn bottom_row(items: &mut Vec<Value>, fields: Vec<(&str, String)>) {
+    bottom_row_in(items, fields.into_iter().map(|(l, v)| (l, v, TEXT)).collect());
+}
+
+/// The row along the bottom with each figure in its own colour.
+fn bottom_row_in(items: &mut Vec<Value>, fields: Vec<(&str, String, &str)>) {
     let n = fields.len() as f64;
     let w = (HOME[0] - 20.0 - 32.0) / n;
-    for (k, (label, value)) in fields.into_iter().enumerate() {
+    for (k, (label, value, color)) in fields.into_iter().enumerate() {
         let name = format!("Row{}", label.replace([' ', '.'], ""));
-        field(items, &name, 32.0 + k as f64 * w, 338.0, w - 12.0, 0, label, None, value, 30.0, TEXT, None);
+        field(items, &name, 32.0 + k as f64 * w, 338.0, w - 12.0, 0, label, None, value, 30.0, color, None);
     }
 }
 
@@ -485,31 +523,22 @@ fn race_drive() -> Vec<Value> {
         Some(format!("var t = {tank}, g = {togo}; if (t == null || g == null) return '{TEXT}'; return t >= g ? '{TEXT}' : '{AMBER}';")),
     );
 
-    // Along the bottom: the car's settings.
-    bottom_row(
-        &mut items,
-        vec![
-            ("TC", setting("Car.TC", 0)),
-            ("TC2", setting("Car.TC2", 0)),
-            ("ABS", setting("Car.ABS", 0)),
-            ("BB", setting("Car.BrakeBias", 1)),
-            ("MAP", setting("Car.ThrottleMap", 0)),
-            ("MIX", setting("Car.FuelMix", 0)),
-        ],
-    );
+    // Along the bottom: the car's settings, each in its colour.
+    bottom_row_in(&mut items, SETTINGS.iter().map(|(l, _, p, d, c)| (*l, setting(p, *d), *c)).collect());
     items
 }
 
 /// What the main page's two boxes can show, in the order a tap goes through them.
-pub const WIDGETS: [&str; 8] = ["STANDINGS", "RELATIVE", "MAP", "TIMING", "FUEL", "TYRES", "CAR", "GAPS"];
+pub const WIDGETS: [&str; 7] = ["STANDINGS", "RELATIVE", "MAP", "TIMING", "FUEL", "TYRES", "GAPS"];
 /// The main page's boxes: left and right.
 const BOX_L: [f64; 4] = [16.0, 32.0, 392.0, 360.0];
 const BOX_R: [f64; 4] = [872.0, 32.0, 392.0, 360.0];
 
 /// The main page: what you need to drive. Revs along the top, the gear in the middle inside a
 /// ring in the engine's colour (green running, grey off, red stalled, amber pit limiter; a tap
-/// on it is the ignition), revs and speed either side, laps left under it; either side a box
-/// showing one of `WIDGETS` (its own layer, see `race_items`), and a key to the other pages.
+/// on it is the ignition), revs and speed either side, laps left under it and the car's settings
+/// in their colours under that; either side a box showing one of `WIDGETS` (its own layer, see
+/// `race_items`), and a key to the other pages.
 fn race_main() -> Vec<Value> {
     let mut items = vec![];
     let (cx, cw) = (424.0, 432.0);
@@ -537,7 +566,7 @@ fn race_main() -> Vec<Value> {
         &mut items,
         "Rpm",
         cx,
-        120.0,
+        100.0,
         110.0,
         0,
         "RPM",
@@ -551,7 +580,7 @@ fn race_main() -> Vec<Value> {
         &mut items,
         "Speed",
         cx + cw - 110.0,
-        120.0,
+        100.0,
         110.0,
         2,
         "",
@@ -568,25 +597,25 @@ fn race_main() -> Vec<Value> {
     );
     // The gear inside the engine's ring.
     let (stalled, running, limiter) = (prop("Engine.Stalled"), prop("Engine.Running"), prop("Engine.PitLimiter"));
-    let ring = [540.0, 56.0, 200.0, 200.0];
+    let ring = [556.0, 50.0, 168.0, 168.0];
     items.push(rect(
         "Ring",
         ring[0],
         ring[1],
         ring[2],
         ring[3],
-        100.0,
+        84.0,
         "#FF2A2F38",
         Some(format!("if ({stalled}) return '#FFEF4444'; if (!{running}) return '#FF2A2F38'; if ({limiter}) return '{AMBER}'; return '#FF22C55E';")),
     ));
-    items.push(rect("RingInside", ring[0] + 8.0, ring[1] + 8.0, ring[2] - 16.0, ring[3] - 16.0, 92.0, BG, None));
+    items.push(rect("RingInside", ring[0] + 8.0, ring[1] + 8.0, ring[2] - 16.0, ring[3] - 16.0, 76.0, BG, None));
     items.push(text(
         "Gear",
         ring[0],
         ring[1] + 2.0,
         ring[2],
-        ring[3] - 36.0,
-        136.0,
+        ring[3] - 32.0,
+        112.0,
         "Bold",
         TEXT,
         1,
@@ -597,10 +626,10 @@ fn race_main() -> Vec<Value> {
     items.push(text(
         "EngineState",
         ring[0],
-        ring[1] + ring[3] - 48.0,
+        ring[1] + ring[3] - 44.0,
         ring[2],
-        22.0,
-        14.0,
+        20.0,
+        13.0,
         "Bold",
         DIM,
         1,
@@ -618,7 +647,7 @@ fn race_main() -> Vec<Value> {
         &mut items,
         "LapsLeft",
         cx,
-        264.0,
+        220.0,
         cw,
         1,
         "",
@@ -628,10 +657,12 @@ fn race_main() -> Vec<Value> {
             prop("Session.LapsLeft"),
             prop("Session.EstLapsLeft")
         ),
-        44.0,
+        32.0,
         TEXT,
         None,
     );
+    // The car's settings, each in its colour.
+    setting_chips(&mut items, [cx, 282.0, cw, 54.0]);
     // The other pages.
     page_key(&mut items, "Pages", [570.0, 346.0, 140.0, 44.0], "ALL PAGES ›", "DRIVE", DIM);
     items
@@ -874,20 +905,6 @@ fn widget(widget: &str, b: [f64; 4], action: &str) -> Vec<Value> {
                     )),
                     None,
                 ));
-            }
-        }
-        "CAR" => {
-            let set = [
-                ("TC", setting("Car.TC", 0)),
-                ("TC2", setting("Car.TC2", 0)),
-                ("ABS", setting("Car.ABS", 0)),
-                ("BB", setting("Car.BrakeBias", 1)),
-                ("MAP", setting("Car.ThrottleMap", 0)),
-                ("MIX", setting("Car.FuelMix", 0)),
-            ];
-            let (cw, ch) = (w / 3.0, h / 2.0);
-            for (k, (label, v)) in set.into_iter().enumerate() {
-                field(&mut items, &format!("C{label}"), x + (k % 3) as f64 * cw, y + (k / 3) as f64 * ch + 10.0, cw - 8.0, 0, label, None, v, 52.0, TEXT, None);
             }
         }
         _ => {
@@ -1302,7 +1319,8 @@ fn race_car() -> Vec<Value> {
     ];
     for (k, (label, v)) in settings.into_iter().enumerate() {
         let (x, y) = (32.0 + (k % 4) as f64 * 150.0, if k < 4 { 40.0 } else { 186.0 });
-        field(&mut items, &format!("Set{k}"), x, y, 140.0, 0, label, None, v, 60.0, TEXT, None);
+        let color = SETTINGS.iter().find(|s| s.1 == label).map_or(TEXT, |s| s.4);
+        field(&mut items, &format!("Set{k}"), x, y, 140.0, 0, label, None, v, 60.0, color, None);
     }
     line(&mut items, "SetRule", 32.0, 166.0, 590.0, 1.5);
     line(&mut items, "LineMid", 640.0, 44.0, 1.5, 268.0);

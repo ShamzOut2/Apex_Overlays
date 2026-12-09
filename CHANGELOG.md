@@ -7,7 +7,8 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### Improvements
-- SimHub race dashboard, main page: the boxes either side now show a view each instead of keys to other pages: standings, relative, map, timing (delta, last, best, predicted), fuel (laps, spare or short, per lap, at the finish, to add), tyres (temperatures, pressures, tread), car (TC, TC2, ABS, BB, MAP, MIX) or gaps (ahead, behind, closing or pulling away, to the leader). A tap on a box shows its next view; hotkeys or wheel buttons can step either box forwards or back (Settings → Hotkeys → SimHub race dashboard, or the ApexOverlays.dashLeftNext... actions in SimHub). Each box keeps its view between sessions. The full pages are a tap away ("ALL PAGES ›"), each with a key to the next page and back to the main one. Install the SimHub plugin again to get it
+- SimHub race dashboard, main page: the boxes either side now show a view each instead of keys to other pages: standings, relative, map, timing (delta, last, best, predicted), fuel (laps, spare or short, per lap, at the finish, to add), tyres (temperatures, pressures, tread) or gaps (ahead, behind, closing or pulling away, to the leader). A tap on a box shows its next view; hotkeys or wheel buttons can step either box forwards or back (Settings → Hotkeys → SimHub race dashboard, or the ApexOverlays.dashLeftNext... actions in SimHub). Each box keeps its view between sessions. The full pages are a tap away ("ALL PAGES ›"), each with a key to the next page and back to the main one. Install the SimHub plugin again to get it
+- SimHub race dashboard: the car's settings (BB, TC, TC2, ABS, MAP, MIX) sit in the middle of the main page, under laps left, as chips each filled in its own colour (BB orange, TC blue, TC2 cyan, ABS yellow, MAP purple, MIX green; faded when the car hasn't got it). The same colours on the Drive and Car pages
 
 
 ### New features
