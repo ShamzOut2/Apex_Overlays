@@ -240,7 +240,7 @@ fn setting(name: &str, d: usize) -> String {
 /// The car's settings, each in its own colour wherever it shows: (label, long label,
 /// property, decimals, colour).
 const SETTINGS: [(&str, &str, &str, usize, &str); 6] = [
-    ("BB", "BRAKE BIAS", "Car.BrakeBias", 1, "#FFFF8A3D"),
+    ("BB", "BRAKE BIAS", "Car.BrakeBias", 1, "#FFEF4444"),
     ("TC", "TC", "Car.TC", 0, "#FF60A5FA"),
     ("TC2", "TC2", "Car.TC2", 0, "#FF22D3EE"),
     ("ABS", "ABS", "Car.ABS", 0, "#FFFACC15"),
