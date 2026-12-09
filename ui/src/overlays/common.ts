@@ -313,11 +313,22 @@ export function colorFrom(r: Colored, from: unknown): string {
 /** The car number's background (Number colour setting). */
 export const numberBg = (r: Colored, s: Values) => colorFrom(r, s.numberColor);
 
-/** A car number chip in its colour; just the number when there is none. */
+/** A car number chip in its colour; just the number when there is none. A driver with a secondary
+ *  class (League builder → roster) gets a tab of it at the chip's end (Secondary class tab
+ *  setting); when the number is already in that colour, the tab is the main class's. */
 export function numberChip(c: HTMLElement, label: string, r: Colored, s: Values) {
   const bg = numberBg(r, s);
   if (bg) chip(c, label, bg);
   else chip(c, label, 'transparent', 'inherit');
+  const el = c.firstElementChild as (HTMLElement & { _tab?: string }) | null;
+  if (!el) return;
+  const tab = s.numberTab !== false && r.class2Color ? (s.numberColor === 'secondary' ? r.classColor : r.class2Color) : '';
+  if (el._tab !== tab) {
+    el._tab = tab;
+    toggle(el, 'has-tab', !!tab);
+    if (tab) el.style.setProperty('--tab', tab);
+    else el.style.removeProperty('--tab');
+  }
 }
 
 /** The colour bar by each row (Bar colour setting): the number's colour, a class's or the team's; a driver without the one picked keeps their main class colour. */
@@ -468,6 +479,15 @@ export const STRIPE_COLOR_SETTING = {
 /** Settings shared by every column-based overlay. */
 export const COLUMN_STYLE_SETTINGS = [
   { ...NUMBER_COLOR_SETTING, when: (v: Values) => columnOn(v, 'number'), group: 'Column style' },
+  {
+    key: 'numberTab',
+    when: (v: Values) => columnOn(v, 'number'),
+    label: 'Secondary class tab on the number',
+    type: 'bool' as const,
+    default: true,
+    group: 'Column style',
+    help: 'Drivers with a secondary class (League builder → roster) get a tab in its colour at the end of their number',
+  },
   {
     key: 'nameAs',
     when: (v: Values) => columnOn(v, 'name'),

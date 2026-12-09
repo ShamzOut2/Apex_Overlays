@@ -576,6 +576,14 @@ fn badge(items: &mut Vec<Value>, name: &str, r: [f64; 4], over: &str, p: &dyn Fn
     items.push(bind(t, "Width", format!("return {has2} ? {} : {w};", cut - 2.0)));
 }
 
+/// JavaScript: an iRating change ("+12", "−8", "0"), "" without one; and its colour.
+fn ir_change(v: &str) -> (String, String) {
+    (
+        format!("var d = {v}; if (d == null) return ''; return d > 0 ? '+' + d : d < 0 ? '−' + Math.abs(d) : '0';"),
+        format!("var d = {v}; return d > 0 ? '{GREEN}' : d < 0 ? '{RED}' : '{DIM}';"),
+    )
+}
+
 /// JavaScript: "M. Verstraete" from a full name.
 fn short_name(v: &str) -> String {
     format!("(function(n) {{ if (!n) return ''; var p = String(n).trim().split(/\\s+/); return p.length > 1 ? p[0].charAt(0) + '. ' + p[p.length - 1] : p[0]; }})({v})")
@@ -602,10 +610,13 @@ fn standings(items: &mut Vec<Value>, b: [f64; 4]) {
             format!("var v = {}; return v ? String(v) : '';", p("Pos")),
         ));
         items.push(bind(
-            tx(&format!("{n}Name"), [x + 72.0, y, 156.0, 24.0], 15.0, "Medium", TEXT, 0, ""),
+            tx(&format!("{n}Name"), [x + 72.0, y, 104.0, 24.0], 15.0, "Medium", TEXT, 0, ""),
             "Text",
             format!("return {me} ? 'You' : {};", short_name(&p("Name"))),
         ));
+        // The iRating it would gain or lose: a column of its own (no licence badge here).
+        let (dt, dc) = ir_change(&p("IrDelta"));
+        items.push(bind(bind(italic(tx(&format!("{n}IrDelta"), [x + w - 198.0, y, 38.0, 24.0], 13.0, "Bold", DIM, 2, "")), "Text", dt), "TextColor", dc));
         let gap = format!(
             "if ({}) return 'PIT'; var g = {}; if (g == null) return ''; if (g == 'LEADER') return 'Leader'; return typeof g == 'string' ? g : '+' + Number(g).toFixed(3);",
             p("InPit"),
@@ -642,19 +653,27 @@ fn relative(items: &mut Vec<Value>, b: [f64; 4]) {
         badge(items, &n, [x + 38.0, y + 3.0, 36.0, 18.0], if row % 2 == 1 { "stripe" } else { "panel" }, &p, hl);
         items.push(bind(pos, "TextColor", ink.clone()));
         let name = bind(
-            tx(&format!("{n}Name"), [x + 82.0, y, 146.0, 24.0], 15.0, "Medium", TEXT, 0, ""),
+            tx(&format!("{n}Name"), [x + 82.0, y, 134.0, 24.0], 15.0, "Medium", TEXT, 0, ""),
             "Text",
             format!("return {me} ? 'You' : {};", short_name(&p("Name"))),
         );
         items.push(bind(name, "TextColor", ink));
-        // Licence and iRating ("C 1.9k") in the licence's colour.
+        // Licence and iRating ("C 1.9k") in the licence's colour, and the iRating it would gain
+        // or lose ("+12" green, "−8" red); without a licence to show, the change on its own.
+        let (lx, lw, dw) = (x + w - 152.0, 86.0, 30.0);
         let lic = format!("var c = {}; return (c && String(c).length == 7) ? String(c).slice(1) : '9CA3AF';", p("LicColor"));
         items.push(bind(
-            radius(rc(&format!("{n}LicBg"), [x + w - 126.0, y + 4.0, 58.0, 16.0], "#00000000"), 2.0),
+            radius(rc(&format!("{n}LicBg"), [lx, y + 4.0, lw, 16.0], "#00000000"), 2.0),
             "BackgroundColor",
             format!("if (!{}) return '#00000000'; var c = (function() {{ {lic} }})(); return '#33' + c;", p("License")),
         ));
-        let t = tx(&format!("{n}Lic"), [x + w - 126.0, y + 4.0, 58.0, 16.0], 11.0, "Bold", DIM, 1, "");
+        let (dt, dc) = ir_change(&p("IrDelta"));
+        let d = tx(&format!("{n}IrDelta"), [lx + lw - dw - 4.0, y + 4.0, dw, 16.0], 11.0, "Bold", DIM, 2, "");
+        let d = bind(bind(d, "Text", dt), "TextColor", dc);
+        // On its own (no licence): right in the badge's place.
+        items.push(bind(d, "Left", format!("return {} ? {} : {};", p("License"), lx + lw - dw - 4.0, lx + lw - dw)));
+        let t = tx(&format!("{n}Lic"), [lx, y + 4.0, lw - dw - 2.0, 16.0], 11.0, "Bold", DIM, 1, "");
+        let t = bind(t, "Width", format!("return {} != null ? {} : {lw};", p("IrDelta"), lw - dw - 2.0));
         let t = bind(
             t,
             "Text",

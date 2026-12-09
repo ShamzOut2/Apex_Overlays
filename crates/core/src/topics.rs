@@ -2598,6 +2598,10 @@ fn external_tables(e: &Engine) -> serde_json::Value {
         }
     };
 
+    // iRating gained or lost if the race finished now (official races, unless set otherwise).
+    let ir_ok = e.info.official || !e.cfg.ratings_official_only;
+    let ir_delta = |idx: usize| if ir_ok { e.ir_delta(idx).map(|v| v.round() as i32) } else { None };
+
     // Standings: your class.
     let st = standings(e);
     let class = st.focus_class.and_then(|id| st.classes.iter().find(|c| c.class.id == id)).or(st.classes.first());
@@ -2638,6 +2642,7 @@ fn external_tables(e: &Engine) -> serde_json::Value {
         // secondary class (a Rookie Cup, a Pro-Am trophy) if it has one.
         m.insert(format!("{p}.ClassColor"), json!(s.map(|s| hex(s.class.color))));
         m.insert(format!("{p}.Class2Color"), json!(s.and_then(|s| s.class2.as_ref()).map(|c| hex(c.color))));
+        m.insert(format!("{p}.IrDelta"), json!(r.and_then(|r| ir_delta(r.d.idx))));
     }
 
     // Relative: the cars round you on track, nearest first either side.
@@ -2657,6 +2662,7 @@ fn external_tables(e: &Engine) -> serde_json::Value {
         m.insert(format!("{p}.License"), json!(s.map(|s| s.lic.clone()).filter(|v| !v.is_empty())));
         m.insert(format!("{p}.ClassColor"), json!(s.map(|s| hex(s.class.color))));
         m.insert(format!("{p}.LicColor"), json!(s.filter(|s| !s.lic.is_empty()).map(|s| hex(s.lic_color))));
+        m.insert(format!("{p}.IrDelta"), json!(r.and_then(|r| ir_delta(r.d.idx))));
         m.insert(format!("{p}.Class2Color"), json!(s.and_then(|s| s.class2.as_ref()).map(|c| hex(c.color))));
         m.insert(format!("{p}.InPit"), json!(r.map(|r| r.on_pit_road)));
         m.insert(format!("{p}.Me"), json!(r.map(|r| Some(r.d.idx) == me)));
