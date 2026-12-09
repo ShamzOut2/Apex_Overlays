@@ -508,20 +508,35 @@ fn inside(b: [f64; 4]) -> (f64, f64, f64) {
 }
 
 /// A table row's background: striped, and your row in the accent's fade with a bar.
-/// Your row's highlight stops short of the number badge (`badge`: its left and width) and starts
-/// again after it, so the badge stands on the row's own colour.
+/// A row's background: striped every other row; on your row a bar in the accent. Returns your
+/// row's highlight, for `badge` to lay over its cut-out (under the number): a picture the app
+/// draws in the accent (`dashmap::me_rows`), the badge's shape cut out of it, the badge alone or
+/// with its secondary class tab. Until the app has drawn it, the highlight stops short of the
+/// badge and starts again after it.
 #[allow(clippy::too_many_arguments)]
-fn row_bg(items: &mut Vec<Value>, name: &str, x: f64, y: f64, w: f64, k: usize, me: &str, badge: (f64, f64)) {
+fn row_bg(items: &mut Vec<Value>, name: &str, x: f64, y: f64, w: f64, k: usize, me: &str, table: &str, badge: (f64, f64), class2: &str) -> Value {
+    let over = if k % 2 == 1 { "stripe" } else { "panel" };
     if k % 2 == 1 {
         items.push(rc(&format!("{name}Stripe"), [x - 6.0, y, w + 12.0, 24.0], STRIPE));
     }
-    let me_c = |a: &str| format!("return {me} ? {} : '#00000000';", accent(a));
+    let dir = prop("Dash.MeRowDir");
+    let me_c = |a: &str| format!("return ({me} && !{dir}) ? {} : '#00000000';", accent(a));
     let (bx, bw) = badge;
     let gap = 4.0;
     items.push(bind(rc(&format!("{name}MeWash"), [x - 6.0, y, bx - gap - (x - 6.0), 24.0], "#00000000"), "BackgroundColor", me_c("5C")));
     let from = bx + bw + gap;
-    fade(items, &format!("{name}Me"), [from, y, x - 6.0 + w * 0.9 - from, 24.0], if k % 2 == 1 { "stripe" } else { "panel" }, &me_c);
-    items.push(bind(rc(&format!("{name}MeBar"), [x - 9.0, y, 3.0, 24.0], "#00000000"), "BackgroundColor", me_c("FF")));
+    fade(items, &format!("{name}Me"), [from, y, x - 6.0 + w * 0.9 - from, 24.0], over, &me_c);
+    items.push(bind(
+        rc(&format!("{name}MeBar"), [x - 9.0, y, 3.0, 24.0], "#00000000"),
+        "BackgroundColor",
+        format!("return {me} ? {} : '#00000000';", accent("FF")),
+    ));
+    let has2 = format!("({class2} != null && String({class2}).length == 7)");
+    bind(
+        file_img(&format!("{name}MeRow"), [x - 6.0, y, w + 12.0, 24.0]),
+        "ImagePath",
+        format!("var d = {dir}; if (!{me} || !d) return ''; return d + 'me-{table}-{over}-' + ({has2} ? 2 : 1) + '.png';"),
+    )
 }
 
 /// A car's number on a slanted badge in its class colour (the league's where it sets one), the
@@ -529,7 +544,7 @@ fn row_bg(items: &mut Vec<Value>, name: &str, x: f64, y: f64, w: f64, k: usize, 
 /// trophy), a tab of the same lean in that class's colour at its end. Blocks of the colours
 /// under a slanted cut-out in the row's background (`over`: "panel" or "stripe"); `p(f)`: the
 /// row's property `f`.
-fn badge(items: &mut Vec<Value>, name: &str, r: [f64; 4], over: &str, p: &dyn Fn(&str) -> String) {
+fn badge(items: &mut Vec<Value>, name: &str, r: [f64; 4], over: &str, p: &dyn Fn(&str) -> String, highlight: Value) {
     let [x, y, w, h] = r;
     let (number, class, class2) = (p("Number"), p("ClassColor"), p("Class2Color"));
     // JavaScript: "rrggbb" from "#rrggbb", or `none`.
@@ -549,6 +564,8 @@ fn badge(items: &mut Vec<Value>, name: &str, r: [f64; 4], over: &str, p: &dyn Fn
     ));
     let mask = img(&format!("{name}Cut"), &format!("badge_{over}"), r);
     items.push(bind(mask, "Image", format!("return {has2} ? 'badge2_{over}' : 'badge_{over}';")));
+    // Your row's highlight, round the badge, under the number.
+    items.push(highlight);
     // The number: dark on a light colour, white on a dark one; centred in the badge.
     let ink = format!(
         "var c = {}; var r = parseInt(c.substr(0, 2), 16), g = parseInt(c.substr(2, 2), 16), b = parseInt(c.substr(4, 2), 16); return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#FF111318' : '#FFFFFFFF';",
@@ -577,13 +594,13 @@ fn standings(items: &mut Vec<Value>, b: [f64; 4]) {
         let y = y0 - 2.0 + k as f64 * 25.0;
         let n = format!("S{k}");
         let me = p("Me");
-        row_bg(items, &n, x, y, w, k, &me, (x + 28.0, 36.0));
+        let hl = row_bg(items, &n, x, y, w, k, &me, "std", (x + 28.0, 36.0), &p("Class2Color"));
+        badge(items, &n, [x + 28.0, y + 3.0, 36.0, 18.0], if k % 2 == 1 { "stripe" } else { "panel" }, &p, hl);
         items.push(bind(
             italic(tx(&format!("{n}Pos"), [x, y, 22.0, 24.0], 15.0, "Bold", TEXT, 1, "")),
             "Text",
             format!("var v = {}; return v ? String(v) : '';", p("Pos")),
         ));
-        badge(items, &n, [x + 28.0, y + 3.0, 36.0, 18.0], if k % 2 == 1 { "stripe" } else { "panel" }, &p);
         items.push(bind(
             tx(&format!("{n}Name"), [x + 72.0, y, 156.0, 24.0], 15.0, "Medium", TEXT, 0, ""),
             "Text",
@@ -613,7 +630,7 @@ fn relative(items: &mut Vec<Value>, b: [f64; 4]) {
         let y = y0 - 2.0 + row as f64 * 25.0;
         let n = format!("R{row}");
         let me = p("Me");
-        row_bg(items, &n, x, y, w, row, &me, (x + 38.0, 36.0));
+        let hl = row_bg(items, &n, x, y, w, row, &me, "rel", (x + 38.0, 36.0), &p("Class2Color"));
         // Cars a lap ahead or behind, greyed.
         let other = format!("({} != null && {} != 0)", p("LapDiff"), p("LapDiff"));
         let ink = format!("return {other} ? '{FAINT}' : '{TEXT}';");
@@ -622,8 +639,8 @@ fn relative(items: &mut Vec<Value>, b: [f64; 4]) {
             "Text",
             format!("var v = {}; return v ? 'P' + v : '';", p("Pos")),
         );
+        badge(items, &n, [x + 38.0, y + 3.0, 36.0, 18.0], if row % 2 == 1 { "stripe" } else { "panel" }, &p, hl);
         items.push(bind(pos, "TextColor", ink.clone()));
-        badge(items, &n, [x + 38.0, y + 3.0, 36.0, 18.0], if row % 2 == 1 { "stripe" } else { "panel" }, &p);
         let name = bind(
             tx(&format!("{n}Name"), [x + 82.0, y, 146.0, 24.0], 15.0, "Medium", TEXT, 0, ""),
             "Text",

@@ -44,6 +44,11 @@ impl DashMap {
         Self { dir, ..Default::default() }
     }
 
+    /// The folder the dashboard's pictures are written to.
+    pub fn dir(&self) -> Option<&std::path::Path> {
+        self.dir.as_deref()
+    }
+
     /// Draws the picture again when the outline or a sector's colour changed. `pts` fitted
     /// (see `fit`), `aspect` theirs, `color(i)` the colour at point `i`.
     pub fn update(&mut self, pts: &[[f32; 2]], aspect: f32, color: &dyn Fn(usize) -> [u8; 3]) {
@@ -93,6 +98,73 @@ impl DashMap {
             self.pad = [PAD / w as f32, PAD / h as f32];
         }
     }
+}
+
+/// Your row's highlight in the standings and relative boxes (the accent fading out to the
+/// right), with slanted holes the number badge shows through: the badge alone, or the badge and
+/// its secondary class tab. One picture per box, row background and badge, redrawn when the
+/// accent changes: `me-<std|rel>-<panel|stripe>-<1|2>.png`.
+pub fn me_rows(dir: &std::path::Path, accent: [u8; 3]) -> std::io::Result<()> {
+    // The row (dashboard px) and the badge's left in it, per box (see racemain::row_bg).
+    const ROW_W: f32 = 386.0;
+    const ROW_H: f32 = 24.0;
+    const K: f32 = 2.0;
+    std::fs::create_dir_all(dir)?;
+    for (table, bx) in [("std", 34.0_f32), ("rel", 44.0)] {
+        for (over, bg) in [("panel", [18u8, 19, 24]), ("stripe", [22, 24, 29])] {
+            for tab in [false, true] {
+                // The holes: parallelograms leaning 4 over the badge's 18 (from 3 px down).
+                let polys: Vec<[[f32; 2]; 4]> = if tab {
+                    vec![[[4.0, 0.0], [26.0, 0.0], [22.0, 18.0], [0.0, 18.0]], [[30.0, 0.0], [36.0, 0.0], [32.0, 18.0], [26.0, 18.0]]]
+                } else {
+                    vec![[[4.0, 0.0], [36.0, 0.0], [32.0, 18.0], [0.0, 18.0]]]
+                };
+                let inside = |x: f32, y: f32| {
+                    let (u, v) = (x - bx, y - 3.0);
+                    polys.iter().any(|p| {
+                        // Convex, clockwise on screen: inside every edge (with a hair of room).
+                        (0..4).all(|i| {
+                            let (a, b) = (p[i], p[(i + 1) % 4]);
+                            (b[0] - a[0]) * (v - a[1]) - (b[1] - a[1]) * (u - a[0]) >= -0.6 * ((b[0] - a[0]).hypot(b[1] - a[1]))
+                        })
+                    })
+                };
+                let (w, h) = ((ROW_W * K) as u32, (ROW_H * K) as u32);
+                let mut data = Vec::with_capacity((w * h * 4) as usize);
+                for py in 0..h {
+                    for px in 0..w {
+                        // How much of the pixel is a hole (3 x 3 samples).
+                        let mut hole = 0.0_f32;
+                        for sy in 0..3 {
+                            for sx in 0..3 {
+                                let (x, y) = ((px as f32 + (sx as f32 + 0.5) / 3.0) / K, (py as f32 + (sy as f32 + 0.5) / 3.0) / K);
+                                if inside(x, y) {
+                                    hole += 1.0 / 9.0;
+                                }
+                            }
+                        }
+                        let t = (px as f32 / K) / (ROW_W * 0.9);
+                        let a = if t < 1.0 { 92.0 / 255.0 * (1.0 - t).powf(1.7) } else { 0.0 };
+                        let c: Vec<u8> = (0..3).map(|i| (f32::from(bg[i]) * (1.0 - a) + f32::from(accent[i]) * a).round() as u8).collect();
+                        data.extend_from_slice(&[c[0], c[1], c[2], ((1.0 - hole) * 255.0).round() as u8]);
+                    }
+                }
+                let mut out = vec![];
+                {
+                    let mut enc = png::Encoder::new(&mut out, w, h);
+                    enc.set_color(png::ColorType::Rgba);
+                    enc.set_depth(png::BitDepth::Eight);
+                    let mut wr = enc.write_header().map_err(std::io::Error::other)?;
+                    wr.write_image_data(&data).map_err(std::io::Error::other)?;
+                }
+                let name = format!("me-{table}-{over}-{}.png", if tab { 2 } else { 1 });
+                let tmp = dir.join(format!("{name}.tmp"));
+                std::fs::write(&tmp, out)?;
+                std::fs::rename(&tmp, dir.join(name))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A picture to draw smooth lines on: colour and how much of each pixel is covered.
@@ -152,6 +224,19 @@ impl Canvas {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn draws_your_rows_highlights() {
+        let dir = std::env::temp_dir().join(format!("apex-merows-{}", std::process::id()));
+        me_rows(&dir, [168, 85, 247]).unwrap();
+        for f in ["me-std-panel-1.png", "me-std-stripe-2.png", "me-rel-panel-2.png", "me-rel-stripe-1.png"] {
+            assert!(std::fs::read(dir.join(f)).unwrap().starts_with(b"\x89PNG"), "{f}");
+        }
+        if let Ok(out) = std::env::var("APEX_DASH_OUT") {
+            let _ = me_rows(std::path::Path::new(&out), [168, 85, 247]);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn draws_a_loop_and_names_a_new_file_when_it_changes() {

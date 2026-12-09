@@ -3096,6 +3096,11 @@ fn external_race(e: &Engine) -> serde_json::Value {
         .enabled
         .then(|| d.background.signals().into_iter().find(|s| s.on && e.dash.on_for(&s.id).is_some_and(|t| s.hold <= 0.0 || t < s.hold)))
         .flatten();
+    // Your row's highlight pictures (`dashmap::me_rows`): the folder, ending in its separator.
+    m.insert(
+        "Dash.MeRowDir".into(),
+        json!(e.dash_me_rows.as_ref().and(e.dash_map.dir()).map(|d| format!("{}{}", d.to_string_lossy(), std::path::MAIN_SEPARATOR))),
+    );
     m.insert("Dash.Bg.Signal".into(), json!(sig.as_ref().map(|s| s.id.clone())));
     m.insert("Dash.Bg.Color".into(), json!(sig.as_ref().and_then(|s| argb(&s.color))));
     m.insert("Dash.Bg.Style".into(), json!(sig.as_ref().map(|s| s.style.clone())));

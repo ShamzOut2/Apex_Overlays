@@ -450,6 +450,8 @@ pub struct Engine {
     /// The SimHub race dashboard's track map picture, and when it was last looked at.
     pub dash_map: dashmap::DashMap,
     dash_map_at: f64,
+    /// The accent your row's highlights were last drawn in (see `dashmap::me_rows`).
+    pub dash_me_rows: Option<String>,
     pub pit: pit::PitTracker,
     /// How long your stops take for fuel and tyres, learned per car.
     pub pit_service: pitservice::PitService,
@@ -528,6 +530,7 @@ impl Engine {
             dash: Default::default(),
             dash_map: dashmap::DashMap::new(data_dir.as_ref().map(|d| d.join("simhub"))),
             dash_map_at: f64::MIN,
+            dash_me_rows: None,
             pit: pit::PitTracker::new(data_dir.as_ref().map(|d| d.join("pit-lines.json"))),
             pit_service: pitservice::PitService::new(data_dir.as_ref().map(|d| d.join("pit-service.json"))),
             sector_times: Default::default(),
@@ -1273,6 +1276,19 @@ impl Engine {
             self.dash_map_at = self.tel.session_time;
             if let Some((aspect, pts, colors)) = crate::topics::dash_map_input(self) {
                 self.dash_map.update(&pts, aspect, &|i| colors[i]);
+            }
+            // Your row's highlights, in the accent: drawn again when it changes.
+            let accent = self.cfg.simhub_dash.accent.clone();
+            if self.dash_me_rows.as_ref() != Some(&accent) {
+                if let (Some(dir), Some(c)) = (self.dash_map.dir(), crate::league::parse_color(&accent)) {
+                    match dashmap::me_rows(dir, [(c >> 16) as u8, (c >> 8) as u8, c as u8]) {
+                        Ok(()) => self.dash_me_rows = Some(accent),
+                        Err(e) => {
+                            log::warn!("simhub: your row's highlight could not be drawn: {e}");
+                            self.dash_me_rows = Some(accent);
+                        }
+                    }
+                }
             }
         }
         self.pit.update(&self.tel, self.info.track_id);
