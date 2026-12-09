@@ -2559,10 +2559,132 @@ pub fn external(e: &Engine) -> serde_json::Value {
         "Pit.AutoFuel": e.tel.auto_fuel,
         "Pit.RepairTime": p.repair,
     });
-    // Gaps, delta, laps and the session (see `external_more`).
-    if let (serde_json::Value::Object(m), serde_json::Value::Object(more)) = (&mut out, external_more(e)) {
+    // Gaps, delta, laps and the session; the car, its tyres and where it is on the lap.
+    for more in [external_more(e), external_car(e)] {
+        if let (serde_json::Value::Object(m), serde_json::Value::Object(more)) = (&mut out, more) {
+            m.extend(more);
+        }
+    }
+    out
+}
+
+/// The corner (or straight) at a point of the lap: its name, else "T5" / "T8-10".
+fn corner_at(e: &Engine, pct: f32) -> Option<String> {
+    let (corners, turns) = numbered_corners(e);
+    let inside = |c: &crate::config::Corner| if c.start <= c.end { (c.start..=c.end).contains(&pct) } else { pct >= c.start || pct <= c.end };
+    corners.iter().chain(turns.iter()).find(|c| inside(c)).map(|c| {
+        if !c.name.is_empty() {
+            c.name.clone()
+        } else if c.last > c.number {
+            format!("T{}-{}", c.number, c.last)
+        } else {
+            format!("T{}", c.number)
+        }
+    })
+}
+
+/// The car for other apps: speed, revs, pedals, its settings (brake bias, TC, ABS, maps...),
+/// the engine, each tyre, where it is on the lap, and more fuel numbers.
+fn external_car(e: &Engine) -> serde_json::Value {
+    use serde_json::json;
+    let t = &e.tel;
+    let settings = car_settings(e);
+    let set = |id: &str| settings.items.iter().find(|s| s.id == id).map(|s| round(s.value, 2));
+    let w = t.engine_warnings;
+    let wheels = tyre_data(e).wheels;
+    let mut out = json!({
+        "Car.SpeedKmh": round(t.speed * 3.6, 1),
+        "Car.SpeedMph": round(t.speed * 2.236_94, 1),
+        "Car.Gear": t.gear,
+        "Car.Rpm": t.rpm.round(),
+        "Car.ShiftRpm": e.info.shift_rpm.round(),
+        "Car.RedlineRpm": e.info.redline_rpm.round(),
+        "Car.Throttle": r3(t.throttle),
+        "Car.Brake": r3(t.brake),
+        "Car.Clutch": r3(t.clutch),
+        "Car.Steering": r3(t.steering),
+        "Car.LatG": round(t.lat_accel / 9.81, 2),
+        "Car.LongG": round(t.long_accel / 9.81, 2),
+        "Car.Abs": t.abs_active,
+        "Car.BrakeBias": set("brakeBias"),
+        "Car.PeakBias": set("peakBias"),
+        "Car.TC": set("tc"),
+        "Car.TC2": set("tc2"),
+        "Car.ABS": set("abs"),
+        "Car.ThrottleMap": set("throttleMap"),
+        "Car.FuelMix": set("fuelMix"),
+        "Car.EngineBraking": set("engineBraking"),
+        "Car.EnginePower": set("enginePower"),
+        "Car.ARBFront": set("arbFront"),
+        "Car.ARBRear": set("arbRear"),
+        "Car.DiffEntry": set("diffEntry"),
+        "Car.DiffMiddle": set("diffMiddle"),
+        "Car.DiffExit": set("diffExit"),
+        "Car.Deploy": set("deployMode"),
+        "Car.Regen": set("regenGain"),
+        "Car.Boost": set("boost"),
+        "Car.WeightJacker": set("weightJacker"),
+    });
+    let more = json!({
+        // The engine: running (revs), stalled, the pit limiter and the warning lights.
+        "Engine.Running": t.rpm > 300.0,
+        "Engine.Stalled": w & 0x08 != 0,
+        "Engine.PitLimiter": w & 0x10 != 0,
+        "Engine.RevLimiter": w & 0x20 != 0,
+        "Engine.WaterTempWarning": w & 0x01 != 0,
+        "Engine.FuelPressureWarning": w & 0x02 != 0,
+        "Engine.OilPressureWarning": w & 0x04 != 0,
+        "Engine.OilTempWarning": w & 0x40 != 0,
+        "Engine.InCar": t.driving(),
+        "Engine.OnPitRoad": t.on_pit_road,
+        "Weather.TrackTemp": round(t.track_temp, 1),
+        "Weather.AirTemp": round(t.air_temp, 1),
+        "Weather.Wetness": t.track_wetness,
+        "Weather.Rain": round(t.precipitation * 100.0, 0),
+        "Track.Name": e.info.track_display_name,
+        "Track.LengthKm": round(e.info.track_length_km, 3),
+        "Track.LapPct": round(t.lap_dist_pct, 4),
+        "Track.Corner": corner_at(e, t.lap_dist_pct),
+        "Tyre.Live": t.tyres_live,
+        "Tyre.Optimal": t.tyre_optimal.map(f32::round),
+        "Fuel.Pct": round(t.fuel_level_pct * 100.0, 1),
+        "Fuel.UsePerHour": round(t.fuel_use_per_hour, 2),
+    });
+    let m = out.as_object_mut().unwrap();
+    if let serde_json::Value::Object(more) = more {
         m.extend(more);
     }
+    // Where the cars ahead and behind in your class are on the lap.
+    let b = battle_out(e);
+    for (side, c) in [("Ahead", &b.class.ahead), ("Behind", &b.class.behind)] {
+        m.insert(format!("Track.{side}Pct"), json!(c.as_ref().map(|c| round(t.cars[c.d.idx].pct, 4))));
+    }
+    // Each tyre: tread across it (outside, middle, inside), pressure, wear, brake.
+    for (i, c) in ["LF", "RF", "LR", "RR"].iter().enumerate() {
+        let wh = wheels.map(|ws| ws[i]);
+        let temps = wh.and_then(|w| w.temps);
+        let avg = temps.map(|a| round((a[0] + a[1] + a[2]) / 3.0, 0));
+        m.insert(format!("Tyre.{c}.Temp"), json!(avg));
+        for (k, z) in ["L", "M", "R"].iter().enumerate() {
+            m.insert(format!("Tyre.{c}.Temp{z}"), json!(temps.map(|a| a[k])));
+        }
+        m.insert(format!("Tyre.{c}.Pressure"), json!(wh.and_then(|w| w.pressure)));
+        m.insert(format!("Tyre.{c}.Wear"), json!(wh.and_then(|w| w.wear)));
+        m.insert(format!("Tyre.{c}.Brake"), json!(wh.and_then(|w| w.brake)));
+        m.insert(format!("Tyre.{c}.Carcass"), json!(wh.and_then(|w| w.carcass)));
+    }
+    // Fuel: at the finish (minus: short), the per lap that makes it, this lap against it.
+    let f = fuel_out(e);
+    let at_finish = f.per_lap_avg.zip(f.laps_remaining).map(|(a, l)| round(t.fuel_level - a * l, 1));
+    m.insert("Fuel.AtFinish".into(), json!(at_finish));
+    m.insert("Fuel.TargetPerLap".into(), json!(f.target_per_lap));
+    m.insert("Fuel.MaxPerLap".into(), json!(f.per_lap_max));
+    m.insert("Fuel.LapsPerTank".into(), json!(f.laps_per_tank));
+    m.insert("Fuel.WindowClosesLap".into(), json!(f.window_closes_lap));
+    m.insert("Fuel.MarginLaps".into(), json!(f.margin_laps));
+    m.insert("Fuel.ThisLapUsed".into(), json!(f.coach.as_ref().map(|c| c.used)));
+    m.insert("Fuel.ThisLapDelta".into(), json!(f.coach.as_ref().map(|c| c.delta)));
+    m.insert("Fuel.ThisLapProjected".into(), json!(f.coach.as_ref().and_then(|c| c.projected)));
     out
 }
 

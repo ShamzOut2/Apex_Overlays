@@ -13,77 +13,14 @@ use std::path::{Path, PathBuf};
 /// The plugin's file in SimHub's folder.
 pub const PLUGIN_DLL: &str = "ApexOverlays.SimHub.dll";
 
-/// The properties (see `topics::external`).
-pub const PROPERTIES: &[&str] = &[
-    "Connected",
-    "Game",
-    "Imperial",
-    "Position",
-    "ClassPosition",
-    "Lap",
-    "Fuel.Level",
-    "Fuel.Capacity",
-    "Fuel.PerLap",
-    "Fuel.LastLap",
-    "Fuel.LapsInTank",
-    "Fuel.LapsToGo",
-    "Fuel.ToFinish",
-    "Fuel.ToAdd",
-    "Fuel.Stops",
-    "Fuel.SavePerLap",
-    "Fuel.WindowOpensLap",
-    "Pit.Available",
-    "Pit.FuelOn",
-    "Pit.FuelAdd",
-    "Pit.FuelAfterStop",
-    "Pit.TyreLF",
-    "Pit.TyreRF",
-    "Pit.TyreLR",
-    "Pit.TyreRR",
-    "Pit.PressureLF",
-    "Pit.PressureRF",
-    "Pit.PressureLR",
-    "Pit.PressureRR",
-    "Pit.Compound",
-    "Pit.TearOff",
-    "Pit.FastRepair",
-    "Pit.AutoFuel",
-    "Pit.RepairTime",
-    "Pit.Message",
-    "Gap.Ahead",
-    "Gap.AheadTrend",
-    "Gap.AheadLapsToCatch",
-    "Gap.AheadLastLap",
-    "Gap.AheadName",
-    "Gap.AheadNumber",
-    "Gap.AheadPosition",
-    "Gap.Behind",
-    "Gap.BehindTrend",
-    "Gap.BehindLapsToCatch",
-    "Gap.BehindLastLap",
-    "Gap.BehindName",
-    "Gap.BehindNumber",
-    "Gap.BehindPosition",
-    "Gap.ToClassLeader",
-    "Gap.ToClassLeaderLaps",
-    "Gap.ToLeader",
-    "Delta.SessionBest",
-    "Delta.AllTimeBest",
-    "Delta.Game",
-    "Delta.PredictedLap",
-    "Lap.Last",
-    "Lap.Best",
-    "Lap.SessionBestRef",
-    "Lap.AllTimeBest",
-    "Lap.Current",
-    "Lap.Stint",
-    "Session.Type",
-    "Session.TimeLeft",
-    "Session.LapsLeft",
-    "Session.EstLapsLeft",
-    "Session.Cars",
-    "Incidents",
-];
+/// The properties: every number `topics::external` gives, and the last pit stop message.
+pub fn properties() -> Vec<String> {
+    let e = crate::engine::Engine::new(crate::config::Config::default(), None);
+    let mut v: Vec<String> = crate::topics::external(&e).as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
+    v.push("Pit.Message".into());
+    v.sort();
+    v
+}
 
 /// The file the app writes its web address's port to, for the plugin (it can change when the
 /// configured port is taken).
@@ -95,7 +32,7 @@ fn cs_string(s: &str) -> String {
 
 /// The plugin's C# source (C# 5: the compiler that comes with Windows).
 pub fn plugin_source(actions: &[(String, String)], data_dir: &Path) -> String {
-    let props = PROPERTIES.iter().map(|p| cs_string(p)).collect::<Vec<_>>().join(", ");
+    let props = properties().iter().map(|p| cs_string(p)).collect::<Vec<_>>().join(", ");
     let acts = actions.iter().map(|(id, _)| cs_string(id)).collect::<Vec<_>>().join(", ");
     let port_file = cs_string(&data_dir.join(PORT_FILE).to_string_lossy());
     format!(
@@ -399,10 +336,9 @@ mod tests {
 
     #[test]
     fn every_property_is_published() {
-        let e = crate::engine::Engine::new(crate::config::Config::default(), None);
-        let v = crate::topics::external(&e);
-        for p in PROPERTIES.iter().filter(|p| **p != "Pit.Message") {
-            assert!(v.get(*p).is_some(), "{p}");
+        let p = properties();
+        for k in ["Fuel.ToAdd", "Pit.Message", "Car.TC2", "Tyre.LF.TempM", "Track.Corner", "Engine.Running", "Gap.Ahead"] {
+            assert!(p.iter().any(|x| x == k), "{k}");
         }
     }
 }

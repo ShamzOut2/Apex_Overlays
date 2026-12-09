@@ -502,13 +502,22 @@ fn signed(v: &str, d: usize) -> (String, String) {
 }
 
 /// The race dashboard's pages: the shift lights and page tabs on each, then the page.
-const PAGES: [&str; 3] = ["DRIVE", "CAR", "STRATEGY"];
+const PAGES: [&str; 4] = ["DRIVE", "CAR", "TYRES", "STRATEGY"];
 
-/// What every race page has: shift lights, the flag, the page tabs (a tap anywhere on them
-/// goes to the next page) and the session clock.
+/// A button that presses a key on the PC (SimHub sends it to the game, which must have the
+/// focus): `vk` is the Windows key code (I = 73, S = 83).
+fn key_press(name: &str, l: f64, t: f64, w: f64, h: f64, vk: u32) -> Value {
+    let mut b = tap(name, l, t, w, h, "");
+    b["TriggerAction"] = json!("None");
+    b["SimulateKey"] = json!(true);
+    b["SimulatedKey"] = json!(vk);
+    b
+}
+
+/// What every race page has: the flag along the top edge, the page tabs (a tap on them goes
+/// to the next page), shift lights and the session clock.
 fn race_frame(items: &mut Vec<Value>, page: usize) {
     items.push(rect("Background", 0.0, 0.0, W, H, 0.0, BG, None, None));
-    // The flag out, as a glow along the top edge.
     let flag = format!(
         "if ({}) return '#FFFFC233'; if ({}) return '#FF3D9BFF'; if ({}) return '#FFFFFFFF'; if ({}) return '#FFDDE3EC'; if ({}) return '#FF2EAD5B'; return '#00000000';",
         core("Flag_Yellow"),
@@ -518,23 +527,30 @@ fn race_frame(items: &mut Vec<Value>, page: usize) {
         core("Flag_Green")
     );
     items.push(rect("Flag", 0.0, 0.0, W, 4.0, 0.0, "#00000000", Some(flag), None));
-    // Page tabs.
     for (k, p) in PAGES.iter().enumerate() {
-        let l = 16.0 + k as f64 * 72.0;
+        let l = 16.0 + k as f64 * 58.0;
         let on = k == page;
-        items.push(rect(&format!("Tab{k}"), l, 10.0, 66.0, 24.0, 12.0, if on { KEY_LINE } else { CARD }, None, None));
-        items.push(text(&format!("Tab{k}Label"), l, 10.0, 66.0, 24.0, 10.0, "Bold", if on { TEXT } else { FAINT }, 1, p, None, None));
+        items.push(rect(&format!("Tab{k}"), l, 10.0, 54.0, 24.0, 12.0, if on { KEY_LINE } else { CARD }, None, None));
+        items.push(text(&format!("Tab{k}Label"), l, 10.0, 54.0, 24.0, 9.0, "Bold", if on { TEXT } else { FAINT }, 1, p, None, None));
     }
-    let mut next = tap("NextPage", 10.0, 4.0, 222.0, 36.0, "");
+    let mut next = tap("NextPage", 10.0, 4.0, 236.0, 36.0, "");
     next["TriggerAction"] = json!("None");
     next["Behavior"] = json!({ "$type": "SimHub.Plugins.OutputPlugins.GraphicalDash.Behaviors.Buttons.NextScreenBehavior, SimHub.Plugins" });
     items.push(next);
-    // Shift lights: green, yellow, red, all blue at the limit.
+    // Shift lights from the app's revs (SimHub's when it has none): green, yellow, red, all
+    // blue at the shift point.
     let n = 20;
-    let (sl, sw, sg) = (240.0, 38.0, 4.0);
-    let rpm = format!("var r = {}, m = {} || {} || 8000; var f = r / m;", core("Rpms"), core("MaxRpm"), core("CarSettings_MaxRPM"));
+    let (sl, sw, sg) = (256.0, 36.0, 4.0);
+    let rpm = format!(
+        "var r = {} || {} || 0; var red = {} || {} || 8000; var sh = {} || red * 0.97; var f = r / sh;",
+        prop("Car.Rpm"),
+        core("Rpms"),
+        prop("Car.RedlineRpm"),
+        core("MaxRpm"),
+        prop("Car.ShiftRpm")
+    );
     for i in 0..n {
-        let at = 0.75 + 0.22 * i as f64 / (n - 1) as f64;
+        let at = 0.80 + 0.19 * i as f64 / (n - 1) as f64;
         let color = if i < 8 {
             "#FF2EAD5B"
         } else if i < 15 {
@@ -550,16 +566,15 @@ fn race_frame(items: &mut Vec<Value>, page: usize) {
             14.0,
             7.0,
             LINE,
-            Some(format!("{rpm} if (f >= 0.985) return '#FF3D9BFF'; return f >= {at:.4} ? '{color}' : '{LINE}';")),
+            Some(format!("{rpm} if (f >= 1) return '#FF3D9BFF'; return f >= {at:.4} ? '{color}' : '{LINE}';")),
             None,
         ));
     }
-    // The session clock: time left (or laps left), top right.
     items.push(text(
         "Clock",
-        1084.0,
+        1068.0,
         8.0,
-        180.0,
+        196.0,
         28.0,
         16.0,
         "Bold",
@@ -575,135 +590,230 @@ fn race_frame(items: &mut Vec<Value>, page: usize) {
     ));
 }
 
-/// Page 1, driving: position, lap times, gear and speed with the pedals, delta, the cars
-/// round you and fuel.
+/// JavaScript: a car setting (TC, ABS, map...) or a dash when the car has none.
+fn setting(name: &str, d: usize) -> String {
+    format!("var v = {}; return v == null ? '—' : Number(v).toFixed({d});", prop(name))
+}
+
+/// A small label-over-value chip (a setting, a warning).
+#[allow(clippy::too_many_arguments)]
+fn chip(
+    items: &mut Vec<Value>,
+    name: &str,
+    l: f64,
+    t: f64,
+    w: f64,
+    h: f64,
+    caption: &str,
+    value_js: String,
+    fill_js: Option<String>,
+    value_color_js: Option<String>,
+) {
+    panel(items, &format!("{name}Box"), l, t, w, h, 12.0, LINE, KEY, None, fill_js);
+    items.push(text(&format!("{name}Caption"), l, t + 6.0, w, 14.0, 9.0, "Bold", FAINT, 1, caption, None, None));
+    items.push(text(&format!("{name}Value"), l, t + 18.0, w, h - 22.0, (h * 0.42).min(24.0), "Bold", TEXT, 1, "", Some(value_js), value_color_js));
+}
+
+/// Page 1, driving: position and lap times; gear, speed, revs, pedals and the car's settings;
+/// delta, the cars round you and fuel; where you are on the lap.
 fn race_drive() -> Vec<Value> {
     let mut items = vec![];
     race_frame(&mut items, 0);
 
-    // Left: position, lap, stint, incidents, then the lap times.
-    panel(&mut items, "Left", 16.0, 44.0, 424.0, 344.0, 28.0, LINE, CARD, None, None);
-    stat(&mut items, "Pos", 40.0, 54.0, 150.0, "POSITION", format!("var p = {}; return p ? 'P' + p : '—';", prop("ClassPosition")), 46.0, 0, None);
-    stat(&mut items, "Lap", 190.0, 54.0, 110.0, "LAP", num(&prop("Lap"), 0), 30.0, 0, None);
-    stat(&mut items, "Inc", 300.0, 54.0, 116.0, "INCIDENTS", format!("var v = {}; return v == null ? '—' : v + 'x';", prop("Incidents")), 30.0, 2, None);
+    // Left: position, lap, incidents, then the lap times.
+    panel(&mut items, "Left", 16.0, 44.0, 330.0, 296.0, 24.0, LINE, CARD, None, None);
+    stat(&mut items, "Pos", 36.0, 52.0, 130.0, "POSITION", format!("var p = {}; return p ? 'P' + p : '—';", prop("ClassPosition")), 40.0, 0, None);
+    stat(&mut items, "Lap", 170.0, 52.0, 70.0, "LAP", num(&prop("Lap"), 0), 26.0, 0, None);
+    stat(&mut items, "Inc", 240.0, 52.0, 86.0, "INC", format!("var v = {}; return v == null ? '—' : v + 'x';", prop("Incidents")), 26.0, 2, None);
     items.push(text(
         "Field",
-        40.0,
-        128.0,
-        376.0,
-        20.0,
-        13.0,
+        36.0,
+        112.0,
+        290.0,
+        18.0,
+        12.0,
         "SemiBold",
         DIM,
         0,
         "",
         Some(format!(
-            "var p = {}, n = {}, s = {}, g = {}; var a = []; if (p) a.push('P' + p + ' overall of ' + n); if (s) a.push('stint lap ' + s); if (g != null) a.push(g.toFixed(1) + ' s to the leader'); return a.join('  ·  ');",
+            "var p = {}, n = {}, s = {}; var a = []; if (p) a.push('P' + p + '/' + n + ' overall'); if (s) a.push('stint lap ' + s); return a.join('  ·  ');",
             prop("Position"),
             prop("Session.Cars"),
-            prop("Lap.Stint"),
-            prop("Gap.ToClassLeader")
+            prop("Lap.Stint")
         )),
         None,
     ));
-    items.push(rect("LeftRule", 40.0, 156.0, 376.0, 1.5, 0.0, LINE, None, None));
+    items.push(rect("LeftRule", 36.0, 136.0, 290.0, 1.5, 0.0, LINE, None, None));
     let (dall, dall_c) = signed(&prop("Delta.AllTimeBest"), 3);
     let rows: [(&str, String, &str, Option<String>); 5] = [
         ("LAST", laptime(&prop("Lap.Last")), TEXT, None),
-        ("BEST (SESSION)", laptime(&prop("Lap.Best")), "#FFC79BFF", None),
-        ("BEST (EVER HERE)", laptime(&prop("Lap.AllTimeBest")), DIM, None),
+        ("BEST", laptime(&prop("Lap.Best")), "#FFC79BFF", None),
+        ("BEST EVER", laptime(&prop("Lap.AllTimeBest")), DIM, None),
         ("PREDICTED", laptime(&prop("Delta.PredictedLap")), TEXT, None),
-        ("DELTA TO EVER BEST", dall, TEXT, Some(dall_c)),
+        ("VS EVER", dall, TEXT, Some(dall_c)),
     ];
     for (k, (label, v, color, c)) in rows.into_iter().enumerate() {
-        let t = 164.0 + k as f64 * 43.0;
-        items.push(text(&format!("Time{k}Label"), 40.0, t, 200.0, 40.0, 11.0, "Bold", FAINT, 0, label, None, None));
-        items.push(text(&format!("Time{k}"), 200.0, t, 216.0, 40.0, 24.0, "Bold", color, 2, "", Some(v), c));
+        let t = 142.0 + k as f64 * 38.0;
+        items.push(text(&format!("Time{k}Label"), 36.0, t, 120.0, 36.0, 10.0, "Bold", FAINT, 0, label, None, None));
+        items.push(text(&format!("Time{k}"), 140.0, t, 186.0, 36.0, 21.0, "Bold", color, 2, "", Some(v), c));
     }
 
-    // Centre: gear and speed with throttle and brake either side, the car's settings, delta.
-    panel(&mut items, "Centre", 456.0, 44.0, 368.0, 230.0, 28.0, LINE, CARD, None, None);
+    // Centre: engine state, gear, speed and revs, the pedals, then the car's settings.
+    panel(&mut items, "Centre", 362.0, 44.0, 556.0, 296.0, 24.0, LINE, CARD, None, None);
+    let engine = format!(
+        "if ({}) return 'STALLED'; if (!{}) return 'ENGINE OFF'; if ({}) return 'PIT LIMITER'; return 'RUNNING';",
+        prop("Engine.Stalled"),
+        prop("Engine.Running"),
+        prop("Engine.PitLimiter")
+    );
+    let engine_c = format!(
+        "if ({}) return '{RED_TEXT}'; if (!{}) return '{FAINT}'; if ({}) return '#FFFFC233'; return '{ON_TEXT}';",
+        prop("Engine.Stalled"),
+        prop("Engine.Running"),
+        prop("Engine.PitLimiter")
+    );
+    items.push(text(
+        "Engine",
+        410.0,
+        52.0,
+        200.0,
+        20.0,
+        11.0,
+        "Bold",
+        ON_TEXT,
+        0,
+        "",
+        Some(format!("return '● ' + (function() {{ {engine} }})();")),
+        Some(engine_c),
+    ));
+    items.push(text(
+        "Rpm",
+        670.0,
+        52.0,
+        200.0,
+        20.0,
+        11.0,
+        "Bold",
+        DIM,
+        2,
+        "",
+        Some(format!("var r = {}; return r == null ? '' : Math.round(r) + ' RPM';", prop("Car.Rpm"))),
+        None,
+    ));
     items.push(text(
         "Gear",
-        500.0,
-        44.0,
-        280.0,
-        150.0,
-        128.0,
+        540.0,
+        60.0,
+        200.0,
+        130.0,
+        112.0,
         "Bold",
         TEXT,
         1,
         "",
-        Some(format!("var g = {}; return g == null ? '–' : String(g);", core("Gear"))),
+        Some(format!("var g = {}; if (g == null) return '–'; return g < 0 ? 'R' : g == 0 ? 'N' : String(g);", prop("Car.Gear"))),
         None,
     ));
     items.push(text(
         "Speed",
-        500.0,
-        176.0,
-        280.0,
-        40.0,
-        26.0,
+        540.0,
+        180.0,
+        200.0,
+        34.0,
+        24.0,
         "SemiBold",
         DIM,
         1,
         "",
         Some(format!(
-            "var s = {}; var u = {}; if (s == null) return ''; var t = String(u || '').toUpperCase(); return Math.round(s) + (t.indexOf('MPH') >= 0 ? ' mph' : ' km/h');",
-            core("SpeedLocal"),
-            core("SpeedLocalUnit")
+            "var k = {}, m = {}; if (k == null) return ''; return {} ? Math.round(m) + ' mph' : Math.round(k) + ' km/h';",
+            prop("Car.SpeedKmh"),
+            prop("Car.SpeedMph"),
+            prop("Imperial")
         )),
         None,
     ));
-    // Pedals: brake (red) left, throttle (green) right, filling from the bottom.
-    let (pt, ph) = (64.0, 196.0);
-    for (k, (name, prop_name, color, l)) in [("Brake", "Brake", ACCENT, 476.0), ("Throttle", "Throttle", ON_LINE, 790.0)].iter().enumerate() {
-        items.push(rect(&format!("{name}Track"), *l, pt, 14.0, ph, 7.0, LINE, None, None));
-        let f = format!("var v = {}; if (v == null) v = 0; if (v > 1.01) v = v / 100; var f = Math.max(0, Math.min(1, v));", core(prop_name));
-        let mut bar = rect(&format!("{name}Bar"), *l, pt, 14.0, ph, 7.0, color, None, None);
-        bar["Bindings"] = json!({
-            "Height": js(format!("{f} return f * {ph};")),
-            "Top": js(format!("{f} return {pt} + (1 - f) * {ph};")),
-        });
+    // The pedals: brake and clutch left, throttle right, filling from the bottom; G either side.
+    let (pt, ph) = (80.0, 150.0);
+    for (name, p, color, l) in
+        [("Clutch", "Car.Clutch", "#FF3D9BFF", 386.0), ("Brake", "Car.Brake", ACCENT, 410.0), ("Throttle", "Car.Throttle", ON_LINE, 880.0)]
+    {
+        items.push(rect(&format!("{name}Track"), l, pt, 14.0, ph, 7.0, LINE, None, None));
+        let f = format!("var v = {}; if (v == null) v = 0; var f = Math.max(0, Math.min(1, v));", prop(p));
+        let mut bar = rect(&format!("{name}Bar"), l, pt, 14.0, ph, 7.0, color, None, None);
+        bar["Bindings"] = json!({ "Height": js(format!("{f} return f * {ph};")), "Top": js(format!("{f} return {pt} + (1 - f) * {ph};")) });
         items.push(bar);
-        let _ = k;
     }
-    // Brake bias, traction control, ABS.
-    let chips = [
-        ("BB", format!("var v = {}; return v == null ? '—' : Number(v).toFixed(1);", core("BrakeBias"))),
-        ("TC", num(&core("TCLevel"), 0)),
-        ("ABS", num(&core("ABSLevel"), 0)),
+    items.push(text(
+        "GForce",
+        440.0,
+        190.0,
+        110.0,
+        40.0,
+        11.0,
+        "Bold",
+        FAINT,
+        0,
+        "",
+        Some(format!(
+            "var a = {}, b = {}; if (a == null) return ''; return 'LAT ' + Math.abs(a).toFixed(1) + 'g\\nLONG ' + Math.abs(b).toFixed(1) + 'g';",
+            prop("Car.LatG"),
+            prop("Car.LongG")
+        )),
+        None,
+    ));
+    items.push(text(
+        "Abs",
+        740.0,
+        190.0,
+        124.0,
+        40.0,
+        11.0,
+        "Bold",
+        FAINT,
+        2,
+        "",
+        Some(format!("var a = []; if ({}) a.push('ABS'); if ({}) a.push('REV LIMIT'); return a.join('\\n');", prop("Car.Abs"), prop("Engine.RevLimiter"))),
+        Some(format!("return '#FFFFC233';")),
+    ));
+    let settings = [
+        ("BB", setting("Car.BrakeBias", 1)),
+        ("TC", setting("Car.TC", 0)),
+        ("TC2", setting("Car.TC2", 0)),
+        ("ABS", setting("Car.ABS", 0)),
+        ("MAP", setting("Car.ThrottleMap", 0)),
+        ("MIX", setting("Car.FuelMix", 0)),
     ];
-    for (k, (label, v)) in chips.into_iter().enumerate() {
-        let l = 520.0 + k as f64 * 82.0;
-        items.push(text(&format!("Chip{k}Label"), l, 222.0, 76.0, 16.0, 10.0, "Bold", FAINT, 1, label, None, None));
-        items.push(text(&format!("Chip{k}"), l, 236.0, 76.0, 30.0, 18.0, "Bold", TEXT, 1, "", Some(v), None));
+    let cw = (524.0 - 5.0 * 8.0) / 6.0;
+    for (k, (cap, v)) in settings.into_iter().enumerate() {
+        chip(&mut items, &format!("Set{k}"), 378.0 + k as f64 * (cw + 8.0), 248.0, cw, 80.0, cap, v, None, None);
     }
 
-    // Delta to your best this session, with a bar from the middle.
+    // Right: delta, the cars ahead and behind, fuel.
+    panel(&mut items, "Right", 934.0, 44.0, 330.0, 296.0, 24.0, LINE, CARD, None, None);
     let delta = format!("var d = {}; if (d == null) d = {};", prop("Delta.SessionBest"), prop("Delta.Game"));
-    panel(&mut items, "DeltaCard", 456.0, 288.0, 368.0, 100.0, 28.0, LINE, CARD, None, None);
-    items.push(text("DeltaTitle", 480.0, 296.0, 200.0, 20.0, 11.0, "Bold", FAINT, 0, "DELTA · SESSION BEST", None, None));
+    items.push(text("DeltaTitle", 954.0, 52.0, 200.0, 16.0, 10.0, "Bold", FAINT, 0, "DELTA · SESSION BEST", None, None));
     items.push(text(
         "Delta",
-        456.0,
-        310.0,
-        368.0,
-        52.0,
-        38.0,
+        954.0,
+        66.0,
+        290.0,
+        40.0,
+        32.0,
         "Bold",
         TEXT,
-        1,
+        0,
         "",
         Some(format!("{delta} if (d == null) return '—'; return (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d).toFixed(3);")),
         Some(format!("{delta} if (d == null) return '{TEXT}'; return d > 0.005 ? '{RED_TEXT}' : d < -0.005 ? '{ON_TEXT}' : '{TEXT}';")),
     ));
-    let (mid, half) = (640.0, 160.0);
-    items.push(rect("DeltaTrack", mid - half, 368.0, 2.0 * half, 6.0, 3.0, LINE, None, None));
+    let (mid, half) = (1099.0, 145.0);
+    items.push(rect("DeltaTrack", mid - half, 112.0, 2.0 * half, 6.0, 3.0, LINE, None, None));
     items.push(rect(
         "DeltaSlow",
         mid,
-        368.0,
+        112.0,
         half,
         6.0,
         3.0,
@@ -714,7 +824,7 @@ fn race_drive() -> Vec<Value> {
     let mut fast = rect(
         "DeltaFast",
         mid - half,
-        368.0,
+        112.0,
         half,
         6.0,
         3.0,
@@ -724,61 +834,54 @@ fn race_drive() -> Vec<Value> {
     );
     fast["Bindings"]["Left"] = js(format!("{delta} if (d == null || d >= 0) return {mid}; return {mid} - Math.min(1, -d) * {half};"));
     items.push(fast);
-    items.push(rect("DeltaMid", mid - 1.0, 362.0, 2.0, 18.0, 1.0, DIM, None, None));
-
-    // Right: the cars ahead and behind, then fuel.
-    panel(&mut items, "Right", 840.0, 44.0, 424.0, 344.0, 28.0, LINE, CARD, None, None);
-    for (k, (side, title)) in [("Ahead", "AHEAD"), ("Behind", "BEHIND")].iter().enumerate() {
-        let t = 54.0 + k as f64 * 98.0;
-        items.push(text(&format!("{side}Title"), 864.0, t, 200.0, 18.0, 11.0, "Bold", FAINT, 0, title, None, None));
+    items.push(rect("DeltaMid", mid - 1.0, 106.0, 2.0, 18.0, 1.0, DIM, None, None));
+    for (k, side) in ["Ahead", "Behind"].iter().enumerate() {
+        let t = 130.0 + k as f64 * 56.0;
         items.push(text(
             &format!("{side}Name"),
-            864.0,
-            t + 18.0,
-            250.0,
-            30.0,
-            19.0,
+            954.0,
+            t,
+            210.0,
+            24.0,
+            14.0,
             "SemiBold",
             TEXT,
             0,
             "",
             Some(format!(
-                "var n = {}, p = {}, no = {}; if (!n) return '—'; return (p ? 'P' + p + '  ' : '') + (no ? '#' + no + ' ' : '') + n;",
+                "var n = {}, p = {}; if (!n) return '{}  —'; return (p ? 'P' + p + '  ' : '') + n;",
                 prop(&format!("Gap.{side}Name")),
                 prop(&format!("Gap.{side}Position")),
-                prop(&format!("Gap.{side}Number"))
+                side.to_uppercase()
             )),
             None,
         ));
-        // A gap shrinking (trend below 0) is closing, ahead or behind.
-        let closing = "tr < 0";
         let good = if k == 0 { "tr < 0" } else { "tr > 0" };
         items.push(text(
             &format!("{side}Trend"),
-            864.0,
-            t + 48.0,
-            250.0,
-            40.0,
-            12.0,
+            954.0,
+            t + 22.0,
+            210.0,
+            20.0,
+            11.0,
             "SemiBold",
             DIM,
             0,
             "",
             Some(format!(
-                "var tr = {}, c = {}, ll = {}; var a = []; if (tr != null) a.push(({closing} ? 'closing ' : 'pulling away ') + Math.abs(tr).toFixed(2) + ' s/lap'); if (c != null) a.push('caught in ' + c.toFixed(1) + ' laps'); if (ll) {{ var m = Math.floor(ll / 60), s = ll - m * 60; a.push('last ' + m + ':' + (s < 10 ? '0' : '') + s.toFixed(3)); }} return a.join('\\n');",
+                "var tr = {}, c = {}; if (tr == null) return ''; var s = (tr < 0 ? 'closing ' : 'pulling away ') + Math.abs(tr).toFixed(2) + ' s/lap'; if (c != null) s += ' · ' + c.toFixed(0) + ' laps'; return s;",
                 prop(&format!("Gap.{side}Trend")),
-                prop(&format!("Gap.{side}LapsToCatch")),
-                prop(&format!("Gap.{side}LastLap"))
+                prop(&format!("Gap.{side}LapsToCatch"))
             )),
             Some(format!("var tr = {}; if (tr == null) return '{DIM}'; return ({good}) ? '{ON_TEXT}' : '{RED_TEXT}';", prop(&format!("Gap.{side}Trend")))),
         ));
         items.push(text(
             &format!("{side}Gap"),
-            1110.0,
-            t + 12.0,
-            130.0,
-            56.0,
-            34.0,
+            1150.0,
+            t,
+            94.0,
+            42.0,
+            24.0,
             "Bold",
             TEXT,
             2,
@@ -787,129 +890,360 @@ fn race_drive() -> Vec<Value> {
             None,
         ));
     }
-    items.push(rect("RightRule", 864.0, 252.0, 376.0, 1.5, 0.0, LINE, None, None));
-    stat(&mut items, "FuelLaps", 864.0, 262.0, 120.0, "FUEL LAPS", num(&prop("Fuel.LapsInTank"), 1), 22.0, 0, None);
+    items.push(rect("RightRule", 954.0, 244.0, 290.0, 1.5, 0.0, LINE, None, None));
+    stat(&mut items, "FuelLaps", 954.0, 252.0, 96.0, "FUEL LAPS", num(&prop("Fuel.LapsInTank"), 1), 20.0, 0, None);
     stat(
         &mut items,
         "FuelPer",
-        992.0,
-        262.0,
-        120.0,
+        1050.0,
+        252.0,
+        96.0,
         "PER LAP",
         format!("var v = {}; return v == null ? '—' : {};", prop("Fuel.PerLap"), vol("v")),
-        22.0,
+        20.0,
         0,
         None,
     );
     stat(
         &mut items,
-        "FuelAdd",
-        1120.0,
-        262.0,
-        120.0,
-        "ADD AT STOP",
-        format!("var v = {}; return v == null ? '—' : (v <= 0 ? 'none' : '+' + {});", prop("Fuel.ToAdd"), vol("v")),
-        22.0,
+        "FuelEnd",
+        1146.0,
+        252.0,
+        98.0,
+        "AT FINISH",
+        format!("var v = {}; return v == null ? '—' : (v >= 0 ? '+' : '−') + {};", prop("Fuel.AtFinish"), vol("Math.abs(v)")),
+        20.0,
         2,
-        None,
+        Some(format!("var v = {}; return v == null ? '{TEXT}' : v >= 0 ? '{ON_TEXT}' : '{RED_TEXT}';", prop("Fuel.AtFinish"))),
     );
     items.push(text(
-        "FuelLine",
-        864.0,
-        330.0,
-        376.0,
-        44.0,
+        "FuelThisLap",
+        954.0,
+        306.0,
+        290.0,
+        26.0,
+        11.0,
+        "Bold",
+        DIM,
+        0,
+        "",
+        Some(format!(
+            "var u = {}, d = {}; if (u == null) return ''; return 'THIS LAP ' + {} + (d == null ? '' : (d >= 0 ? '  ·  saving ' : '  ·  over ') + Math.abs(d).toFixed(2));",
+            prop("Fuel.ThisLapUsed"),
+            prop("Fuel.ThisLapDelta"),
+            vol("u")
+        )),
+        Some(format!("var d = {}; return d == null ? '{DIM}' : d >= 0 ? '{ON_TEXT}' : '{RED_TEXT}';", prop("Fuel.ThisLapDelta"))),
+    ));
+
+    // Where you are on the lap: the corner, a strip with you and the cars ahead and behind.
+    panel(&mut items, "Strip", 16.0, 350.0, 1248.0, 42.0, 21.0, LINE, CARD, None, None);
+    items.push(text(
+        "Corner",
+        36.0,
+        350.0,
+        220.0,
+        42.0,
+        15.0,
+        "Bold",
+        TEXT,
+        0,
+        "",
+        Some(format!("var c = {}; return c ? c : '—';", prop("Track.Corner"))),
+        None,
+    ));
+    let (sx, sw) = (260.0, 880.0);
+    items.push(rect("LapLine", sx, 369.0, sw, 4.0, 2.0, KEY_LINE, None, None));
+    for (name, p, color, size) in
+        [("DotBehind", "Track.BehindPct", RED_TEXT, 12.0), ("DotAhead", "Track.AheadPct", "#FFFFC233", 12.0), ("DotMe", "Track.LapPct", TEXT, 16.0)]
+    {
+        let mut dot = rect(name, sx, 371.0 - size / 2.0, size, size, size / 2.0, color, None, None);
+        dot["Bindings"] = json!({
+            "Left": js(format!("var p = {}; if (p == null) return -100; return {sx} + p * {sw} - {};", prop(p), size / 2.0)),
+        });
+        items.push(dot);
+    }
+    items.push(text(
+        "LapPct",
+        1150.0,
+        350.0,
+        94.0,
+        42.0,
         13.0,
+        "Bold",
+        DIM,
+        2,
+        "",
+        Some(format!("var p = {}; return p == null ? '' : Math.round(p * 100) + '%';", prop("Track.LapPct"))),
+        None,
+    ));
+    items
+}
+
+/// Page 2, the car: its settings, the engine with ignition and starter, warning lights, pedals.
+fn race_car() -> Vec<Value> {
+    let mut items = vec![];
+    race_frame(&mut items, 1);
+    // Settings changed from the wheel.
+    panel(&mut items, "SetCard", 16.0, 44.0, 620.0, 344.0, 24.0, LINE, CARD, None, None);
+    items.push(text("SetTitle", 36.0, 52.0, 300.0, 18.0, 11.0, "Bold", FAINT, 0, "CAR SETTINGS", None, None));
+    let settings = [
+        ("BRAKE BIAS", setting("Car.BrakeBias", 1)),
+        ("PEAK BIAS", setting("Car.PeakBias", 1)),
+        ("TC", setting("Car.TC", 0)),
+        ("TC2", setting("Car.TC2", 0)),
+        ("ABS", setting("Car.ABS", 0)),
+        ("THROTTLE MAP", setting("Car.ThrottleMap", 0)),
+        ("FUEL MIX", setting("Car.FuelMix", 0)),
+        ("ENGINE BRAKE", setting("Car.EngineBraking", 0)),
+        ("POWER", setting("Car.EnginePower", 0)),
+        ("ARB FRONT", setting("Car.ARBFront", 0)),
+        ("ARB REAR", setting("Car.ARBRear", 0)),
+        ("WEIGHT JACKER", setting("Car.WeightJacker", 1)),
+        ("DIFF ENTRY", setting("Car.DiffEntry", 0)),
+        ("DIFF MID", setting("Car.DiffMiddle", 0)),
+        ("DIFF EXIT", setting("Car.DiffExit", 0)),
+        ("DEPLOY", setting("Car.Deploy", 0)),
+    ];
+    let (cw, ch) = ((588.0 - 3.0 * 8.0) / 4.0, 68.0);
+    for (k, (cap, v)) in settings.into_iter().enumerate() {
+        chip(&mut items, &format!("CS{k}"), 32.0 + (k % 4) as f64 * (cw + 8.0), 76.0 + (k / 4) as f64 * (ch + 8.0), cw, ch, cap, v, None, None);
+    }
+    // The engine.
+    panel(&mut items, "EngineCard", 652.0, 44.0, 612.0, 344.0, 24.0, LINE, CARD, None, None);
+    items.push(text("EngineTitle", 672.0, 52.0, 300.0, 18.0, 11.0, "Bold", FAINT, 0, "ENGINE", None, None));
+    let state = format!(
+        "if ({}) return 'STALLED'; if (!{}) return 'OFF'; if ({}) return 'PIT LIMITER'; return 'RUNNING';",
+        prop("Engine.Stalled"),
+        prop("Engine.Running"),
+        prop("Engine.PitLimiter")
+    );
+    let state_c = format!(
+        "if ({}) return '{RED_TEXT}'; if (!{}) return '{DIM}'; if ({}) return '#FFFFC233'; return '{ON_TEXT}';",
+        prop("Engine.Stalled"),
+        prop("Engine.Running"),
+        prop("Engine.PitLimiter")
+    );
+    items.push(text("EngineState", 672.0, 70.0, 280.0, 52.0, 38.0, "Bold", TEXT, 0, "", Some(state), Some(state_c)));
+    items.push(text(
+        "EngineRpm",
+        672.0,
+        120.0,
+        280.0,
+        22.0,
+        14.0,
         "SemiBold",
         DIM,
         0,
         "",
         Some(format!(
-            "var t = {}, g = {}; if (t == null || g == null) return ''; var spare = t - g; return spare >= 0 ? 'Fuel to the finish ✓  (' + spare.toFixed(1) + ' laps spare)' : 'Short by ' + (-spare).toFixed(1) + ' laps: pit window from lap ' + ({} || '—');",
-            prop("Fuel.LapsInTank"),
-            prop("Fuel.LapsToGo"),
-            prop("Fuel.WindowOpensLap")
+            "var r = {}, s = {}; if (r == null) return ''; return Math.round(r) + ' rpm' + (s ? '  ·  shift ' + Math.round(s) : '');",
+            prop("Car.Rpm"),
+            prop("Car.ShiftRpm")
         )),
-        Some(format!("var t = {}, g = {}; if (t == null || g == null) return '{DIM}'; return t >= g ? '{ON_TEXT}' : '{RED_TEXT}';", prop("Fuel.LapsInTank"), prop("Fuel.LapsToGo"))),
+        None,
+    ));
+    // Ignition and starter: they press the game's keys (iRacing: I and S by default).
+    for (k, (name, label, vk)) in [("Ignition", "IGNITION", 73u32), ("Starter", "STARTER", 83u32)].iter().enumerate() {
+        let l = 968.0 + k as f64 * 140.0;
+        panel(
+            &mut items,
+            &format!("{name}Key"),
+            l,
+            64.0,
+            130.0,
+            76.0,
+            38.0,
+            if k == 0 { ACCENT } else { KEY_LINE },
+            if k == 0 { "#FF3A1219" } else { KEY },
+            None,
+            None,
+        );
+        items.push(text(&format!("{name}Label"), l, 64.0, 130.0, 76.0, 16.0, "Bold", if k == 0 { RED_TEXT } else { TEXT }, 1, label, None, None));
+        items.push(key_press(name, l, 64.0, 130.0, 76.0, *vk));
+    }
+    // Warning lights.
+    let warnings = [
+        ("WATER TEMP", "Engine.WaterTempWarning"),
+        ("OIL TEMP", "Engine.OilTempWarning"),
+        ("OIL PRESS", "Engine.OilPressureWarning"),
+        ("FUEL PRESS", "Engine.FuelPressureWarning"),
+        ("PIT LIMITER", "Engine.PitLimiter"),
+        ("REV LIMIT", "Engine.RevLimiter"),
+    ];
+    let ww = (572.0 - 5.0 * 8.0) / 6.0;
+    for (k, (cap, p)) in warnings.into_iter().enumerate() {
+        let on = prop(p);
+        chip(
+            &mut items,
+            &format!("Warn{k}"),
+            672.0 + k as f64 * (ww + 8.0),
+            156.0,
+            ww,
+            56.0,
+            cap,
+            format!("return {on} ? 'ON' : 'OK';"),
+            Some(format!("return {on} ? '#FF3A1219' : '{KEY}';")),
+            Some(format!("return {on} ? '{RED_TEXT}' : '{FAINT}';")),
+        );
+    }
+    // Pedals, steering and G.
+    for (k, (label, p, color)) in
+        [("THROTTLE", "Car.Throttle", ON_LINE), ("BRAKE", "Car.Brake", ACCENT), ("CLUTCH", "Car.Clutch", "#FF3D9BFF")].iter().enumerate()
+    {
+        let t = 226.0 + k as f64 * 30.0;
+        let f = format!("var v = {}; if (v == null) v = 0; v = Math.max(0, Math.min(1, v));", prop(p));
+        items.push(text(&format!("In{k}Label"), 672.0, t, 90.0, 22.0, 10.0, "Bold", FAINT, 0, label, None, None));
+        items.push(rect(&format!("In{k}Track"), 760.0, t + 7.0, 420.0, 8.0, 4.0, LINE, None, None));
+        items.push(rect(&format!("In{k}Bar"), 760.0, t + 7.0, 420.0, 8.0, 4.0, color, None, Some(format!("{f} return v * 420;"))));
+        items.push(text(&format!("In{k}"), 1186.0, t, 58.0, 22.0, 13.0, "Bold", TEXT, 2, "", Some(format!("{f} return Math.round(v * 100) + '%';")), None));
+    }
+    items.push(text(
+        "Motion",
+        672.0,
+        320.0,
+        572.0,
+        56.0,
+        14.0,
+        "SemiBold",
+        DIM,
+        0,
+        "",
+        Some(format!(
+            "var k = {}, s = {}, la = {}, lo = {}; if (k == null) return ''; return Math.round(k) + ' km/h   ·   steering ' + Math.round((s || 0) * 57.3) + '°   ·   lateral ' + (la || 0).toFixed(2) + 'g   ·   long ' + (lo || 0).toFixed(2) + 'g';",
+            prop("Car.SpeedKmh"),
+            prop("Car.Steering"),
+            prop("Car.LatG"),
+            prop("Car.LongG")
+        )),
+        None,
     ));
     items
 }
 
-/// Page 2, the car: each tyre (temperature, pressure, wear, brake), the pedals, the settings,
-/// engine and weather.
-fn race_car() -> Vec<Value> {
+/// Page 3, tyres: each tyre's tread across it, pressure, wear and brake; the compound, the
+/// track and the weather.
+fn race_tyres() -> Vec<Value> {
     let mut items = vec![];
-    race_frame(&mut items, 1);
-    let temp_unit = format!("var u = String({} || 'C').toUpperCase(); return u.indexOf('F') >= 0 ? '°F' : '°C';", core("TemperatureUnit"));
-    // The four tyres, round the car.
-    panel(&mut items, "TyresCard", 16.0, 44.0, 600.0, 344.0, 28.0, LINE, CARD, None, None);
-    items.push(text("TyresTitle", 40.0, 54.0, 300.0, 18.0, 11.0, "Bold", FAINT, 0, "TYRES & BRAKES", None, None));
-    panel(&mut items, "CarShape", 268.0, 84.0, 96.0, 288.0, 36.0, LINE, "#FF0A0D12", None, None);
-    items.push(text("CarShapeFront", 268.0, 92.0, 96.0, 20.0, 10.0, "Bold", FAINT, 1, "▲ FRONT", None, None));
-    items.push(rect("CarShapeCockpit", 296.0, 196.0, 40.0, 56.0, 14.0, LINE, None, None));
-    for (i, (c, name)) in [("FL", "FrontLeft"), ("FR", "FrontRight"), ("RL", "RearLeft"), ("RR", "RearRight")].iter().enumerate() {
-        let l = if i % 2 == 0 { 32.0 } else { 380.0 };
-        let t = if i < 2 { 80.0 } else { 236.0 };
-        panel(&mut items, &format!("Tyre{c}"), l, t, 220.0, 140.0, 20.0, KEY_LINE, KEY, None, None);
-        // Temperature, coloured cold (blue) / right (green) / hot (red), on a 60-110 °C window.
-        items.push(text(&format!("Tyre{c}Caption"), l + 16.0, t + 10.0, 188.0, 18.0, 11.0, "Bold", FAINT, 0, c, None, None));
+    race_frame(&mut items, 2);
+    let hot = format!(
+        "var o = {} || 85; if (v == null) return '{FAINT}'; return v < o - 20 ? '#FF7AB8FF' : v > o + 15 ? '{RED_TEXT}' : '{ON_TEXT}';",
+        prop("Tyre.Optimal")
+    );
+    for (i, (c, caption)) in [("LF", "LEFT FRONT"), ("RF", "RIGHT FRONT"), ("LR", "LEFT REAR"), ("RR", "RIGHT REAR")].iter().enumerate() {
+        let l = if i % 2 == 0 { 16.0 } else { 864.0 };
+        let t = if i < 2 { 44.0 } else { 220.0 };
+        let (w, h) = (400.0, 168.0);
+        panel(&mut items, &format!("T{c}"), l, t, w, h, 22.0, LINE, CARD, None, None);
+        items.push(text(&format!("T{c}Title"), l + 20.0, t + 8.0, 200.0, 18.0, 11.0, "Bold", FAINT, 0, caption, None, None));
         items.push(text(
-            &format!("Tyre{c}Temp"),
-            l + 16.0,
-            t + 26.0,
-            120.0,
-            50.0,
-            34.0,
+            &format!("T{c}Avg"),
+            l + 220.0,
+            t + 4.0,
+            160.0,
+            26.0,
+            18.0,
             "Bold",
             TEXT,
-            0,
+            2,
             "",
-            Some(num(&core(&format!("TyreTemperature{name}")), 0)),
-            Some(format!(
-                "var v = {}; if (v == null) return '{TEXT}'; var c = String({} || 'C').toUpperCase().indexOf('F') >= 0 ? (v - 32) / 1.8 : v; return c < 60 ? '#FF7AB8FF' : c > 110 ? '{RED_TEXT}' : '{ON_TEXT}';",
-                core(&format!("TyreTemperature{name}")),
-                core("TemperatureUnit")
-            )),
+            Some(format!("var v = {}; return v == null ? '—' : Math.round(v) + '°';", prop(&format!("Tyre.{c}.Temp")))),
+            Some(format!("var v = {}; {hot}", prop(&format!("Tyre.{c}.Temp")))),
         ));
-        items.push(text(&format!("Tyre{c}Unit"), l + 40.0, t + 10.0, 60.0, 18.0, 11.0, "Bold", FAINT, 0, "", Some(temp_unit.clone()), None));
-        for (k, (cap, v)) in [
-            ("PRESSURE", format!("var v = {}; return v == null ? '—' : Number(v).toFixed(1);", core(&format!("TyrePressure{name}")))),
-            ("WEAR", format!("var v = {}; return v == null ? '—' : Math.round(v) + '%';", core(&format!("TyreWear{name}")))),
-            ("BRAKE", num(&core(&format!("BrakeTemperature{name}")), 0)),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let x = l + 16.0 + k as f64 * 66.0;
-            items.push(text(&format!("Tyre{c}{k}Cap"), x, t + 84.0, 64.0, 16.0, 9.0, "Bold", FAINT, 0, cap, None, None));
-            items.push(text(&format!("Tyre{c}{k}"), x, t + 100.0, 64.0, 28.0, 16.0, "Bold", TEXT, 0, "", Some(v), None));
+        // The tread across the tyre: three zones, coloured cold / right / hot.
+        let zw = (w - 40.0 - 2.0 * 6.0) / 3.0;
+        for (k, z) in ["L", "M", "R"].iter().enumerate() {
+            let zl = l + 20.0 + k as f64 * (zw + 6.0);
+            let v = prop(&format!("Tyre.{c}.Temp{z}"));
+            items.push(rect(
+                &format!("T{c}Z{z}"),
+                zl,
+                t + 34.0,
+                zw,
+                54.0,
+                12.0,
+                KEY,
+                Some(format!("var v = {v}; var c = (function(){{ {hot} }})(); return v == null ? '{KEY}' : c.replace('#FF', '#33');")),
+                None,
+            ));
+            items.push(text(
+                &format!("T{c}Z{z}Value"),
+                zl,
+                t + 34.0,
+                zw,
+                54.0,
+                24.0,
+                "Bold",
+                TEXT,
+                1,
+                "",
+                Some(format!("var v = {v}; return v == null ? '—' : String(Math.round(v));")),
+                Some(format!("var v = {v}; {hot}")),
+            ));
+        }
+        let figs = [
+            (
+                "PRESSURE",
+                format!(
+                    "var p = {}; if (p == null) return '—'; return {} ? (p * 0.145038).toFixed(1) + ' psi' : Math.round(p) + ' kPa';",
+                    prop(&format!("Tyre.{c}.Pressure")),
+                    prop("Imperial")
+                ),
+            ),
+            ("TREAD LEFT", format!("var v = {}; return v == null ? '—' : v.toFixed(0) + '%';", prop(&format!("Tyre.{c}.Wear")))),
+            ("BRAKE", format!("var v = {}; return v == null ? '—' : Math.round(v) + '°';", prop(&format!("Tyre.{c}.Brake")))),
+            ("CARCASS", format!("var v = {}; return v == null ? '—' : Math.round(v) + '°';", prop(&format!("Tyre.{c}.Carcass")))),
+        ];
+        for (k, (cap, v)) in figs.into_iter().enumerate() {
+            stat(&mut items, &format!("T{c}F{k}"), l + 20.0 + k as f64 * 92.0, t + 100.0, 90.0, cap, v, 17.0, 0, None);
         }
     }
-    // Right: pedals, settings, engine, weather.
-    panel(&mut items, "CarCard", 632.0, 44.0, 632.0, 344.0, 28.0, LINE, CARD, None, None);
-    items.push(text("InputsTitle", 656.0, 54.0, 300.0, 18.0, 11.0, "Bold", FAINT, 0, "PEDALS", None, None));
-    for (k, (label, p, color)) in [("THROTTLE", "Throttle", ON_LINE), ("BRAKE", "Brake", ACCENT), ("CLUTCH", "Clutch", "#FF3D9BFF")].iter().enumerate() {
-        let t = 80.0 + k as f64 * 34.0;
-        let share = format!("var v = {}; if (v == null) v = 0; if (v > 1.01) v = v / 100; v = Math.max(0, Math.min(1, v));", core(p));
-        items.push(text(&format!("In{k}Label"), 656.0, t, 90.0, 24.0, 11.0, "Bold", FAINT, 0, label, None, None));
-        items.push(rect(&format!("In{k}Track"), 750.0, t + 7.0, 420.0, 10.0, 5.0, LINE, None, None));
-        items.push(rect(&format!("In{k}Bar"), 750.0, t + 7.0, 420.0, 10.0, 5.0, color, None, Some(format!("{share} return v * 420;"))));
-        items.push(text(&format!("In{k}"), 1180.0, t, 60.0, 24.0, 14.0, "Bold", TEXT, 2, "", Some(format!("{share} return Math.round(v * 100) + '%';")), None));
-    }
-    items.push(rect("CarRule", 656.0, 186.0, 584.0, 1.5, 0.0, LINE, None, None));
-    let figures = [
-        ("BRAKE BIAS", format!("var v = {}; return v == null ? '—' : Number(v).toFixed(1) + '%';", core("BrakeBias"))),
-        ("TC", num(&core("TCLevel"), 0)),
-        ("ABS", num(&core("ABSLevel"), 0)),
-        ("WATER", format!("var v = {}; return v == null ? '—' : Math.round(v) + '°';", core("WaterTemperature"))),
-        ("OIL", format!("var v = {}; return v == null ? '—' : Math.round(v) + '°';", core("OilTemperature"))),
-        ("RPM", format!("var v = {}; return v == null ? '—' : Math.round(v);", core("Rpms"))),
-        ("TRACK", format!("var v = {}; return v == null ? '—' : Math.round(v) + '°';", core("RoadTemperature"))),
-        ("AIR", format!("var v = {}; return v == null ? '—' : Math.round(v) + '°';", core("AirTemperature"))),
+    // The middle: compound, the window, track and weather.
+    panel(&mut items, "TMid", 432.0, 44.0, 416.0, 344.0, 22.0, LINE, CARD, None, None);
+    items.push(text("TMidTitle", 452.0, 52.0, 300.0, 18.0, 11.0, "Bold", FAINT, 0, "TYRES & TRACK", None, None));
+    items.push(text(
+        "TCompound",
+        452.0,
+        70.0,
+        376.0,
+        48.0,
+        34.0,
+        "Bold",
+        TEXT,
+        0,
+        "",
+        Some(format!("var c = {}; return c ? String(c) : '—';", prop("Pit.Compound"))),
+        None,
+    ));
+    items.push(text(
+        "TNote",
+        452.0,
+        118.0,
+        376.0,
+        20.0,
+        12.0,
+        "SemiBold",
+        DIM,
+        0,
+        "",
+        Some(format!(
+            "var o = {}; return ({} ? 'Live' : 'As measured at the last stop') + (o ? '  ·  ideal ' + o + '°' : '');",
+            prop("Tyre.Optimal"),
+            prop("Tyre.Live")
+        )),
+        None,
+    ));
+    let figs = [
+        ("TRACK", format!("var v = {}; return v == null ? '—' : Math.round(v) + '°';", prop("Weather.TrackTemp"))),
+        ("AIR", format!("var v = {}; return v == null ? '—' : Math.round(v) + '°';", prop("Weather.AirTemp"))),
+        ("WETNESS", format!("var v = {}; var n = ['—','Dry','Mostly dry','Very lightly wet','Lightly wet','Moderately wet','Very wet','Extremely wet']; return v == null ? '—' : (n[v] || String(v));", prop("Weather.Wetness"))),
+        ("RAIN", format!("var v = {}; return v == null ? '—' : Math.round(v) + '%';", prop("Weather.Rain"))),
+        ("TRACK", format!("var n = {}; return n ? String(n) : '—';", prop("Track.Name"))),
+        ("LENGTH", format!("var v = {}; return v == null ? '—' : v.toFixed(2) + ' km';", prop("Track.LengthKm"))),
     ];
-    for (k, (cap, v)) in figures.into_iter().enumerate() {
-        let (l, t) = (656.0 + (k % 4) as f64 * 148.0, 198.0 + (k / 4) as f64 * 92.0);
-        stat(&mut items, &format!("Fig{k}"), l, t, 140.0, cap, v, 28.0, 0, None);
+    for (k, (cap, v)) in figs.into_iter().enumerate() {
+        let (cl, ct) = (452.0 + (k % 2) as f64 * 190.0, 150.0 + (k / 2) as f64 * 76.0);
+        stat(&mut items, &format!("TF{k}"), cl, ct, 186.0, cap, v, if k == 4 { 15.0 } else { 22.0 }, 0, None);
     }
     items
 }
@@ -917,7 +1251,7 @@ fn race_car() -> Vec<Value> {
 /// Page 3, strategy: fuel in full, the stop as set up, gaps and the session.
 fn race_strategy() -> Vec<Value> {
     let mut items = vec![];
-    race_frame(&mut items, 2);
+    race_frame(&mut items, 3);
     // Fuel.
     panel(&mut items, "FuelCard", 16.0, 44.0, 600.0, 344.0, 28.0, LINE, CARD, None, None);
     items.push(text("FuelTitle", 40.0, 54.0, 300.0, 18.0, 11.0, "Bold", FAINT, 0, "FUEL", None, None));
@@ -963,10 +1297,13 @@ fn race_strategy() -> Vec<Value> {
         ("STOPS", num(&prop("Fuel.Stops"), 0)),
         ("WINDOW FROM", format!("var v = {}; return v ? 'lap ' + v : '—';", prop("Fuel.WindowOpensLap"))),
         ("SAVE TO SKIP A STOP", format!("var v = {}; return v == null ? '—' : {} + '/lap';", prop("Fuel.SavePerLap"), vol("v"))),
+        ("AT THE FINISH", format!("var v = {}; return v == null ? '—' : (v >= 0 ? '+' : '−') + {};", prop("Fuel.AtFinish"), vol("Math.abs(v)"))),
+        ("TARGET PER LAP", format!("var v = {}; return v == null ? '—' : {};", prop("Fuel.TargetPerLap"), vol("v"))),
+        ("PER HOUR", format!("var v = {}; return v == null ? '—' : {};", prop("Fuel.UsePerHour"), vol("v"))),
     ];
     for (k, (cap, v)) in fuel_figs.into_iter().enumerate() {
-        let (l, t) = (40.0 + (k % 3) as f64 * 188.0, 156.0 + (k / 3) as f64 * 76.0);
-        stat(&mut items, &format!("F{k}"), l, t, 180.0, cap, v, 24.0, 0, None);
+        let (l, t) = (40.0 + (k % 4) as f64 * 140.0, 156.0 + (k / 4) as f64 * 76.0);
+        stat(&mut items, &format!("F{k}"), l, t, 136.0, cap, v, 20.0, 0, None);
     }
     // The stop as set up.
     panel(&mut items, "StopCard", 632.0, 44.0, 300.0, 344.0, 28.0, LINE, CARD, None, None);
@@ -1153,7 +1490,7 @@ pub fn dashboards() -> Vec<(&'static str, Value, Value, &'static [u8])> {
     let race_meta = meta(
         RACE,
         "Three pages (tap the tabs for the next): Drive (shift lights, gear, speed, pedals, brake bias / TC / ABS, delta, position, lap times, the cars ahead and behind, fuel), Car (each tyre's temperature, pressure, wear and brake, pedals, settings, engine and weather) and Strategy (fuel in full, the next stop, gaps and the session). Needs the Apex Overlays plugin.",
-        3,
+        4,
     );
     vec![
         (
@@ -1169,6 +1506,7 @@ pub fn dashboards() -> Vec<(&'static str, Value, Value, &'static [u8])> {
                 vec![
                     ("Drive", "c4d5e6f7-8091-4a2b-bc3d-4e5f60718293", race_drive()),
                     ("Car", "d5e6f708-91a2-4b3c-8d4e-5f6071829304", race_car()),
+                    ("Tyres", "f7081920-b3c4-4d5e-8f60-718293041526", race_tyres()),
                     ("Strategy", "e6f70819-a2b3-4c4d-9e5f-607182930415", race_strategy()),
                 ],
                 race_meta.clone(),
@@ -1194,6 +1532,7 @@ mod tests {
 
     #[test]
     fn buttons_run_real_actions_and_text_reads_real_properties() {
+        let props = crate::simhub::properties();
         for (name, d, _, png) in dashboards() {
             assert!(png.starts_with(b"\x89PNG"), "{name}");
             let mut all = vec![];
@@ -1210,7 +1549,7 @@ mod tests {
             }
             let text = d.to_string();
             for p in text.split("$prop('ApexOverlays.").skip(1).map(|s| s.split('\'').next().unwrap()) {
-                assert!(crate::simhub::PROPERTIES.contains(&p), "{name}: {p}");
+                assert!(props.iter().any(|x| x == p), "{name}: {p}");
             }
             for screen in d["Screens"].as_array().unwrap() {
                 let items = screen["Items"].as_array().unwrap();
