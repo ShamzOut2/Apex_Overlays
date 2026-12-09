@@ -745,6 +745,9 @@ fn race_relative() -> Vec<Value> {
     items
 }
 
+/// A standings cell: field, value (JavaScript), left, width, alignment, colour (JavaScript).
+type StdCell<'a> = (&'a str, String, f64, f64, i32, Option<String>);
+
 /// Page 3, the standings of your class: the top of it, or the leaders and the cars round you.
 fn race_standings() -> Vec<Value> {
     let mut items = vec![];
@@ -769,7 +772,7 @@ fn race_standings() -> Vec<Value> {
         items.push(rect(&format!("{name}Bg"), 24.0, t + 1.0, W - 48.0, 28.0, 6.0, "#00000000", Some(format!("return {me} ? '#FF1A1F28' : '#00000000';"))));
         let color = format!("return {me} ? '{AMBER}' : '{TEXT}';");
         let gap = |f: &str| format!("var g = {}; if (g == null) return ''; return typeof g == 'string' ? g : g.toFixed(1);", p(f));
-        let cells: [(&str, String, f64, f64, i32, Option<String>); 7] = [
+        let cells: [StdCell; 7] = [
             ("Pos", format!("var v = {}; return v ? String(v) : '';", p("Pos")), 32.0, 50.0, 2, Some(color.clone())),
             ("No", format!("var v = {}; return v ? '#' + v : '';", p("Number")), 100.0, 70.0, 0, None),
             ("Name", format!("var v = {}; return v ? String(v).toUpperCase() : '';", p("Name")), 180.0, 450.0, 0, Some(color.clone())),
