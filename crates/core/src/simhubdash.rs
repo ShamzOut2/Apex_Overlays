@@ -886,7 +886,7 @@ fn race_drive() -> Vec<Value> {
         2,
         "",
         Some(format!("var a = []; if ({}) a.push('ABS'); if ({}) a.push('REV LIMIT'); return a.join('\\n');", prop("Car.Abs"), prop("Engine.RevLimiter"))),
-        Some(format!("return '#FFFFC233';")),
+        Some("return '#FFFFC233';".to_string()),
     ));
     let settings = [
         ("BB", setting("Car.BrakeBias", 1)),
