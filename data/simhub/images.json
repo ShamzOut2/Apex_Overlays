@@ -1,5 +1,45 @@
 [
  {
+  "Name": "badge2_panel",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 72,
+  "Height": 36,
+  "Length": 665,
+  "MD5": "ef81606ae55cacfa1caf2e59b127a5af"
+ },
+ {
+  "Name": "badge2_stripe",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 72,
+  "Height": 36,
+  "Length": 677,
+  "MD5": "7a3e4f9bc663a8805f5c386ec54525d0"
+ },
+ {
+  "Name": "badge_panel",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 72,
+  "Height": 36,
+  "Length": 592,
+  "MD5": "679db83371113a5dd25c31aeed4db7f8"
+ },
+ {
+  "Name": "badge_stripe",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 72,
+  "Height": 36,
+  "Length": 600,
+  "MD5": "70d352c25b7f4d6f38386ff91d210647"
+ },
+ {
   "Name": "chip",
   "Extension": ".png",
   "Modified": false,

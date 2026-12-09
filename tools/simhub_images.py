@@ -141,6 +141,22 @@ def main():
     ImageDraw.Draw(hole).polygon(pts([(1, 13), (7, 13), (12, 1), (6, 1)]), fill=0)
     im.putalpha(hole)
     done("slash_mask", im)
+    # The car number badges: a slanted cut-out laid over a block of the class colour (and the
+    # secondary class's), on each background a row has. 36 x 18, leaning 4; with a secondary
+    # class, the badge ends at 26 (top) and a tab of the same lean follows, 4 on.
+    for over, color in [("panel", PANEL), ("stripe", STRIPE)]:
+        for split in (False, True):
+            im = canvas(36, 18)
+            ImageDraw.Draw(im).rectangle((0, 0, im.size[0], im.size[1]), fill=color + (255,))
+            hole = Image.new("L", im.size, 255)
+            d = ImageDraw.Draw(hole)
+            if split:
+                d.polygon(pts([(4, 0), (26, 0), (22, 18), (0, 18)]), fill=0)
+                d.polygon(pts([(30, 0), (36, 0), (32, 18), (26, 18)]), fill=0)
+            else:
+                d.polygon(pts([(4, 0), (36, 0), (32, 18), (0, 18)]), fill=0)
+            im.putalpha(hole)
+            done(f"badge{'2' if split else ''}_{over}", im)
     # Flags for the track map: yellow, black, the meatball.
     for n in ["yellow", "black", "repair"]:
         im = canvas(16, 12)
