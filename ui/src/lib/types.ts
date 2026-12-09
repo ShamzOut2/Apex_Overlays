@@ -616,6 +616,9 @@ export interface SimhubDash {
   right: string;
   accent: string;
   background: { enabled: boolean; signals: DashSignal[]; lowFuelLaps: number };
+  /** Names longer than this are cut short ("A. Papadopo…"), in the standings and relative boxes. */
+  nameMaxStandings?: number;
+  nameMaxRelative?: number;
 }
 
 export interface Config {

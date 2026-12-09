@@ -2303,10 +2303,34 @@ function simhubDashCard(rerender: () => void): HTMLElement {
     save();
   };
   fuel.append(h('span', '', 'Low fuel: under '), laps, h('span', '', ' laps of fuel (races)'));
+  // How long a name may be before it is cut short ("A. Papadopo…"), in each box.
+  const names = h('div', 'row');
+  const nameMax = (label: string, value: number, set: (v: number) => void) => {
+    const i = h('input') as HTMLInputElement;
+    i.type = 'number';
+    i.min = '4';
+    i.max = '40';
+    i.step = '1';
+    i.value = String(value);
+    i.style.width = '4.5em';
+    i.onchange = () => {
+      const v = Math.min(40, Math.max(4, Math.round(Number(i.value) || value)));
+      i.value = String(v);
+      set(v);
+      save();
+    };
+    return [h('span', '', label), i, h('span', 'dim small', ' letters  ')];
+  };
+  names.append(
+    ...nameMax('Names in the standings: up to ', d.nameMaxStandings ?? 12, (v) => (d.nameMaxStandings = v)),
+    ...nameMax('in the relative: up to ', d.nameMaxRelative ?? 17, (v) => (d.nameMaxRelative = v)),
+  );
   return card(
     'SimHub race dashboard',
     h('p', 'dim', 'How the “Apex Overlays Race” dashboard looks. Changes show on it as you make them, no need to install the plugin again.'),
     accent,
+    names,
+    h('p', 'dim small', 'Longer names are cut short (“A. Papadopo…”) so they stay in their column. More letters fit the relative, which has the most room.'),
     enabled,
     h('p', 'dim small', 'The first signal in the list that is on and happening shows. A hold time shows it for that long from when it starts (the green flag, say); 0 shows it for as long as it lasts.'),
     d.background.enabled ? table : h('span'),

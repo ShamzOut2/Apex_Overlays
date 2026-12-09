@@ -585,12 +585,12 @@ fn ir_change(v: &str) -> (String, String) {
 }
 
 /// JavaScript: "M. Verstraete" from a full name.
-/// Cut to `max` letters (with "…"), so it stays in its column (SimHub's text does not stop at
-/// its box).
-fn short_name(v: &str, max: usize) -> String {
+/// Cut to the letters set in the app (`max_prop`, else `max`), with "…", so it stays in its
+/// column (SimHub's text does not stop at its box).
+fn short_name(v: &str, max_prop: &str, max: usize) -> String {
     format!(
-        "(function(n) {{ if (!n) return ''; var p = String(n).trim().split(/\\s+/); var s = p.length > 1 ? p[0].charAt(0) + '. ' + p[p.length - 1] : p[0]; return s.length > {max} ? s.slice(0, {}) + '…' : s; }})({v})",
-        max - 1
+        "(function(n) {{ if (!n) return ''; var m = {} || {max}; var p = String(n).trim().split(/\\s+/); var s = p.length > 1 ? p[0].charAt(0) + '. ' + p[p.length - 1] : p[0]; return s.length > m ? s.slice(0, m - 1) + '…' : s; }})({v})",
+        prop(max_prop)
     )
 }
 
@@ -617,7 +617,7 @@ fn standings(items: &mut Vec<Value>, b: [f64; 4]) {
         items.push(bind(
             tx(&format!("{n}Name"), [x + 72.0, y, 104.0, 24.0], 15.0, "Medium", TEXT, 0, ""),
             "Text",
-            format!("return {me} ? 'You' : {};", short_name(&p("Name"), 12)),
+            format!("return {me} ? 'You' : {};", short_name(&p("Name"), "Dash.NameMaxStandings", 12)),
         ));
         // The iRating it would gain or lose: a column of its own (no licence badge here).
         let (dt, dc) = ir_change(&p("IrDelta"));
@@ -660,7 +660,7 @@ fn relative(items: &mut Vec<Value>, b: [f64; 4]) {
         let name = bind(
             tx(&format!("{n}Name"), [x + 82.0, y, 146.0, 24.0], 15.0, "Medium", TEXT, 0, ""),
             "Text",
-            format!("return {me} ? 'You' : {};", short_name(&p("Name"), 17)),
+            format!("return {me} ? 'You' : {};", short_name(&p("Name"), "Dash.NameMaxRelative", 17)),
         );
         items.push(bind(name, "TextColor", ink));
         // Licence and iRating ("C 1.9k") in the licence's colour, and the iRating it would gain

@@ -346,11 +346,22 @@ pub struct SimhubDash {
     pub accent: String,
     /// The background lighting up for what happens in the game (flags and more).
     pub background: DashBackground,
+    /// Names longer than this many letters are cut short ("A. Papadopo…"): in the standings box
+    /// and in the relative box.
+    pub name_max_standings: u32,
+    pub name_max_relative: u32,
 }
 
 impl Default for SimhubDash {
     fn default() -> Self {
-        Self { left: "STANDINGS".into(), right: "RELATIVE".into(), accent: "#a855f7".into(), background: Default::default() }
+        Self {
+            left: "STANDINGS".into(),
+            right: "RELATIVE".into(),
+            accent: "#a855f7".into(),
+            background: Default::default(),
+            name_max_standings: 12,
+            name_max_relative: 17,
+        }
     }
 }
 
