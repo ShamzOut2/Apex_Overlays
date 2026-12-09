@@ -4,9 +4,9 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 1.9.0
 
-### Improvements
+### New features
 - SimHub race dashboard: a new main page. Shift lights and a slanted rev bar across the top, both in the car's own range (iRacing's shift-light points for each car: the first light, the last, blinking blue at the shift point), with the scale in thousands to its redline. The gear sits in a slanted box: red when running (SHIFT at the shift point), grey with IGN OFF when the ignition is off, red and blinking when stalled, filled blue with PIT LIMITER on the limiter; a tap on it is the ignition. Revs and speed with it (no thousands commas)
 - SimHub race dashboard: the boxes either side show standings, relative (licence and iRating, cars a lap ahead or behind greyed), fuel calculator, track map, incidents (count, how many to the limit, clean laps, the last three with lap and corner), pit strategy (the window, the lap to box, fuel, tyres, time lost, where you rejoin, the pit lane limit), timing, tyres or gaps. Tap a box, or use the hotkeys, to change it
 - SimHub race dashboard, track map: the outline is one smooth line coloured by sector (your best purple, the lap under way green), with the start line; each class's leader has a P1 tag in its class colour on the inside of the track, following it round; flags too (a yellow where a car caused one, the meatball, a black flag)
