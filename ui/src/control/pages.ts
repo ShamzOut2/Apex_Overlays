@@ -2108,6 +2108,11 @@ function simhubCard(): HTMLElement {
       'dim',
       'The Apex Overlays plugin for SimHub: every Apex Overlays action (show / hide, layouts, the pit stop controls) under SimHub’s Controls and events for any button SimHub knows, and the fuel calculator and pit stop numbers as SimHub properties (ApexOverlays.Fuel.ToAdd, ApexOverlays.Pit.FuelAdd…) for dashboards on your wheel or phone.',
     ),
+    h(
+      'p',
+      'dim small',
+      'With it come two dashboards for Dash Studio, 1280 × 400 for a wheel or dash screen: “Apex Overlays Pit Stop” (set up your stop with a button for each change, see what is set and what the last press did) and “Apex Overlays Race” (a main page with revs, the gear and laps left, and a dock to Drive, Relative, Standings, Map, Car, Tyres and Strategy).',
+    ),
     h('p', 'dim small', 'It is made on this PC for the SimHub you have. Windows asks once for permission to put it in SimHub’s folder; then start SimHub and say yes to the new plugin. Install it again after adding layouts or overlays, to give them actions too.'),
     st,
     btn,

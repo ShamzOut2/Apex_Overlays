@@ -1098,6 +1098,11 @@ pub fn relative_side(cfg: &crate::config::Config) -> usize {
 }
 
 pub fn relative(e: &Engine) -> RelativeOut {
+    relative_with(e, relative_side(&e.cfg))
+}
+
+/// The relative with `side` cars either side of you.
+pub fn relative_with(e: &Engine, side: usize) -> RelativeOut {
     let t = &e.tel;
     let Some(focus) = t.focus_idx() else { return RelativeOut { rows: vec![], team_racing: e.info.team_racing } };
     let race = e.is_race();
@@ -1137,7 +1142,6 @@ pub fn relative(e: &Engine) -> RelativeOut {
         .collect();
     rows.sort_by(|a, b| b.gap.total_cmp(&a.gap));
     let me = rows.iter().position(|r| r.d.idx == focus).unwrap_or(0);
-    let side = relative_side(&e.cfg);
     let start = me.saturating_sub(side);
     let end = (me + side + 1).min(rows.len());
     RelativeOut { rows: rows.drain(start..end).collect(), team_racing: e.info.team_racing }
@@ -2523,7 +2527,7 @@ pub fn external(e: &Engine) -> serde_json::Value {
     let me = usize::try_from(e.tel.player_idx).ok();
     let row = me.and_then(|i| e.order.iter().find(|r| r.idx == i));
     let r1 = |v: Option<f32>| v.map(|x| round(x, 1));
-    json!({
+    let mut out = json!({
         "Connected": e.connected,
         "Game": e.source,
         "Imperial": units(e) == "imperial",
@@ -2558,6 +2562,352 @@ pub fn external(e: &Engine) -> serde_json::Value {
         "Pit.FastRepair": p.fast_repair,
         "Pit.AutoFuel": e.tel.auto_fuel,
         "Pit.RepairTime": p.repair,
+    });
+    // Gaps, delta, laps and the session; the car, its tyres and where it is on the lap.
+    for more in [external_more(e), external_car(e), external_tables(e)] {
+        if let (serde_json::Value::Object(m), serde_json::Value::Object(more)) = (&mut out, more) {
+            m.extend(more);
+        }
+    }
+    out
+}
+
+/// Rows of the standings for other apps (`Std.1` to `Std.9`): your class, the top of it when
+/// you are near the top, else the leaders and the cars round you.
+pub const EXTERNAL_STANDINGS: usize = 9;
+/// Cars in the relative for other apps: this many ahead and behind you (`Rel.-3` to `Rel.3`).
+pub const EXTERNAL_RELATIVE: i32 = 3;
+/// Points of the track outline for other apps (`Map.X0`..), and cars on it (`Map.C0`..).
+pub const EXTERNAL_MAP_POINTS: usize = 100;
+pub const EXTERNAL_MAP_CARS: usize = 40;
+/// The shape of the box the outline is fitted to (width over height): the SimHub race
+/// dashboard's map.
+pub const EXTERNAL_MAP_ASPECT: f32 = 620.0 / 280.0;
+
+/// The standings, the relative and the track map for other apps: fixed slots of flat numbers
+/// (a slot with no car is all null), so a dashboard can lay them out row by row.
+fn external_tables(e: &Engine) -> serde_json::Value {
+    use serde_json::{json, Map, Value};
+    let t = &e.tel;
+    let mut m = Map::new();
+    let me = t.focus_idx();
+    let gap_text = |g: Option<f32>, laps: i32| -> Value {
+        if laps > 0 {
+            json!(format!("+{laps}L"))
+        } else {
+            json!(g.map(|v| round(v, 1)))
+        }
+    };
+
+    // Standings: your class.
+    let st = standings(e);
+    let class = st.focus_class.and_then(|id| st.classes.iter().find(|c| c.class.id == id)).or(st.classes.first());
+    let rows: Vec<&StandRow> = class.map(|c| c.rows.iter().collect()).unwrap_or_default();
+    let mine = rows.iter().position(|r| Some(r.d.idx) == me);
+    let n = EXTERNAL_STANDINGS;
+    // Near the top: the top n; else the top 3 and the cars round you.
+    let picked: Vec<&StandRow> = match mine {
+        Some(i) if i >= n - 2 => {
+            let rest = n - 3;
+            let start = (i + 1).saturating_sub(rest / 2 + 1).max(3).min(rows.len().saturating_sub(rest));
+            rows.iter().take(3).chain(rows.iter().skip(start).take(rest)).copied().collect()
+        }
+        _ => rows.iter().take(n).copied().collect(),
+    };
+    m.insert("Std.Class".into(), json!(class.map(|c| c.class.name.clone())));
+    m.insert("Std.ClassColor".into(), json!(class.map(|c| c.class.color.clone())));
+    m.insert("Std.Cars".into(), json!(class.map(|c| c.rows.len())));
+    m.insert("Std.Sof".into(), json!(class.map(|c| c.class.sof)));
+    m.insert("Std.ClassBest".into(), json!(class.and_then(|c| c.best_lap)));
+    for k in 0..n {
+        let r = picked.get(k);
+        let s = r.and_then(|r| e.static_of(r.d.idx));
+        let p = format!("Std.{}", k + 1);
+        m.insert(format!("{p}.Pos"), json!(r.map(|r| r.class_position)));
+        m.insert(format!("{p}.Number"), json!(s.map(|s| s.number.clone())));
+        m.insert(format!("{p}.Name"), json!(s.map(|s| s.name.clone())));
+        m.insert(format!("{p}.Gap"), r.map_or(Value::Null, |r| if r.class_position == 1 { json!("LEADER") } else { gap_text(r.gap, r.gap_laps) }));
+        m.insert(format!("{p}.Interval"), r.map_or(Value::Null, |r| if r.class_position == 1 { Value::Null } else { gap_text(r.interval, r.interval_laps) }));
+        m.insert(format!("{p}.Last"), json!(r.and_then(|r| r.x.last_lap)));
+        m.insert(format!("{p}.Best"), json!(r.and_then(|r| r.x.best_lap)));
+        m.insert(format!("{p}.ClassBest"), json!(r.map(|r| r.is_class_best)));
+        m.insert(format!("{p}.Stops"), json!(r.map(|r| r.pit_stops)));
+        m.insert(format!("{p}.InPit"), json!(r.map(|r| r.on_pit_road)));
+        m.insert(format!("{p}.Gained"), json!(r.and_then(|r| r.positions_gained)));
+        m.insert(format!("{p}.Me"), json!(r.map(|r| Some(r.d.idx) == me)));
+    }
+
+    // Relative: the cars round you on track, nearest first either side.
+    let rel = relative_with(e, EXTERNAL_RELATIVE as usize);
+    let at = rel.rows.iter().position(|r| Some(r.d.idx) == me);
+    // Rel.1 is the car just ahead, Rel.-1 the one just behind (rows run ahead to behind).
+    for k in -EXTERNAL_RELATIVE..=EXTERNAL_RELATIVE {
+        let r = at.and_then(|i| usize::try_from(i as i32 - k).ok()).and_then(|i| rel.rows.get(i));
+        let s = r.and_then(|r| e.static_of(r.d.idx));
+        let p = format!("Rel.{k}");
+        m.insert(format!("{p}.Pos"), json!(r.map(|r| r.class_position)));
+        m.insert(format!("{p}.Number"), json!(s.map(|s| s.number.clone())));
+        m.insert(format!("{p}.Name"), json!(s.map(|s| s.name.clone())));
+        m.insert(format!("{p}.Gap"), json!(r.map(|r| round(r.gap, 1))));
+        m.insert(format!("{p}.LapDiff"), json!(r.map(|r| r.lap_diff)));
+        m.insert(format!("{p}.IRating"), json!(s.map(|s| s.irating).filter(|v| *v > 0)));
+        m.insert(format!("{p}.License"), json!(s.map(|s| s.lic.clone()).filter(|v| !v.is_empty())));
+        m.insert(format!("{p}.ClassColor"), json!(s.map(|s| hex(s.class.color))));
+        m.insert(format!("{p}.InPit"), json!(r.map(|r| r.on_pit_road)));
+        m.insert(format!("{p}.Me"), json!(r.map(|r| Some(r.d.idx) == me)));
+    }
+
+    // The track map: the outline fitted to the dashboard's box, and the cars on it.
+    let tm = trackmap(e);
+    let pts: Vec<[f32; 2]> = tm.points.as_deref().map(|p| p.to_vec()).unwrap_or_default();
+    let fit = (pts.len() >= 10).then(|| {
+        let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for p in &pts {
+            x0 = x0.min(p[0]);
+            y0 = y0.min(p[1]);
+            x1 = x1.max(p[0]);
+            y1 = y1.max(p[1]);
+        }
+        // One scale for both, centred in the box (x 0..1 over its width, y 0..1 down its height).
+        let a = EXTERNAL_MAP_ASPECT;
+        let scale = ((x1 - x0) / a).max(y1 - y0).max(1e-6);
+        let (ox, oy) = ((a - (x1 - x0) / scale) / 2.0, (1.0 - (y1 - y0) / scale) / 2.0);
+        move |p: [f32; 2]| [((p[0] - x0) / scale + ox) / a, (p[1] - y0) / scale + oy]
+    });
+    let at_pct = |pct: f32| -> Option<[f32; 2]> {
+        let f = fit.as_ref()?;
+        let n = pts.len();
+        let x = pct.rem_euclid(1.0) * n as f32;
+        let k = (x.floor() as usize) % n;
+        let (a, b) = (pts[k], pts[(k + 1) % n]);
+        let u = x - x.floor();
+        Some(f([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]))
+    };
+    m.insert("Map.Ready".into(), json!(fit.is_some()));
+    for i in 0..EXTERNAL_MAP_POINTS {
+        let p = at_pct(i as f32 / EXTERNAL_MAP_POINTS as f32);
+        m.insert(format!("Map.X{i}"), json!(p.map(|p| round(p[0], 4))));
+        m.insert(format!("Map.Y{i}"), json!(p.map(|p| round(p[1], 4))));
+    }
+    let mine = me.and_then(|i| at_pct(t.cars[i].pct));
+    m.insert("Map.Me.X".into(), json!(mine.map(|p| round(p[0], 4))));
+    m.insert("Map.Me.Y".into(), json!(mine.map(|p| round(p[1], 4))));
+    let cars: Vec<usize> = e.order.iter().map(|r| r.idx).filter(|&i| t.cars[i].in_world()).take(EXTERNAL_MAP_CARS).collect();
+    for k in 0..EXTERNAL_MAP_CARS {
+        let idx = cars.get(k).copied();
+        let p = idx.and_then(|i| at_pct(t.cars[i].pct));
+        let s = idx.and_then(|i| e.static_of(i));
+        let c = format!("Map.C{k}");
+        m.insert(format!("{c}.X"), json!(p.map(|p| round(p[0], 4))));
+        m.insert(format!("{c}.Y"), json!(p.map(|p| round(p[1], 4))));
+        m.insert(format!("{c}.Color"), json!(s.map(|s| hex(s.class.color))));
+        m.insert(format!("{c}.Me"), json!(idx.map(|i| Some(i) == me)));
+        m.insert(format!("{c}.InPit"), json!(idx.map(|i| t.cars[i].on_pit_road)));
+    }
+    Value::Object(m)
+}
+
+/// The corner (or straight) at a point of the lap: its name, else "T5" / "T8-10".
+fn corner_at(e: &Engine, pct: f32) -> Option<String> {
+    let (corners, turns) = numbered_corners(e);
+    let inside = |c: &crate::config::Corner| if c.start <= c.end { (c.start..=c.end).contains(&pct) } else { pct >= c.start || pct <= c.end };
+    corners.iter().chain(turns.iter()).find(|c| inside(c)).map(|c| {
+        if !c.name.is_empty() {
+            c.name.clone()
+        } else if c.last > c.number {
+            format!("T{}-{}", c.number, c.last)
+        } else {
+            format!("T{}", c.number)
+        }
+    })
+}
+
+/// The car for other apps: speed, revs, pedals, its settings (brake bias, TC, ABS, maps...),
+/// the engine, each tyre, where it is on the lap, and more fuel numbers.
+fn external_car(e: &Engine) -> serde_json::Value {
+    use serde_json::json;
+    let t = &e.tel;
+    let settings = car_settings(e);
+    let set = |id: &str| settings.items.iter().find(|s| s.id == id).map(|s| round(s.value, 2));
+    let w = t.engine_warnings;
+    let wheels = tyre_data(e).wheels;
+    let mut out = json!({
+        "Car.SpeedKmh": round(t.speed * 3.6, 1),
+        "Car.SpeedMph": round(t.speed * 2.236_94, 1),
+        "Car.Gear": t.gear,
+        "Car.Rpm": t.rpm.round(),
+        "Car.ShiftRpm": e.info.shift_rpm.round(),
+        "Car.RedlineRpm": e.info.redline_rpm.round(),
+        "Car.Throttle": r3(t.throttle),
+        "Car.Brake": r3(t.brake),
+        "Car.Clutch": r3(t.clutch),
+        "Car.Steering": r3(t.steering),
+        "Car.LatG": round(t.lat_accel / 9.81, 2),
+        "Car.LongG": round(t.long_accel / 9.81, 2),
+        "Car.Abs": t.abs_active,
+        "Car.BrakeBias": set("brakeBias"),
+        "Car.PeakBias": set("peakBias"),
+        "Car.TC": set("tc"),
+        "Car.TC2": set("tc2"),
+        "Car.ABS": set("abs"),
+        "Car.ThrottleMap": set("throttleMap"),
+        "Car.FuelMix": set("fuelMix"),
+        "Car.EngineBraking": set("engineBraking"),
+        "Car.EnginePower": set("enginePower"),
+        "Car.ARBFront": set("arbFront"),
+        "Car.ARBRear": set("arbRear"),
+        "Car.DiffEntry": set("diffEntry"),
+        "Car.DiffMiddle": set("diffMiddle"),
+        "Car.DiffExit": set("diffExit"),
+        "Car.Deploy": set("deployMode"),
+        "Car.Regen": set("regenGain"),
+        "Car.Boost": set("boost"),
+        "Car.WeightJacker": set("weightJacker"),
+    });
+    let more = json!({
+        // The engine: running (revs), stalled, the pit limiter and the warning lights.
+        "Engine.Running": t.rpm > 300.0,
+        "Engine.Stalled": w & 0x08 != 0,
+        "Engine.PitLimiter": w & 0x10 != 0,
+        "Engine.RevLimiter": w & 0x20 != 0,
+        "Engine.WaterTempWarning": w & 0x01 != 0,
+        "Engine.FuelPressureWarning": w & 0x02 != 0,
+        "Engine.OilPressureWarning": w & 0x04 != 0,
+        "Engine.OilTempWarning": w & 0x40 != 0,
+        "Engine.InCar": t.driving(),
+        "Engine.OnPitRoad": t.on_pit_road,
+        "Weather.TrackTemp": round(t.track_temp, 1),
+        "Weather.AirTemp": round(t.air_temp, 1),
+        "Weather.Wetness": t.track_wetness,
+        "Weather.Rain": round(t.precipitation * 100.0, 0),
+        "Track.Name": e.info.track_display_name,
+        "Track.LengthKm": round(e.info.track_length_km, 3),
+        "Track.LapPct": round(t.lap_dist_pct, 4),
+        "Track.Corner": corner_at(e, t.lap_dist_pct),
+        "Tyre.Live": t.tyres_live,
+        "Tyre.Optimal": t.tyre_optimal.map(f32::round),
+        "Fuel.Pct": round(t.fuel_level_pct * 100.0, 1),
+        "Fuel.UsePerHour": round(t.fuel_use_per_hour, 2),
+    });
+    let m = out.as_object_mut().unwrap();
+    if let serde_json::Value::Object(more) = more {
+        m.extend(more);
+    }
+    // Where the cars ahead and behind in your class are on the lap.
+    let b = battle_out(e);
+    for (side, c) in [("Ahead", &b.class.ahead), ("Behind", &b.class.behind)] {
+        m.insert(format!("Track.{side}Pct"), json!(c.as_ref().map(|c| round(t.cars[c.d.idx].pct, 4))));
+    }
+    // Each tyre: tread across it (outside, middle, inside), pressure, wear, brake.
+    for (i, c) in ["LF", "RF", "LR", "RR"].iter().enumerate() {
+        let wh = wheels.map(|ws| ws[i]);
+        let temps = wh.and_then(|w| w.temps);
+        let avg = temps.map(|a| round((a[0] + a[1] + a[2]) / 3.0, 0));
+        m.insert(format!("Tyre.{c}.Temp"), json!(avg));
+        for (k, z) in ["L", "M", "R"].iter().enumerate() {
+            m.insert(format!("Tyre.{c}.Temp{z}"), json!(temps.map(|a| a[k])));
+        }
+        m.insert(format!("Tyre.{c}.Pressure"), json!(wh.and_then(|w| w.pressure)));
+        m.insert(format!("Tyre.{c}.Wear"), json!(wh.and_then(|w| w.wear)));
+        m.insert(format!("Tyre.{c}.Brake"), json!(wh.and_then(|w| w.brake)));
+        m.insert(format!("Tyre.{c}.Carcass"), json!(wh.and_then(|w| w.carcass)));
+    }
+    // Fuel: at the finish (minus: short), the per lap that makes it, this lap against it.
+    let f = fuel_out(e);
+    let at_finish = f.per_lap_avg.zip(f.laps_remaining).map(|(a, l)| round(t.fuel_level - a * l, 1));
+    m.insert("Fuel.AtFinish".into(), json!(at_finish));
+    m.insert("Fuel.TargetPerLap".into(), json!(f.target_per_lap));
+    m.insert("Fuel.MaxPerLap".into(), json!(f.per_lap_max));
+    m.insert("Fuel.LapsPerTank".into(), json!(f.laps_per_tank));
+    m.insert("Fuel.WindowClosesLap".into(), json!(f.window_closes_lap));
+    m.insert("Fuel.MarginLaps".into(), json!(f.margin_laps));
+    m.insert("Fuel.ThisLapUsed".into(), json!(f.coach.as_ref().map(|c| c.used)));
+    m.insert("Fuel.ThisLapDelta".into(), json!(f.coach.as_ref().map(|c| c.delta)));
+    m.insert("Fuel.ThisLapProjected".into(), json!(f.coach.as_ref().and_then(|c| c.projected)));
+    out
+}
+
+/// Time against a reference lap at this point of the lap (negative: ahead of it).
+fn delta_to(r: &crate::garage61::Reference, clock: f32, pct: f32) -> Option<f32> {
+    let n = r.times.len();
+    if n < 2 || !(0.0..1.0).contains(&pct) {
+        return None;
+    }
+    let x = pct * (n - 1) as f32;
+    let k = (x as usize).min(n - 2);
+    let at = r.times[k] + (r.times[k + 1] - r.times[k]) * (x - k as f32);
+    Some(clock - at)
+}
+
+/// The rest of the numbers for other apps: the cars around you, your delta and laps, the session.
+fn external_more(e: &Engine) -> serde_json::Value {
+    use serde_json::json;
+    let t = &e.tel;
+    let r1 = |v: Option<f32>| v.map(|x| round(x, 1));
+    let b = battle_out(e);
+    let car = |c: &Option<BattleCar>| {
+        let c = c.as_ref();
+        let s = c.and_then(|c| e.static_of(c.d.idx));
+        (
+            c.and_then(|c| c.gap.map(|g| r3(g.abs()))),
+            c.and_then(|c| c.trend.map(r3)),
+            c.and_then(|c| c.laps_to_catch.map(|v| round(v, 1))),
+            c.and_then(|c| c.last_lap.map(r3)),
+            s.map(|s| s.name.clone()),
+            s.map(|s| s.number.clone()),
+            c.map(|c| c.class_position),
+        )
+    };
+    let (ag, at, al, alap, an, anum, apos) = car(&b.class.ahead);
+    let (bg, bt, bl, blap, bn, bnum, bpos) = car(&b.class.behind);
+    let me = usize::try_from(t.player_idx).ok();
+    let row = me.and_then(|i| e.order.iter().find(|r| r.idx == i));
+    // Delta: against your best laps (the app's), as the delta bar does, and iRacing's own.
+    let clock = e.laps.lap_clock(t);
+    let pct = t.lap_dist_pct;
+    let delta = |r: Option<&crate::garage61::Reference>| clock.zip(r).and_then(|(c, r)| delta_to(r, c, pct)).map(r3);
+    let d_session = delta(e.laps.session.as_ref());
+    let d_all = delta(e.laps.all_time.as_ref());
+    let predicted = |r: Option<&crate::garage61::Reference>, d: Option<f32>| r.zip(d).map(|(r, d)| r3(r.lap_time as f32 + d));
+    let s = session(e);
+    let stint = me.map(|i| match e.stint(i) {
+        crate::engine::Stint::Lap(n) => n,
+        _ => 0,
+    });
+    json!({
+        "Gap.Ahead": ag,
+        "Gap.AheadTrend": at,
+        "Gap.AheadLapsToCatch": al,
+        "Gap.AheadLastLap": alap,
+        "Gap.AheadName": an,
+        "Gap.AheadNumber": anum,
+        "Gap.AheadPosition": apos,
+        "Gap.Behind": bg,
+        "Gap.BehindTrend": bt,
+        "Gap.BehindLapsToCatch": bl,
+        "Gap.BehindLastLap": blap,
+        "Gap.BehindName": bn,
+        "Gap.BehindNumber": bnum,
+        "Gap.BehindPosition": bpos,
+        "Gap.ToClassLeader": row.and_then(|r| r.gap).map(r3),
+        "Gap.ToClassLeaderLaps": row.map(|r| r.gap_laps),
+        "Gap.ToLeader": row.and_then(|r| r.gap_overall).map(r3),
+        "Delta.SessionBest": d_session,
+        "Delta.AllTimeBest": d_all,
+        "Delta.Game": t.delta_best_ok.then(|| r3(t.delta_best)),
+        "Delta.PredictedLap": predicted(e.laps.session.as_ref(), d_session),
+        "Lap.Last": opt_time(t.lap_last_time),
+        "Lap.Best": opt_time(t.lap_best_time),
+        "Lap.SessionBestRef": e.laps.session.as_ref().map(|r| r3(r.lap_time as f32)),
+        "Lap.AllTimeBest": e.laps.all_time.as_ref().map(|r| r3(r.lap_time as f32)),
+        "Lap.Current": r3(t.lap_current_time),
+        "Lap.Stint": stint,
+        "Session.Type": s.session_type,
+        "Session.TimeLeft": s.time_remain.map(|v| round(v, 0)),
+        "Session.LapsLeft": s.laps_remain,
+        "Session.EstLapsLeft": r1(s.est_laps_left),
+        "Session.Cars": e.order.len(),
+        "Incidents": t.incidents,
     })
 }
 

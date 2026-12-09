@@ -13,44 +13,14 @@ use std::path::{Path, PathBuf};
 /// The plugin's file in SimHub's folder.
 pub const PLUGIN_DLL: &str = "ApexOverlays.SimHub.dll";
 
-/// The properties (see `topics::external`).
-pub const PROPERTIES: &[&str] = &[
-    "Connected",
-    "Game",
-    "Imperial",
-    "Position",
-    "ClassPosition",
-    "Lap",
-    "Fuel.Level",
-    "Fuel.Capacity",
-    "Fuel.PerLap",
-    "Fuel.LastLap",
-    "Fuel.LapsInTank",
-    "Fuel.LapsToGo",
-    "Fuel.ToFinish",
-    "Fuel.ToAdd",
-    "Fuel.Stops",
-    "Fuel.SavePerLap",
-    "Fuel.WindowOpensLap",
-    "Pit.Available",
-    "Pit.FuelOn",
-    "Pit.FuelAdd",
-    "Pit.FuelAfterStop",
-    "Pit.TyreLF",
-    "Pit.TyreRF",
-    "Pit.TyreLR",
-    "Pit.TyreRR",
-    "Pit.PressureLF",
-    "Pit.PressureRF",
-    "Pit.PressureLR",
-    "Pit.PressureRR",
-    "Pit.Compound",
-    "Pit.TearOff",
-    "Pit.FastRepair",
-    "Pit.AutoFuel",
-    "Pit.RepairTime",
-    "Pit.Message",
-];
+/// The properties: every number `topics::external` gives, and the last pit stop message.
+pub fn properties() -> Vec<String> {
+    let e = crate::engine::Engine::new(crate::config::Config::default(), None);
+    let mut v: Vec<String> = crate::topics::external(&e).as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
+    v.push("Pit.Message".into());
+    v.sort();
+    v
+}
 
 /// The file the app writes its web address's port to, for the plugin (it can change when the
 /// configured port is taken).
@@ -62,9 +32,10 @@ fn cs_string(s: &str) -> String {
 
 /// The plugin's C# source (C# 5: the compiler that comes with Windows).
 pub fn plugin_source(actions: &[(String, String)], data_dir: &Path) -> String {
-    let props = PROPERTIES.iter().map(|p| cs_string(p)).collect::<Vec<_>>().join(", ");
+    let props = properties().iter().map(|p| cs_string(p)).collect::<Vec<_>>().join(", ");
     let acts = actions.iter().map(|(id, _)| cs_string(id)).collect::<Vec<_>>().join(", ");
     let port_file = cs_string(&data_dir.join(PORT_FILE).to_string_lossy());
+    let pages = crate::simhubdash::PAGE_IDS.iter().map(|p| cs_string(p)).collect::<Vec<_>>().join(", ");
     format!(
         r#"// Apex Overlays for SimHub. Made by Apex Overlays on this PC; made again from its settings.
 using System;
@@ -85,6 +56,9 @@ namespace ApexOverlaysSimHub
     {{
         static readonly string[] Properties = new string[] {{ {props} }};
         static readonly string[] Actions = new string[] {{ {acts} }};
+        // The race dashboard's pages: the one shown is kept here (Dash.Page), its Page.* actions show one.
+        static readonly string[] Pages = new string[] {{ {pages} }};
+        volatile string page = "MAIN";
         const string PortFile = {port_file};
 
         readonly object gate = new object();
@@ -162,6 +136,14 @@ namespace ApexOverlaysSimHub
                 var id = a;
                 this.AddAction(id, (m, b) => Run(id));
             }}
+            this.AttachDelegate("Dash.Page", () => page);
+            foreach (var pg in Pages)
+            {{
+                var name = pg;
+                this.AddAction("Page." + name, (m, b) => {{ page = name; }});
+            }}
+            this.AddAction("Page.Next", (m, b) => {{ page = Pages[(Array.IndexOf(Pages, page) + 1) % Pages.Length]; }});
+            this.AddAction("Page.Previous", (m, b) => {{ page = Pages[(Array.IndexOf(Pages, page) + Pages.Length - 1) % Pages.Length]; }});
             running = true;
             var t = new Thread(Poll);
             t.IsBackground = true;
@@ -291,28 +273,56 @@ pub fn install(data_dir: &Path, actions: &[(String, String)]) -> Result<String, 
     if !out.is_file() {
         return Err(format!("The plugin did not compile: {}", log.trim()));
     }
-    let dest = simhub.join(PLUGIN_DLL);
-    if std::fs::copy(&out, &dest).is_err() {
-        if simhub_running() && dest.is_file() {
-            return Err("SimHub has the plugin open: close SimHub, then install again.".into());
+    // The dashboards, made ready beside the plugin.
+    let mut files: Vec<(PathBuf, PathBuf)> = vec![(out.clone(), simhub.join(PLUGIN_DLL))];
+    let mut dirs: Vec<PathBuf> = vec![];
+    for (dash, d, meta, png) in crate::simhubdash::dashboards() {
+        let dash_work = work.join(dash);
+        std::fs::create_dir_all(&dash_work).map_err(|e| e.to_string())?;
+        std::fs::write(dash_work.join(format!("{dash}.djson")), d.to_string()).map_err(|e| e.to_string())?;
+        std::fs::write(dash_work.join(format!("{dash}.djson.metadata")), meta.to_string()).map_err(|e| e.to_string())?;
+        std::fs::write(dash_work.join(format!("{dash}.djson.png")), png).map_err(|e| e.to_string())?;
+        let dash_dest = simhub.join("DashTemplates").join(dash);
+        for f in [format!("{dash}.djson"), format!("{dash}.djson.metadata"), format!("{dash}.djson.png")] {
+            files.push((dash_work.join(&f), dash_dest.join(&f)));
         }
+        // Its type (Barlow Condensed, with its licence), which SimHub loads from the dashboard.
+        let fonts_work = dash_work.join("_SHFonts");
+        std::fs::create_dir_all(&fonts_work).map_err(|e| e.to_string())?;
+        for (f, bytes) in crate::simhubdash::FONT_FILES {
+            std::fs::write(fonts_work.join(f), bytes).map_err(|e| e.to_string())?;
+            files.push((fonts_work.join(f), dash_dest.join("_SHFonts").join(f)));
+        }
+        dirs.push(dash_dest.clone());
+        dirs.push(dash_dest.join("_SHFonts"));
+    }
+    let copied = |files: &[(PathBuf, PathBuf)]| files.iter().all(|(a, b)| std::fs::read(a).ok().is_some_and(|x| std::fs::read(b).ok() == Some(x)));
+    for d in &dirs {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let direct = files.iter().all(|(a, b)| std::fs::copy(a, b).is_ok());
+    if !direct {
         // SimHub's folder is under Program Files: copied with Windows' permission prompt.
-        let ps = format!(
-            "Start-Process -FilePath cmd.exe -ArgumentList '/c copy /y \"{}\" \"{}\"' -Verb RunAs -Wait -WindowStyle Hidden",
-            out.display(),
-            dest.display()
-        );
+        let mut script = dirs.iter().map(|d| format!("mkdir \"{}\" 2>nul", d.display())).collect::<Vec<_>>().join(" & ");
+        for (a, b) in &files {
+            script += &format!(" & copy /y \"{}\" \"{}\"", a.display(), b.display());
+        }
+        let ps = format!("Start-Process -FilePath cmd.exe -ArgumentList '/c {}' -Verb RunAs -Wait -WindowStyle Hidden", script.replace('\'', "''"));
         let _ = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &ps]).creation_flags(NO_WINDOW).status();
-        if !dest.is_file() || std::fs::read(&dest).ok() != std::fs::read(&out).ok() {
+        if !copied(&files) {
+            if simhub_running() {
+                return Err("The plugin could not be copied: close SimHub (it keeps the plugin open), then install again.".into());
+            }
             return Err("The plugin could not be copied into SimHub's folder (Windows' permission was not given).".into());
         }
     }
     log::info!("simhub: plugin installed in {}", simhub.display());
-    Ok(if simhub_running() {
-        "Installed. Restart SimHub: it asks to enable the new plugin, say yes.".into()
-    } else {
-        "Installed. Start SimHub: it asks to enable the new plugin, say yes.".into()
-    })
+    Ok(format!(
+        "Installed, with the “{}” and “{}” dashboards. {} SimHub: it asks to enable the new plugin, say yes. The dashboards are in Dash Studio.",
+        crate::simhubdash::PIT,
+        crate::simhubdash::RACE,
+        if simhub_running() { "Restart" } else { "Start" }
+    ))
 }
 
 #[cfg(not(windows))]
@@ -346,10 +356,9 @@ mod tests {
 
     #[test]
     fn every_property_is_published() {
-        let e = crate::engine::Engine::new(crate::config::Config::default(), None);
-        let v = crate::topics::external(&e);
-        for p in PROPERTIES.iter().filter(|p| **p != "Pit.Message") {
-            assert!(v.get(*p).is_some(), "{p}");
+        let p = properties();
+        for k in ["Fuel.ToAdd", "Pit.Message", "Car.TC2", "Tyre.LF.TempM", "Track.Corner", "Engine.Running", "Gap.Ahead"] {
+            assert!(p.iter().any(|x| x == k), "{k}");
         }
     }
 }

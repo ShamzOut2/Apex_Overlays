@@ -4,6 +4,21 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## 1.8.0
+
+### New features
+- SimHub (and other apps): many more numbers, all as ApexOverlays.* properties. The cars ahead and behind in your class (gap, trend, laps to catch, last lap, name, number, position) and where they are on the lap, gaps to the class leader and leader, delta to your session and all-time best and iRacing's, predicted lap, lap times, stint lap; the car: speed, gear, revs and shift point, pedals, steering, G, every setting (brake bias, TC, TC2, ABS, throttle map, fuel mix and more), the engine (running, stalled, limiter, warning lights); each tyre (tread temperatures, pressure, wear, brake, carcass); the track and corner you are in, weather; fuel at the finish, target per lap, this lap's fuel; time and laps left, cars, incidents; the standings of your class, the relative (3 ahead, 3 behind) and the track map (the outline and every car on it). Install the SimHub plugin again (Settings → App → SimHub) to get them
+- SimHub: two dashboards, installed with the plugin, 1280 × 400 for a wheel or dash screen (or a phone on its side). The race dashboard looks like a car's dash: black, the gear big in the middle, a few big figures either side with small labels, thin lines between, settings along the bottom; colour only where it means something (shift lights, green or red delta and fuel at the finish, a purple best lap, tyre temperatures cold / right / warm / hot). The pit stop dashboard is big keys that fill green while on. Type: Barlow Condensed (installed with them)
+  - "Apex Overlays Pit Stop": set up your iRacing stop with a button for each change (fuel stepper, fuel to the finish, fill up, refuel / auto fuel / tear-off / fast repair toggles, each tyre, all / front / rear, pressure stepper, compound, clear all), what is set (fuel and the tank after the stop, tyres lit, pressures, compound) and what the last press did
+  - "Apex Overlays Race": a main page with what you need to drive (shift lights, a revs bar and figure, the gear inside a ring in the engine's colour: green running, grey off, red stalled, amber pit limiter; a tap on it is the ignition; speed, laps left) and a dock either side to jump to any other page; each other page has a key back to the main one. The page shown is kept by the plugin, so wheel buttons can change it too (SimHub actions ApexOverlays.Page.MAIN, .DRIVE..., .Next and .Previous)
+    - Drive: the gear big in the middle with speed, delta, last and best lap, position, lap and time left, fuel laps (spare or short), TC / TC2 / ABS / BB / MAP / MIX
+    - Relative: three cars ahead of you on track, you, three behind, with position, number, name, licence and iRating, the gap; a car a lap ahead in red, a lap behind in blue, cars in the pits marked
+    - Standings: your class, the top of it or the leaders and the cars round you: position, number, name, gap, interval, last lap (class best in purple), stops or PIT; class, cars, strength of field, class best
+    - Map: the track with every car in its class colour (dimmed in the pits) and you in white; the corner you are in, how far round the lap, your position, the cars ahead and behind
+    - Car: the settings, the engine with ignition and starter, warnings, pedals, speed, revs, steering, G
+    - Tyres: each tyre's tread temperatures (cold / right / warm / hot), pressure, tread, brake; compound and conditions
+    - Strategy: fuel, fuel at the finish, what to add, stops and the pit window, the next stop as set up
+
 ## 1.7.0
 
 ### New features

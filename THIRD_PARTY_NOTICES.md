@@ -50,3 +50,7 @@ The layout of Le Mans Ultimate's built-in shared memory (`crates/core/src/source
 [pyLMUSharedMemory](https://github.com/TinyPedal/pyLMUSharedMemory) (MIT licence), itself based on the
 SharedMemoryInterface header Studio 397 ships with the game. No code from it is included; the Rust structures were
 written for this app and checked against the documented sizes and offsets.
+
+## SimHub dashboards
+
+The SimHub dashboards installed with the SimHub plugin come with Barlow Condensed (Medium, SemiBold, Bold, ExtraBold), © 2017 The Barlow Project Authors, under the SIL Open Font License 1.1 (`data/simhub/fonts/OFL.txt`, installed beside the fonts).
