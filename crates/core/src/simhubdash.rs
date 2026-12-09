@@ -34,7 +34,6 @@ const DIM: &str = "#FFA3ACBA";
 const LABEL_ON: &str = "#D9FFFFFF";
 /// Meanings: good, bad, warning, personal best, information, the brand.
 const GOOD: &str = "#FF1F9D55";
-const BAD: &str = "#FFD32F45";
 const GOOD_TEXT: &str = "#FF4ADE80";
 const BAD_TEXT: &str = "#FFFF6B7F";
 const AMBER: &str = "#FFFFB020";
@@ -212,16 +211,6 @@ fn key(items: &mut Vec<Value>, name: &str, r: [f64; 4], label: &str, value: Opti
     items.push(tap(name, r, action));
 }
 
-/// A key that presses a key on the PC (SimHub sends it to the game, which must have the
-/// focus): `vk` is the Windows key code (I = 73, S = 83).
-fn key_press(items: &mut Vec<Value>, name: &str, r: [f64; 4], label: &str, fill: &'static str, vk: u32) {
-    cell(items, name, r, "", Cell { value: Some(format!("return '{label}';")), size: 22.0, align: 1, fill: Some(fill), ..Default::default() });
-    let mut b = tap(name, r, "");
-    b["SimulateKey"] = json!(true);
-    b["SimulatedKey"] = json!(vk);
-    items.push(b);
-}
-
 /// `n` cells across `[x, x + w]`: their left edges and width.
 fn split(x: f64, w: f64, n: usize) -> Vec<(f64, f64)> {
     let cw = (w - GAP * (n - 1) as f64) / n as f64;
@@ -248,23 +237,47 @@ fn setting(name: &str, d: usize) -> String {
     num(&prop(name), d)
 }
 
-/// JavaScript: green, red or the usual cell, by the sign of `v` (above `edge`: `pos`).
-fn by_sign(v: &str, edge: f64, pos: &str, neg: &str) -> String {
-    format!("var x = {v}; if (x == null) return '{CELL}'; return x > {edge} ? '{pos}' : x < -{edge} ? '{neg}' : '{CELL}';")
-}
-
 // ---------------------------------------------------------------------------------------
 // The race dashboard.
 
 const PAGES: [&str; 4] = ["DRIVE", "CAR", "TYRES", "STRATEGY"];
 /// The page key, bottom right on every page: a tap goes to the next page.
-const NAV: [f64; 4] = [1160.0, 330.0, 116.0, 64.0];
-/// The grid under the shift lights.
-const TOP: f64 = 26.0;
+const NAV: [f64; 4] = [1140.0, 342.0, 116.0, 48.0];
+/// Thin lines between the parts of a page.
+const DIVIDER: &str = "#FF1C2129";
+/// The three columns of a page: left, middle, right (left edge, width).
+const COL_L: (f64, f64) = (32.0, 368.0);
+const COL_M: (f64, f64) = (430.0, 420.0);
+const COL_R: (f64, f64) = (880.0, 368.0);
 
-/// What every race page has: shift lights along the top, the flag under them, the page key
-/// (at `nav`).
-fn race_frame(items: &mut Vec<Value>, page: usize, nav: [f64; 4]) {
+fn line(items: &mut Vec<Value>, name: &str, l: f64, t: f64, w: f64, h: f64) {
+    items.push(rect(name, l, t, w, h, 0.0, DIVIDER, None));
+}
+
+/// A figure on the black: a small grey label, the figure under it. `align`: 0 left, 1
+/// centre, 2 right.
+#[allow(clippy::too_many_arguments)]
+fn field(
+    items: &mut Vec<Value>,
+    name: &str,
+    l: f64,
+    t: f64,
+    w: f64,
+    align: i32,
+    label: &str,
+    label_js: Option<String>,
+    value: String,
+    size: f64,
+    color: &str,
+    color_js: Option<String>,
+) {
+    items.push(text(&format!("{name}Label"), l, t, w, 18.0, 14.0, "SemiBold", LABEL, align, label, label_js, None));
+    items.push(text(&format!("{name}Value"), l, t + 16.0, w, size * 1.15, size, "Bold", color, align, "", Some(value), color_js));
+}
+
+/// What every race page has: shift lights along the top, the flag under them, the line over
+/// the bottom row and the page key.
+fn race_frame(items: &mut Vec<Value>, page: usize) {
     items.push(rect("Background", 0.0, 0.0, W, H, 0.0, BG, None));
     // Shift lights from the app's revs and the car's shift point: green, yellow, red, all
     // blue at the shift point.
@@ -274,28 +287,29 @@ fn race_frame(items: &mut Vec<Value>, page: usize, nav: [f64; 4]) {
         prop("Car.RedlineRpm"),
         prop("Car.ShiftRpm")
     );
-    let n = 24;
-    for (i, (x, w)) in split(4.0, W - 8.0, n).into_iter().enumerate() {
+    let n = 20;
+    let cw = (1000.0 - 10.0 * (n - 1) as f64) / n as f64;
+    for i in 0..n {
         let at = 0.78 + 0.21 * i as f64 / (n - 1) as f64;
-        let color = if i < 8 {
+        let color = if i < 7 {
             "#FF22C55E"
-        } else if i < 16 {
+        } else if i < 14 {
             "#FFFACC15"
         } else {
             "#FFEF4444"
         };
         items.push(rect(
             &format!("Shift{i}"),
-            x,
-            4.0,
-            w,
-            14.0,
-            3.0,
-            "#FF14171C",
-            Some(format!("{rpm} if (f >= 1) return '{BLUE}'; return f >= {at:.4} ? '{color}' : '#FF14171C';")),
+            140.0 + i as f64 * (cw + 10.0),
+            6.0,
+            cw,
+            12.0,
+            6.0,
+            "#FF15181E",
+            Some(format!("{rpm} if (f >= 1) return '{BLUE}'; return f >= {at:.4} ? '{color}' : '#FF15181E';")),
         ));
     }
-    // The flag out: a line under the lights.
+    // The flag out: a line across under the lights.
     let flag = format!(
         "if ({}) return '#FFFACC15'; if ({}) return '{BLUE}'; if ({}) return '#FFFFFFFF'; if ({}) return '#FFB0B8C4'; return '#00000000';",
         core("Flag_Yellow"),
@@ -303,162 +317,82 @@ fn race_frame(items: &mut Vec<Value>, page: usize, nav: [f64; 4]) {
         core("Flag_White"),
         core("Flag_Checkered")
     );
-    items.push(rect("Flag", 4.0, 20.0, W - 8.0, 3.0, 1.5, "#00000000", Some(flag)));
+    items.push(rect("Flag", 0.0, 24.0, W, 3.0, 0.0, "#00000000", Some(flag)));
+    line(items, "BottomLine", 32.0, 328.0, W - 64.0, 1.5);
     // The page key.
-    let [l, t, w, h] = nav;
-    items.push(rect("PageCell", l, t, w, h, 6.0, KEY, None));
-    items.push(text("PageLabel", l + 12.0, t + 6.0, w - 24.0, 18.0, 13.0, "SemiBold", LABEL, 0, &format!("{} / {}", page + 1, PAGES.len()), None, None));
-    items.push(text("PageName", l + 12.0, t + 24.0, w - 24.0, h - 28.0, 19.0, "Bold", TEXT, 0, &format!("{} ›", PAGES[(page + 1) % PAGES.len()]), None, None));
-    let mut next = tap("NextPage", nav, "");
+    let [l, t, w, h] = NAV;
+    items.push(rect("PageCell", l, t, w, h, h / 2.0, KEY, None));
+    items.push(text("PageName", l, t, w, h, 18.0, "Bold", TEXT, 1, &format!("{} ›", PAGES[(page + 1) % PAGES.len()]), None, None));
+    let mut next = tap("NextPage", NAV, "");
     next["Behavior"] = json!({ "$type": "SimHub.Plugins.OutputPlugins.GraphicalDash.Behaviors.Buttons.NextScreenBehavior, SimHub.Plugins" });
     items.push(next);
 }
 
-/// Rows down a column from TOP: their tops for these heights.
-fn rows(heights: &[f64]) -> Vec<f64> {
-    let mut y = TOP;
-    heights
-        .iter()
-        .map(|h| {
-            let t = y;
-            y += h + GAP;
-            t
-        })
-        .collect()
+/// The row along the bottom, left of the page key.
+fn bottom_row(items: &mut Vec<Value>, fields: Vec<(&str, String)>) {
+    let n = fields.len() as f64;
+    let w = (NAV[0] - 20.0 - 32.0) / n;
+    for (k, (label, value)) in fields.into_iter().enumerate() {
+        let name = format!("Row{}", label.replace([' ', '.'], ""));
+        field(items, &name, 32.0 + k as f64 * w, 338.0, w - 12.0, 0, label, None, value, 30.0, TEXT, None);
+    }
 }
 
-/// Page 1, driving.
+/// The two lines between the columns.
+fn column_lines(items: &mut Vec<Value>) {
+    line(items, "LineL", 415.0, 44.0, 1.5, 268.0);
+    line(items, "LineR", 865.0, 44.0, 1.5, 268.0);
+}
+
+/// JavaScript: the colour for a signed difference (`v`: above 0 slower / worse).
+fn worse_better(v: &str) -> String {
+    format!("var x = {v}; if (x == null) return '{TEXT}'; return x > 0.02 ? '{BAD_TEXT}' : x < -0.02 ? '{GOOD_TEXT}' : '{TEXT}';")
+}
+
+/// Page 1, driving: the gear in the middle, delta and lap times left, position, lap and
+/// fuel right, the car's settings along the bottom.
 fn race_drive() -> Vec<Value> {
     let mut items = vec![];
-    race_frame(&mut items, 0, NAV);
-    let hs = [80.0, 70.0, 70.0, 70.0, 64.0];
-    let ys = rows(&hs);
-    let left = split(4.0, 400.0, 2);
-    let right = split(876.0, 400.0, 2);
-    let at = |col: (f64, f64), row: usize| [col.0, ys[row], col.1, hs[row]];
+    race_frame(&mut items, 0);
+    column_lines(&mut items);
+    let (l, lw) = COL_L;
+    let (r, rw) = COL_R;
 
-    // Left: position and lap, lap times, the cars round you, incidents and stint.
-    cell(
+    // Left: delta, last and best lap.
+    let d = format!("(function() {{ var d = {}; return d == null ? {} : d; }})()", prop("Delta.SessionBest"), prop("Delta.Game"));
+    field(
         &mut items,
-        "Pos",
-        at(left[0], 0),
-        "POSITION",
-        Cell {
-            value: Some(format!("var p = {}; return p ? 'P' + p : '—';", prop("ClassPosition"))),
-            size: 44.0,
-            fill: Some(BRAND),
-            label_color: Some(LABEL_ON),
-            ..Default::default()
-        },
+        "Delta",
+        l,
+        38.0,
+        lw,
+        0,
+        "DELTA",
+        None,
+        format!("var x = {d}; if (x == null) return '—'; return (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(2);"),
+        84.0,
+        TEXT,
+        Some(worse_better(&d)),
     );
-    cell(
-        &mut items,
-        "Lap",
-        at(left[1], 0),
-        "LAP",
-        Cell {
-            value: Some(format!(
-                "var l = {}, n = {}; if (!l) return '—'; return n != null ? l + ' / ' + (l + n) : String(l);",
-                prop("Lap"),
-                prop("Session.LapsLeft")
-            )),
-            size: 44.0,
-            ..Default::default()
-        },
-    );
-    cell(&mut items, "Last", at(left[0], 1), "LAST LAP", Cell { value: Some(laptime(&prop("Lap.Last"))), size: 32.0, ..Default::default() });
-    cell(
-        &mut items,
-        "Best",
-        at(left[1], 1),
-        "BEST LAP",
-        Cell { value: Some(laptime(&prop("Lap.Best"))), size: 32.0, color: Some(PURPLE), ..Default::default() },
-    );
-    cell(&mut items, "Pred", at(left[0], 2), "PREDICTED", Cell { value: Some(laptime(&prop("Delta.PredictedLap"))), size: 32.0, ..Default::default() });
-    let vs = prop("Delta.AllTimeBest");
-    cell(
-        &mut items,
-        "VsEver",
-        at(left[1], 2),
-        "VS BEST EVER",
-        Cell {
-            value: Some(format!("var x = {vs}; if (x == null) return '—'; return (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(3);")),
-            size: 32.0,
-            fill_js: Some(by_sign(&vs, 0.02, BAD, GOOD)),
-            ..Default::default()
-        },
-    );
-    for (k, (side, sign)) in [("Ahead", "−"), ("Behind", "+")].iter().enumerate() {
-        let good = if k == 0 { "tr < 0" } else { "tr > 0" };
-        cell(
-            &mut items,
-            side,
-            at(left[k], 3),
-            "",
-            Cell {
-                label_js: Some(format!(
-                    "var n = {}, p = {}; if (!n) return '{}'; return (p ? 'P' + p + '  ' : '') + String(n).toUpperCase();",
-                    prop(&format!("Gap.{side}Name")),
-                    prop(&format!("Gap.{side}Position")),
-                    side.to_uppercase()
-                )),
-                value: Some(format!("var g = {}; return g == null ? '—' : '{sign}' + g.toFixed(1);", prop(&format!("Gap.{side}")))),
-                size: 32.0,
-                color_js: Some(format!(
-                    "var tr = {}; if (tr == null) return '{TEXT}'; return ({good}) ? '{GOOD_TEXT}' : '{BAD_TEXT}';",
-                    prop(&format!("Gap.{side}Trend"))
-                )),
-                ..Default::default()
-            },
-        );
-    }
-    cell(
-        &mut items,
-        "Inc",
-        at(left[0], 4),
-        "INCIDENTS",
-        Cell { value: Some(format!("var v = {}; return v == null ? '—' : v + 'x';", prop("Incidents"))), size: 30.0, ..Default::default() },
-    );
-    cell(&mut items, "Stint", at(left[1], 4), "STINT LAP", Cell { value: Some(num(&prop("Lap.Stint"), 0)), size: 30.0, ..Default::default() });
+    line(&mut items, "LeftRule", l, 156.0, lw, 1.5);
+    field(&mut items, "Last", l, 168.0, lw, 0, "LAST LAP", None, laptime(&prop("Lap.Last")), 48.0, TEXT, None);
+    field(&mut items, "Best", l, 246.0, lw, 0, "BEST LAP", None, laptime(&prop("Lap.Best")), 48.0, PURPLE, None);
 
-    // Centre: the gear with speed, revs and pedals; the delta; the car's settings.
-    let (cx, cw) = (408.0, 464.0);
-    let gear = [cx, TOP, cw, 230.0];
-    items.push(rect("GearCell", gear[0], gear[1], gear[2], gear[3], 6.0, CELL, None));
+    // Middle: the gear, speed under it (the pit limiter instead, when it is on).
+    let (m, mw) = COL_M;
     let zone = format!(
         "var r = {} || 0; var red = {} || 8000; var sh = {} || red * 0.97; var f = r / sh;",
         prop("Car.Rpm"),
         prop("Car.RedlineRpm"),
         prop("Car.ShiftRpm")
     );
-    let engine = format!(
-        "if ({}) return 'STALLED'; if (!{}) return 'ENGINE OFF'; if ({}) return 'PIT LIMITER'; return '';",
-        prop("Engine.Stalled"),
-        prop("Engine.Running"),
-        prop("Engine.PitLimiter")
-    );
-    items.push(text("EngineState", cx + 12.0, TOP + 6.0, 200.0, 18.0, 13.0, "SemiBold", AMBER, 0, "", Some(engine), None));
-    items.push(text(
-        "RpmText",
-        cx + cw - 212.0,
-        TOP + 6.0,
-        200.0,
-        18.0,
-        13.0,
-        "SemiBold",
-        LABEL,
-        2,
-        "",
-        Some(format!("var r = {}; return r ? Math.round(r) + ' RPM' : '';", prop("Car.Rpm"))),
-        None,
-    ));
     items.push(text(
         "Gear",
-        cx + 60.0,
-        TOP + 10.0,
-        cw - 120.0,
-        170.0,
-        168.0,
+        m,
+        30.0,
+        mw,
+        236.0,
+        250.0,
         "Bold",
         TEXT,
         1,
@@ -466,579 +400,456 @@ fn race_drive() -> Vec<Value> {
         Some(format!("var g = {}; if (g == null) return '–'; return g < 0 ? 'R' : g == 0 ? 'N' : String(g);", prop("Car.Gear"))),
         Some(format!("{zone} return f >= 1 ? '#FF7FB2FF' : '{TEXT}';")),
     ));
+    let limiter = prop("Engine.PitLimiter");
     items.push(text(
         "Speed",
-        cx + 60.0,
-        TOP + 172.0,
-        cw - 120.0,
+        m,
+        262.0,
+        mw,
+        44.0,
         34.0,
-        28.0,
         "SemiBold",
         DIM,
         1,
         "",
         Some(format!(
-            "var k = {}, m = {}; if (k == null) return ''; return {} ? Math.round(m) + ' MPH' : Math.round(k) + ' KM/H';",
+            "var k = {}, m = {}; var s = k == null ? '' : ({} ? Math.round(m) + ' MPH' : Math.round(k) + ' KM/H'); if ({limiter}) return 'PIT LIMITER  ' + s; if ({}) return 'STALLED'; return s;",
             prop("Car.SpeedKmh"),
             prop("Car.SpeedMph"),
-            prop("Imperial")
+            prop("Imperial"),
+            prop("Engine.Stalled")
         )),
-        None,
+        Some(format!("return ({limiter} || {}) ? '{AMBER}' : '{DIM}';", prop("Engine.Stalled"))),
     ));
-    // Revs: a bar along the bottom of the cell, in the colour of the shift lights.
-    let bar_w = cw - 24.0;
-    items.push(rect("RpmTrack", cx + 12.0, TOP + 214.0, bar_w, 6.0, 3.0, "#FF1D2129", None));
-    let mut rpm_bar = rect(
-        "RpmBar",
-        cx + 12.0,
-        TOP + 214.0,
-        bar_w,
-        6.0,
-        3.0,
-        "#FF22C55E",
-        Some(format!("{zone} return f >= 1 ? '{BLUE}' : f >= 0.95 ? '#FFEF4444' : f >= 0.88 ? '#FFFACC15' : '#FF22C55E';")),
-    );
-    rpm_bar["Bindings"]["Width"] =
-        js(format!("var r = {} || 0, red = {} || 8000; return Math.max(0, Math.min(1, r / red)) * {bar_w};", prop("Car.Rpm"), prop("Car.RedlineRpm")));
-    items.push(rpm_bar);
-    // Pedals: brake left, throttle right, filling from the bottom.
-    let (pt, ph) = (TOP + 30.0, 172.0);
-    for (name, p, color, l) in [("Brake", "Car.Brake", "#FFEF4444", cx + 14.0), ("Throttle", "Car.Throttle", "#FF22C55E", cx + cw - 24.0)] {
-        items.push(rect(&format!("{name}Track"), l, pt, 10.0, ph, 5.0, "#FF1D2129", None));
-        let f = format!("var v = {}; if (v == null) v = 0; var f = Math.max(0, Math.min(1, v));", prop(p));
-        let mut bar = rect(&format!("{name}Bar"), l, pt, 10.0, ph, 5.0, color, None);
-        bar["Bindings"] = json!({ "Height": js(format!("{f} return f * {ph};")), "Top": js(format!("{f} return {pt} + (1 - f) * {ph};")) });
-        items.push(bar);
-    }
-    // Delta to your best this session: the cell fills green or red.
-    let d = format!("(function() {{ var d = {}; return d == null ? {} : d; }})()", prop("Delta.SessionBest"), prop("Delta.Game"));
-    cell(
-        &mut items,
-        "Delta",
-        [cx, TOP + 234.0, cw, 66.0],
-        "DELTA · SESSION BEST",
-        Cell {
-            value: Some(format!("var x = {d}; if (x == null) return '—'; return (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(3);")),
-            size: 40.0,
-            align: 2,
-            fill_js: Some(by_sign(&d, 0.02, BAD, GOOD)),
-            label_color: Some(LABEL_ON),
-            ..Default::default()
-        },
-    );
-    if let Some(v) = items.iter_mut().find(|i| i["Name"] == "DeltaValue") {
-        v["Top"] = json!(TOP + 234.0);
-        v["Height"] = json!(66.0);
-    }
-    // The car's settings.
-    let settings = [
-        ("BB", setting("Car.BrakeBias", 1)),
-        ("TC", setting("Car.TC", 0)),
-        ("TC2", setting("Car.TC2", 0)),
-        ("ABS", setting("Car.ABS", 0)),
-        ("MAP", setting("Car.ThrottleMap", 0)),
-        ("MIX", setting("Car.FuelMix", 0)),
-    ];
-    for ((x, w), (label, v)) in split(cx, cw, 6).into_iter().zip(settings) {
-        cell(&mut items, &format!("Set{label}"), [x, TOP + 304.0, w, 64.0], label, Cell { value: Some(v), size: 30.0, ..Default::default() });
-    }
 
-    // Right: fuel, then the session and where you are on the lap.
-    cell(
+    // Right: position, lap, fuel.
+    field(
+        &mut items,
+        "Pos",
+        r,
+        38.0,
+        rw,
+        2,
+        "",
+        Some(format!("var n = {}; return 'POSITION' + (n ? ' · ' + n + ' CARS' : '');", prop("Session.Cars"))),
+        format!("var p = {}; return p ? 'P' + p : '—';", prop("ClassPosition")),
+        84.0,
+        TEXT,
+        None,
+    );
+    line(&mut items, "RightRule", r, 156.0, rw, 1.5);
+    field(
+        &mut items,
+        "Lap",
+        r,
+        168.0,
+        rw,
+        2,
+        "",
+        Some(format!(
+            "var t = {}; if (t == null) return 'LAP'; var m = Math.floor(t / 60), s = Math.floor(t % 60); return 'LAP · ' + m + ':' + (s < 10 ? '0' : '') + s + ' LEFT';",
+            prop("Session.TimeLeft")
+        )),
+        format!("var l = {}, n = {}; if (!l) return '—'; return n != null ? l + ' / ' + (l + n) : String(l);", prop("Lap"), prop("Session.LapsLeft")),
+        48.0,
+        TEXT,
+        None,
+    );
+    let (tank, togo) = (prop("Fuel.LapsInTank"), prop("Fuel.LapsToGo"));
+    field(
         &mut items,
         "Fuel",
-        at(right[0], 0),
-        "FUEL",
-        Cell { value: Some(format!("var v = {}; return v == null ? '—' : {};", prop("Fuel.Level"), vol("v"))), size: 40.0, ..Default::default() },
-    );
-    cell(&mut items, "FuelLaps", at(right[1], 0), "LAPS OF FUEL", Cell { value: Some(num(&prop("Fuel.LapsInTank"), 1)), size: 40.0, ..Default::default() });
-    cell(
-        &mut items,
-        "PerLap",
-        at(right[0], 1),
-        "PER LAP",
-        Cell { value: Some(format!("var v = {}; return v == null ? '—' : {};", prop("Fuel.PerLap"), vol("v"))), size: 32.0, ..Default::default() },
-    );
-    let fin = prop("Fuel.AtFinish");
-    cell(
-        &mut items,
-        "AtFinish",
-        at(right[1], 1),
-        "AT THE FINISH",
-        Cell {
-            value: Some(format!("var v = {fin}; return v == null ? '—' : (v >= 0 ? '+' : '−') + {};", vol("Math.abs(v)"))),
-            size: 32.0,
-            fill_js: Some(format!("var v = {fin}; return v == null ? '{CELL}' : v >= 0 ? '{GOOD}' : '{BAD}';")),
-            label_color: Some(LABEL_ON),
-            ..Default::default()
-        },
-    );
-    cell(
-        &mut items,
-        "ToAdd",
-        at(right[0], 2),
-        "ADD AT THE STOP",
-        Cell {
-            value: Some(format!("var v = {}; return v == null ? '—' : (v <= 0 ? 'none' : '+' + {});", prop("Fuel.ToAdd"), vol("v"))),
-            size: 32.0,
-            ..Default::default()
-        },
-    );
-    let this = prop("Fuel.ThisLapDelta");
-    cell(
-        &mut items,
-        "ThisLap",
-        at(right[1], 2),
-        "THIS LAP",
-        Cell {
-            value: Some(format!("var v = {}; return v == null ? '—' : {};", prop("Fuel.ThisLapUsed"), vol("v"))),
-            size: 32.0,
-            color_js: Some(format!("var d = {this}; return d == null ? '{TEXT}' : d >= 0 ? '{GOOD_TEXT}' : '{BAD_TEXT}';")),
-            ..Default::default()
-        },
-    );
-    cell(
-        &mut items,
-        "Clock",
-        at(right[0], 3),
-        "TIME LEFT",
-        Cell {
-            value: Some(format!(
-                "var t = {}, l = {}; if (l != null) return l + ' laps'; if (t == null) return '—'; var h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = Math.floor(t % 60); return (h > 0 ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s;",
-                prop("Session.TimeLeft"),
-                prop("Session.LapsLeft")
-            )),
-            size: 32.0,
-            ..Default::default()
-        },
-    );
-    cell(
-        &mut items,
-        "Overall",
-        at(right[1], 3),
-        "OVERALL",
-        Cell {
-            value: Some(format!("var p = {}, n = {}; return p ? 'P' + p + (n ? ' / ' + n : '') : '—';", prop("Position"), prop("Session.Cars"))),
-            size: 32.0,
-            ..Default::default()
-        },
-    );
-    // Where you are on the lap: the corner, and you and the cars ahead and behind on a line.
-    let track = [876.0, ys[4], 400.0 - NAV[2] - GAP, hs[4]];
-    cell(
-        &mut items,
-        "Track",
-        track,
+        r,
+        246.0,
+        rw,
+        2,
         "",
-        Cell { label_js: Some(format!("var c = {}; return c ? String(c).toUpperCase() : 'ON TRACK';", prop("Track.Corner"))), ..Default::default() },
+        Some(format!(
+            "var t = {tank}, g = {togo}; if (t == null || g == null) return 'FUEL'; var s = t - g; return s >= 0 ? 'FUEL · ' + s.toFixed(1) + ' LAPS SPARE' : 'FUEL · ' + (-s).toFixed(1) + ' LAPS SHORT';"
+        )),
+        format!("var t = {tank}; return t == null ? '—' : t.toFixed(1) + ' LAPS';"),
+        48.0,
+        TEXT,
+        Some(format!("var t = {tank}, g = {togo}; if (t == null || g == null) return '{TEXT}'; return t >= g ? '{TEXT}' : '{AMBER}';")),
     );
-    let (sx, sw) = (track[0] + 14.0, track[2] - 28.0);
-    let sy = track[1] + 44.0;
-    items.push(rect("LapLine", sx, sy, sw, 4.0, 2.0, "#FF2A303A", None));
-    for (name, p, color, size) in
-        [("DotBehind", "Track.BehindPct", BAD_TEXT, 10.0), ("DotAhead", "Track.AheadPct", AMBER, 10.0), ("DotMe", "Track.LapPct", TEXT, 14.0)]
-    {
-        let mut dot = rect(name, sx, sy + 2.0 - size / 2.0, size, size, size / 2.0, color, None);
-        dot["Bindings"] = json!({ "Left": js(format!("var p = {}; if (p == null) return -100; return {sx} + p * {sw} - {};", prop(p), size / 2.0)) });
-        items.push(dot);
-    }
+
+    // Along the bottom: the car's settings.
+    bottom_row(
+        &mut items,
+        vec![
+            ("TC", setting("Car.TC", 0)),
+            ("TC2", setting("Car.TC2", 0)),
+            ("ABS", setting("Car.ABS", 0)),
+            ("BB", setting("Car.BrakeBias", 1)),
+            ("MAP", setting("Car.ThrottleMap", 0)),
+            ("MIX", setting("Car.FuelMix", 0)),
+        ],
+    );
     items
 }
 
-/// Page 2, the car: its settings, the engine with ignition and starter, warning lights,
-/// pedals and motion.
+/// Page 2, the car: its settings, the engine with ignition and starter, warnings, pedals.
 fn race_car() -> Vec<Value> {
     let mut items = vec![];
-    race_frame(&mut items, 1, NAV);
-    // Settings changed from the wheel: 4 × 4.
+    race_frame(&mut items, 1);
+    // Left: the settings, two rows of four.
     let settings = [
         ("BRAKE BIAS", setting("Car.BrakeBias", 1)),
-        ("PEAK BIAS", setting("Car.PeakBias", 1)),
         ("TC", setting("Car.TC", 0)),
         ("TC2", setting("Car.TC2", 0)),
         ("ABS", setting("Car.ABS", 0)),
         ("THROTTLE MAP", setting("Car.ThrottleMap", 0)),
         ("FUEL MIX", setting("Car.FuelMix", 0)),
         ("ENGINE BRAKE", setting("Car.EngineBraking", 0)),
-        ("POWER", setting("Car.EnginePower", 0)),
-        ("ARB FRONT", setting("Car.ARBFront", 0)),
-        ("ARB REAR", setting("Car.ARBRear", 0)),
-        ("WEIGHT JACKER", setting("Car.WeightJacker", 1)),
-        ("DIFF ENTRY", setting("Car.DiffEntry", 0)),
-        ("DIFF MID", setting("Car.DiffMiddle", 0)),
-        ("DIFF EXIT", setting("Car.DiffExit", 0)),
-        ("DEPLOY", setting("Car.Deploy", 0)),
-    ];
-    let hs = [89.0; 4];
-    let ys = rows(&hs);
-    let cols = split(4.0, 792.0, 4);
-    for (k, (label, v)) in settings.into_iter().enumerate() {
-        let (x, w) = cols[k % 4];
-        cell(&mut items, &format!("CS{k}"), [x, ys[k / 4], w, hs[0]], label, Cell { value: Some(v), size: 40.0, ..Default::default() });
-    }
-    // The engine: its state, ignition and starter.
-    let (rx, rw) = (800.0, 476.0);
-    let r = split(rx, rw, 4);
-    let state_fill = format!(
-        "if ({}) return '{BAD}'; if (!{}) return '{CELL}'; if ({}) return '#FF8A5A00'; return '{GOOD}';",
-        prop("Engine.Stalled"),
-        prop("Engine.Running"),
-        prop("Engine.PitLimiter")
-    );
-    cell(
-        &mut items,
-        "Engine",
-        [r[0].0, TOP, r[0].1 * 2.0 + GAP, 100.0],
-        "ENGINE",
-        Cell {
-            value: Some(format!(
-                "if ({}) return 'STALLED'; if (!{}) return 'OFF'; if ({}) return 'PIT LIMITER'; return 'RUNNING';",
-                prop("Engine.Stalled"),
-                prop("Engine.Running"),
-                prop("Engine.PitLimiter")
-            )),
-            size: 40.0,
-            fill_js: Some(state_fill),
-            label_color: Some(LABEL_ON),
-            ..Default::default()
-        },
-    );
-    // They press the game's keys (iRacing: I and S by default).
-    key_press(&mut items, "Ignition", [r[2].0, TOP, r[2].1, 100.0], "IGNITION", BRAND, 73);
-    key_press(&mut items, "Starter", [r[3].0, TOP, r[3].1, 100.0], "STARTER", KEY, 83);
-    // Warning lights: red when on.
-    let warnings = [
-        ("WATER °", "Engine.WaterTempWarning"),
-        ("OIL °", "Engine.OilTempWarning"),
-        ("OIL P", "Engine.OilPressureWarning"),
-        ("FUEL P", "Engine.FuelPressureWarning"),
-        ("LIMITER", "Engine.PitLimiter"),
-        ("REV LIM", "Engine.RevLimiter"),
-    ];
-    for ((x, w), (label, p)) in split(rx, rw, 6).into_iter().zip(warnings) {
-        let on = prop(p);
-        cell(
-            &mut items,
-            &format!("Warn{label}").replace([' ', '°'], ""),
-            [x, TOP + 104.0, w, 62.0],
-            label,
-            Cell {
-                value: Some(format!("return {on} ? 'ON' : 'OK';")),
-                size: 24.0,
-                fill_js: Some(format!("return {on} ? '{BAD}' : '{CELL}';")),
-                color_js: Some(format!("return {on} ? '#FFFFFFFF' : '#FF4B5563';")),
-                ..Default::default()
-            },
-        );
-    }
-    // Pedals.
-    items.push(rect("PedalsCell", rx, TOP + 170.0, rw, 130.0, 6.0, CELL, None));
-    items.push(text("PedalsLabel", rx + 12.0, TOP + 176.0, 200.0, 18.0, 13.0, "SemiBold", LABEL, 0, "PEDALS", None, None));
-    for (k, (label, p, color)) in
-        [("THROTTLE", "Car.Throttle", "#FF22C55E"), ("BRAKE", "Car.Brake", "#FFEF4444"), ("CLUTCH", "Car.Clutch", BLUE)].iter().enumerate()
-    {
-        let t = TOP + 202.0 + k as f64 * 32.0;
-        let f = format!("var v = {}; if (v == null) v = 0; v = Math.max(0, Math.min(1, v));", prop(p));
-        let (bx, bw) = (rx + 100.0, rw - 170.0);
-        items.push(text(&format!("Ped{k}Label"), rx + 12.0, t, 90.0, 24.0, 15.0, "SemiBold", DIM, 0, label, None, None));
-        items.push(rect(&format!("Ped{k}Track"), bx, t + 8.0, bw, 8.0, 4.0, "#FF1D2129", None));
-        let mut bar = rect(&format!("Ped{k}Bar"), bx, t + 8.0, bw, 8.0, 4.0, color, None);
-        bar["Bindings"] = json!({ "Width": js(format!("{f} return v * {bw};")) });
-        items.push(bar);
-        items.push(text(
-            &format!("Ped{k}"),
-            rx + rw - 64.0,
-            t,
-            52.0,
-            24.0,
-            17.0,
-            "SemiBold",
-            TEXT,
-            2,
-            "",
-            Some(format!("{f} return Math.round(v * 100) + '%';")),
-            None,
-        ));
-    }
-    // Speed, steering and G, beside the page key.
-    let motion = [
         (
-            "SPEED",
+            "ARB F / R",
             format!(
-                "var k = {}, m = {}; if (k == null) return '—'; return {} ? Math.round(m) + '' : Math.round(k) + '';",
-                prop("Car.SpeedKmh"),
-                prop("Car.SpeedMph"),
-                prop("Imperial")
+                "var f = {}, r = {}; if (f == null && r == null) return '—'; return (f == null ? '—' : f) + ' / ' + (r == null ? '—' : r);",
+                prop("Car.ARBFront"),
+                prop("Car.ARBRear")
             ),
         ),
-        ("STEERING", format!("var s = {}; return s == null ? '—' : Math.round(s * 57.3) + '°';", prop("Car.Steering"))),
-        ("LAT G", num(&prop("Car.LatG"), 2)),
-        ("LONG G", num(&prop("Car.LongG"), 2)),
     ];
-    for ((x, w), (label, v)) in split(rx, rw - NAV[2] - GAP, 4).into_iter().zip(motion) {
-        cell(&mut items, &format!("Motion{label}").replace(' ', ""), [x, NAV[1], w, NAV[3]], label, Cell { value: Some(v), size: 30.0, ..Default::default() });
+    for (k, (label, v)) in settings.into_iter().enumerate() {
+        let (x, y) = (32.0 + (k % 4) as f64 * 150.0, if k < 4 { 40.0 } else { 186.0 });
+        field(&mut items, &format!("Set{k}"), x, y, 140.0, 0, label, None, v, 60.0, TEXT, None);
     }
+    line(&mut items, "SetRule", 32.0, 166.0, 590.0, 1.5);
+    line(&mut items, "LineMid", 640.0, 44.0, 1.5, 268.0);
+
+    // Right: the engine, ignition and starter, warnings, pedals.
+    let (stalled, running) = (prop("Engine.Stalled"), prop("Engine.Running"));
+    field(
+        &mut items,
+        "Engine",
+        668.0,
+        40.0,
+        300.0,
+        0,
+        "ENGINE",
+        None,
+        format!("if ({stalled}) return 'STALLED'; if (!{running}) return 'OFF'; if ({}) return 'PIT LIMITER'; return 'RUNNING';", prop("Engine.PitLimiter")),
+        52.0,
+        TEXT,
+        Some(format!(
+            "if ({stalled}) return '{BAD_TEXT}'; if (!{running}) return '{DIM}'; if ({}) return '{AMBER}'; return '{GOOD_TEXT}';",
+            prop("Engine.PitLimiter")
+        )),
+    );
+    // They press the game's keys (iRacing: I and S by default).
+    for (k, (name, label, vk, fill)) in [("Ignition", "IGNITION", 73u32, BRAND), ("Starter", "STARTER", 83u32, KEY)].into_iter().enumerate() {
+        let r = [1000.0 + k as f64 * 128.0, 50.0, 120.0, 64.0];
+        items.push(rect(&format!("{name}Cell"), r[0], r[1], r[2], r[3], 32.0, fill, None));
+        items.push(text(&format!("{name}Label"), r[0], r[1], r[2], r[3], 18.0, "Bold", TEXT, 1, label, None, None));
+        let mut b = tap(name, r, "");
+        b["SimulateKey"] = json!(true);
+        b["SimulatedKey"] = json!(vk);
+        items.push(b);
+    }
+    let warnings = [
+        ("WATER TEMP", "Engine.WaterTempWarning"),
+        ("OIL TEMP", "Engine.OilTempWarning"),
+        ("OIL PRESSURE", "Engine.OilPressureWarning"),
+        ("FUEL PRESSURE", "Engine.FuelPressureWarning"),
+        ("REV LIMITER", "Engine.RevLimiter"),
+    ];
+    let list = warnings.iter().map(|(n, p)| format!("if ({}) a.push('{n}');", prop(p))).collect::<Vec<_>>().join(" ");
+    field(
+        &mut items,
+        "Warnings",
+        668.0,
+        132.0,
+        580.0,
+        0,
+        "WARNINGS",
+        None,
+        format!("var a = []; {list} return a.length ? a.join(' · ') : 'ALL CLEAR';"),
+        26.0,
+        GOOD_TEXT,
+        Some(format!("var a = []; {list} return a.length ? '{BAD_TEXT}' : '{GOOD_TEXT}';")),
+    );
+    for (k, (label, p, color)) in
+        [("THROTTLE", "Car.Throttle", "#FF22C55E"), ("BRAKE", "Car.Brake", "#FFEF4444"), ("CLUTCH", "Car.Clutch", BLUE)].into_iter().enumerate()
+    {
+        let t = 210.0 + k as f64 * 34.0;
+        let f = format!("var v = {}; if (v == null) v = 0; v = Math.max(0, Math.min(1, v));", prop(p));
+        let (bx, bw) = (780.0, 400.0);
+        items.push(text(&format!("Ped{k}Label"), 668.0, t, 110.0, 24.0, 14.0, "SemiBold", LABEL, 0, label, None, None));
+        items.push(rect(&format!("Ped{k}Track"), bx, t + 9.0, bw, 6.0, 3.0, "#FF1D2129", None));
+        let mut bar = rect(&format!("Ped{k}Bar"), bx, t + 9.0, bw, 6.0, 3.0, color, None);
+        bar["Bindings"] = json!({ "Width": js(format!("{f} return v * {bw};")) });
+        items.push(bar);
+        items.push(text(&format!("Ped{k}"), 1190.0, t, 58.0, 24.0, 18.0, "Bold", TEXT, 2, "", Some(format!("{f} return Math.round(v * 100) + '%';")), None));
+    }
+    bottom_row(
+        &mut items,
+        vec![
+            (
+                "SPEED",
+                format!(
+                    "var k = {}, m = {}; if (k == null) return '—'; return {} ? Math.round(m) + '' : Math.round(k) + '';",
+                    prop("Car.SpeedKmh"),
+                    prop("Car.SpeedMph"),
+                    prop("Imperial")
+                ),
+            ),
+            ("RPM", format!("var r = {}; return r == null ? '—' : String(Math.round(r));", prop("Car.Rpm"))),
+            ("STEERING", format!("var s = {}; return s == null ? '—' : Math.round(s * 57.3) + '°';", prop("Car.Steering"))),
+            ("LAT G", num(&prop("Car.LatG"), 2)),
+            ("LONG G", num(&prop("Car.LongG"), 2)),
+        ],
+    );
     items
 }
 
-/// Page 3, tyres: each tyre's tread across it as a heat map, pressure, wear and brake; the
-/// compound, the track and the weather.
+/// Page 3, tyres: each tyre's tread across it (coloured cold, right, warm, hot), its pressure,
+/// wear and brake; the compound and the conditions in the middle.
 fn race_tyres() -> Vec<Value> {
     let mut items = vec![];
-    // The page key in the middle column, under the conditions.
-    race_frame(&mut items, 2, [872.0 - 116.0, TOP + 284.0, 116.0, 84.0]);
-    // A temperature's colour against the tyre's ideal: blue cold, green right, amber warm, red hot.
+    race_frame(&mut items, 2);
+    column_lines(&mut items);
+    line(&mut items, "TyreRuleL", COL_L.0, 172.0, COL_L.1, 1.5);
+    line(&mut items, "TyreRuleR", COL_R.0, 172.0, COL_R.1, 1.5);
     let heat = |v: &str| {
         format!(
-            "var v = {v}; var o = {} || 85; if (v == null) return '{CELL}'; return v < o - 20 ? '#FF1E5AA8' : v < o + 8 ? '{GOOD}' : v < o + 18 ? '#FFB7791F' : '{BAD}';",
+            "var v = {v}; var o = {} || 85; if (v == null) return '{DIM}'; return v < o - 20 ? '#FF60A5FA' : v < o + 8 ? '{GOOD_TEXT}' : v < o + 18 ? '{AMBER}' : '{BAD_TEXT}';",
             prop("Tyre.Optimal")
         )
     };
     for (i, (c, label)) in [("LF", "LEFT FRONT"), ("RF", "RIGHT FRONT"), ("LR", "LEFT REAR"), ("RR", "RIGHT REAR")].iter().enumerate() {
-        let x = if i % 2 == 0 { 4.0 } else { 876.0 };
-        let t = if i < 2 { TOP } else { TOP + 186.0 };
-        let w = 400.0;
-        let h = 182.0;
-        items.push(rect(&format!("T{c}Cell"), x, t, w, h, 6.0, CELL, None));
-        items.push(text(&format!("T{c}Label"), x + 12.0, t + 6.0, 200.0, 18.0, 13.0, "SemiBold", LABEL, 0, label, None, None));
-        items.push(text(
-            &format!("T{c}Avg"),
-            x + w - 152.0,
-            t + 6.0,
-            140.0,
-            18.0,
-            13.0,
-            "SemiBold",
-            DIM,
-            2,
-            "",
-            Some(format!("var v = {}; return v == null ? '' : 'AVG ' + Math.round(v) + '°';", prop(&format!("Tyre.{c}.Temp")))),
-            None,
-        ));
-        // The tread across the tyre, outside to inside: three cells coloured by temperature.
-        for ((zx, zw), z) in split(x + 12.0, w - 24.0, 3).into_iter().zip(["L", "M", "R"]) {
+        let (x, w) = if i % 2 == 0 { COL_L } else { COL_R };
+        let t = if i < 2 { 38.0 } else { 184.0 };
+        let align = if i % 2 == 0 { 0 } else { 2 };
+        items.push(text(&format!("T{c}Label"), x, t, w, 18.0, 14.0, "SemiBold", LABEL, align, label, None, None));
+        // The tread across the tyre, outside to inside.
+        for (k, z) in ["L", "M", "R"].iter().enumerate() {
             let v = prop(&format!("Tyre.{c}.Temp{z}"));
-            items.push(rect(&format!("T{c}{z}"), zx, t + 28.0, zw, 78.0, 6.0, CELL, Some(heat(&v))));
+            let zw = w / 3.0;
             items.push(text(
-                &format!("T{c}{z}Value"),
-                zx,
-                t + 28.0,
+                &format!("T{c}{z}"),
+                x + k as f64 * zw,
+                t + 18.0,
                 zw,
-                78.0,
-                40.0,
-                "SemiBold",
+                66.0,
+                56.0,
+                "Bold",
                 TEXT,
                 1,
                 "",
                 Some(format!("var v = {v}; return v == null ? '—' : String(Math.round(v));")),
-                None,
+                Some(heat(&v)),
             ));
         }
-        let figs = [
-            (
-                "PRESSURE",
-                format!(
-                    "var p = {}; if (p == null) return '—'; return {} ? (p * 0.145038).toFixed(1) : String(Math.round(p));",
-                    prop(&format!("Tyre.{c}.Pressure")),
-                    prop("Imperial")
-                ),
-            ),
-            ("TREAD", format!("var v = {}; return v == null ? '—' : v.toFixed(0) + '%';", prop(&format!("Tyre.{c}.Wear")))),
-            ("BRAKE", format!("var v = {}; return v == null ? '—' : Math.round(v) + '°';", prop(&format!("Tyre.{c}.Brake")))),
-        ];
-        for ((fx, fw), (flabel, v)) in split(x + 12.0, w - 24.0, 3).into_iter().zip(figs) {
-            items.push(text(&format!("T{c}{flabel}Label"), fx, t + 114.0, fw, 16.0, 12.0, "SemiBold", LABEL, 0, flabel, None, None));
-            items.push(text(&format!("T{c}{flabel}"), fx, t + 130.0, fw, 40.0, 28.0, "SemiBold", TEXT, 0, "", Some(v), None));
-        }
+        items.push(text(
+            &format!("T{c}More"),
+            x,
+            t + 88.0,
+            w,
+            28.0,
+            19.0,
+            "SemiBold",
+            DIM,
+            align,
+            "",
+            Some(format!(
+                "var p = {}, w = {}, b = {}; var a = []; if (p != null) a.push({} ? (p * 0.145038).toFixed(1) + ' PSI' : Math.round(p) + ' KPA'); if (w != null) a.push(Math.round(w) + '% TREAD'); if (b != null) a.push(Math.round(b) + '° BRAKE'); return a.join('  ·  ');",
+                prop(&format!("Tyre.{c}.Pressure")),
+                prop(&format!("Tyre.{c}.Wear")),
+                prop(&format!("Tyre.{c}.Brake")),
+                prop("Imperial")
+            )),
+            None,
+        ));
     }
-    // The middle: compound and the conditions.
-    let (mx, mw) = (408.0, 464.0);
-    cell(
+    // Middle: the compound and the conditions.
+    let (m, mw) = COL_M;
+    field(
         &mut items,
         "Compound",
-        [mx, TOP, mw, 100.0],
-        "COMPOUND",
-        Cell {
-            value: Some(format!("var c = {}; return c ? String(c).toUpperCase() : '—';", prop("Pit.Compound"))),
-            size: 48.0,
-            label_js: Some(format!(
-                "var o = {}; return 'COMPOUND  ·  ' + ({} ? 'LIVE' : 'AT THE LAST STOP') + (o ? '  ·  IDEAL ' + o + '°' : '');",
-                prop("Tyre.Optimal"),
-                prop("Tyre.Live")
-            )),
-            ..Default::default()
-        },
+        m,
+        38.0,
+        mw,
+        1,
+        "",
+        Some(format!("var o = {}; return ({} ? 'LIVE' : 'AT THE LAST STOP') + (o ? ' · IDEAL ' + o + '°' : '');", prop("Tyre.Optimal"), prop("Tyre.Live"))),
+        format!("var c = {}; return c ? String(c).toUpperCase() : '—';", prop("Pit.Compound")),
+        64.0,
+        TEXT,
+        None,
     );
-    let cond = [
-        ("TRACK", format!("var v = {}; return v == null ? '—' : Math.round(v) + '°';", prop("Weather.TrackTemp"))),
-        ("AIR", format!("var v = {}; return v == null ? '—' : Math.round(v) + '°';", prop("Weather.AirTemp"))),
-        ("RAIN", format!("var v = {}; return v == null ? '—' : Math.round(v) + '%';", prop("Weather.Rain"))),
-    ];
-    for ((x, w), (label, v)) in split(mx, mw, 3).into_iter().zip(cond) {
-        cell(&mut items, &format!("Cond{label}"), [x, TOP + 104.0, w, 86.0], label, Cell { value: Some(v), size: 40.0, ..Default::default() });
-    }
-    cell(
+    field(
         &mut items,
-        "Wet",
-        [mx, TOP + 194.0, mw, 86.0],
-        "TRACK SURFACE",
-        Cell {
-            value: Some(format!(
-                "var v = {}; var n = ['—','DRY','MOSTLY DRY','VERY LIGHTLY WET','LIGHTLY WET','MODERATELY WET','VERY WET','EXTREMELY WET']; return v == null ? '—' : (n[v] || String(v));",
-                prop("Weather.Wetness")
-            )),
-            size: 36.0,
-            ..Default::default()
-        },
-    );
-    cell(
-        &mut items,
-        "TrackName",
-        [mx, TOP + 284.0, mw - 116.0 - GAP, 84.0],
+        "Surface",
+        m,
+        150.0,
+        mw,
+        1,
         "TRACK",
-        Cell {
-            value: Some(format!(
-                "var n = {}, l = {}; return n ? String(n).toUpperCase() + (l ? '  ·  ' + l.toFixed(2) + ' KM' : '') : '—';",
-                prop("Track.Name"),
-                prop("Track.LengthKm")
-            )),
-            size: 28.0,
-            ..Default::default()
-        },
+        None,
+        format!(
+            "var v = {}; var n = ['—','DRY','MOSTLY DRY','VERY LIGHTLY WET','LIGHTLY WET','MODERATELY WET','VERY WET','EXTREMELY WET']; return v == null ? '—' : (n[v] || String(v));",
+            prop("Weather.Wetness")
+        ),
+        34.0,
+        TEXT,
+        None,
+    );
+    items.push(text(
+        "Conditions",
+        m,
+        222.0,
+        mw,
+        32.0,
+        22.0,
+        "SemiBold",
+        DIM,
+        1,
+        "",
+        Some(format!(
+            "var t = {}, a = {}, r = {}; var s = []; if (t != null) s.push('TRACK ' + Math.round(t) + '°'); if (a != null) s.push('AIR ' + Math.round(a) + '°'); if (r) s.push('RAIN ' + Math.round(r) + '%'); return s.join('  ·  ');",
+            prop("Weather.TrackTemp"),
+            prop("Weather.AirTemp"),
+            prop("Weather.Rain")
+        )),
+        None,
+    ));
+    bottom_row(
+        &mut items,
+        vec![
+            ("TRACK", format!("var n = {}; return n ? String(n).toUpperCase() : '—';", prop("Track.Name"))),
+            ("CORNER", format!("var c = {}; return c ? String(c).toUpperCase() : '—';", prop("Track.Corner"))),
+        ],
     );
     items
 }
 
-/// Page 4, strategy: fuel in full, the next stop, the race.
+/// Page 4, strategy: fuel, the finish and the stop.
 fn race_strategy() -> Vec<Value> {
     let mut items = vec![];
-    race_frame(&mut items, 3, NAV);
-    // Fuel: 4 × 4.
+    race_frame(&mut items, 3);
+    column_lines(&mut items);
+    let (l, lw) = COL_L;
+    let (m, mw) = COL_M;
+    let (r, rw) = COL_R;
     let v = |p: &str| format!("var v = {}; return v == null ? '—' : {};", prop(p), vol("v"));
-    let fuel: [(&str, String); 16] = [
-        ("IN THE TANK", v("Fuel.Level")),
-        ("TANK", v("Fuel.Capacity")),
-        ("PER LAP", v("Fuel.PerLap")),
-        ("LAST LAP", v("Fuel.LastLap")),
-        ("LAPS OF FUEL", num(&prop("Fuel.LapsInTank"), 1)),
-        ("LAPS TO GO", num(&prop("Fuel.LapsToGo"), 1)),
-        ("TO THE FINISH", v("Fuel.ToFinish")),
-        ("ADD AT THE STOP", format!("var v = {}; return v == null ? '—' : (v <= 0 ? 'none' : '+' + {});", prop("Fuel.ToAdd"), vol("v"))),
-        ("STOPS", num(&prop("Fuel.Stops"), 0)),
-        ("WINDOW OPENS", format!("var v = {}; return v ? 'LAP ' + v : '—';", prop("Fuel.WindowOpensLap"))),
-        ("WINDOW CLOSES", format!("var v = {}; return v ? 'LAP ' + v : '—';", prop("Fuel.WindowClosesLap"))),
-        ("AT THE FINISH", format!("var v = {}; return v == null ? '—' : (v >= 0 ? '+' : '−') + {};", prop("Fuel.AtFinish"), vol("Math.abs(v)"))),
-        ("TARGET PER LAP", v("Fuel.TargetPerLap")),
-        ("SAVE TO SKIP A STOP", v("Fuel.SavePerLap")),
-        ("PER HOUR", v("Fuel.UsePerHour")),
-        ("LAPS PER TANK", num(&prop("Fuel.LapsPerTank"), 1)),
-    ];
-    let hs = [89.0; 4];
-    let ys = rows(&hs);
-    let cols = split(4.0, 632.0, 4);
-    for (k, (label, val)) in fuel.into_iter().enumerate() {
-        let (x, w) = cols[k % 4];
-        let finish = label == "AT THE FINISH";
-        let fin = prop("Fuel.AtFinish");
-        cell(
-            &mut items,
-            &format!("F{k}"),
-            [x, ys[k / 4], w, hs[0]],
-            label,
-            Cell {
-                value: Some(val),
-                size: 32.0,
-                fill_js: finish.then(|| format!("var v = {fin}; return v == null ? '{CELL}' : v >= 0 ? '{GOOD}' : '{BAD}';")),
-                label_color: finish.then_some(LABEL_ON),
-                ..Default::default()
-            },
-        );
-    }
-    // The next stop as set up.
-    let (sx, sw) = (640.0, 316.0);
-    cell(
+    // Left: what is in the tank and how far it goes.
+    field(
         &mut items,
-        "StopFuel",
-        [sx, TOP, sw, 89.0],
-        "NEXT STOP · FUEL",
-        Cell {
-            value: Some(format!(
-                "if ({}) return 'AUTO FUEL'; var v = {}; if (!{} || v == null) return 'NO FUEL'; return '+' + {};",
-                prop("Pit.AutoFuel"),
-                prop("Pit.FuelAdd"),
-                prop("Pit.FuelOn"),
-                vol("v")
-            )),
-            size: 40.0,
-            ..Default::default()
-        },
+        "Fuel",
+        l,
+        38.0,
+        lw,
+        0,
+        "",
+        Some(format!("var c = {}; return 'FUEL' + (c ? ' · ' + {} + ' TANK' : '');", prop("Fuel.Capacity"), vol("c"))),
+        v("Fuel.Level"),
+        84.0,
+        TEXT,
+        None,
     );
-    let halves = split(sx, sw, 2);
-    for (i, c) in ["LF", "RF", "LR", "RR"].iter().enumerate() {
-        let (x, w) = halves[i % 2];
-        let on = prop(&format!("Pit.Tyre{c}"));
-        cell(
-            &mut items,
-            &format!("Stop{c}"),
-            [x, TOP + 93.0 + (i / 2) as f64 * 93.0, w, 89.0],
-            c,
-            Cell {
-                value: Some(format!(
-                    "var p = {}; if (p == null) return '—'; return {} ? (p * 0.145038).toFixed(1) : String(Math.round(p));",
-                    prop(&format!("Pit.Pressure{c}")),
-                    prop("Imperial")
-                )),
-                size: 32.0,
-                fill_js: Some(format!("return {on} ? '{GOOD}' : '{CELL}';")),
-                label_color: Some(LABEL_ON),
-                ..Default::default()
-            },
-        );
-    }
-    cell(
+    line(&mut items, "LeftRule", l, 156.0, lw, 1.5);
+    let half = (lw - 12.0) / 2.0;
+    field(&mut items, "InTank", l, 168.0, half, 0, "LAPS OF FUEL", None, num(&prop("Fuel.LapsInTank"), 1), 48.0, TEXT, None);
+    field(&mut items, "ToGo", l + half + 12.0, 168.0, half, 0, "LAPS TO GO", None, num(&prop("Fuel.LapsToGo"), 1), 48.0, TEXT, None);
+    field(&mut items, "PerLap", l, 246.0, half, 0, "PER LAP", None, v("Fuel.PerLap"), 48.0, TEXT, None);
+    field(&mut items, "Target", l + half + 12.0, 246.0, half, 0, "TARGET", None, v("Fuel.TargetPerLap"), 48.0, TEXT, None);
+
+    // Middle: at the finish, and the plan.
+    let fin = prop("Fuel.AtFinish");
+    field(
         &mut items,
-        "StopMore",
-        [sx, TOP + 279.0, sw, 89.0],
-        "ALSO",
-        Cell {
-            value: Some(format!(
-                "var a = []; if ({}) a.push('TEAR-OFF'); if ({}) a.push('FAST REPAIR'); var r = {}; if (r) a.push('REPAIRS ' + Math.round(r) + 's'); return a.length ? a.join(' · ') : '—';",
-                prop("Pit.TearOff"),
-                prop("Pit.FastRepair"),
-                prop("Pit.RepairTime")
-            )),
-            size: 24.0,
-            ..Default::default()
-        },
+        "AtFinish",
+        m,
+        38.0,
+        mw,
+        1,
+        "AT THE FINISH",
+        None,
+        format!("var v = {fin}; return v == null ? '—' : (v >= 0 ? '+' : '−') + {};", vol("Math.abs(v)")),
+        84.0,
+        TEXT,
+        Some(format!("var v = {fin}; return v == null ? '{TEXT}' : v >= 0 ? '{GOOD_TEXT}' : '{BAD_TEXT}';")),
     );
-    // The race.
-    let (rx, rw) = (960.0, 316.0);
-    let rc = split(rx, rw, 2);
-    let race: [(&str, String); 6] = [
-        ("CLASS POSITION", format!("var p = {}; return p ? 'P' + p : '—';", prop("ClassPosition"))),
-        ("OVERALL", format!("var p = {}, n = {}; return p ? 'P' + p + (n ? ' / ' + n : '') : '—';", prop("Position"), prop("Session.Cars"))),
+    let plan = [
+        ("ADD AT THE STOP", format!("var v = {}; return v == null ? '—' : (v <= 0 ? 'NONE' : '+' + {});", prop("Fuel.ToAdd"), vol("v"))),
         (
-            "TO CLASS LEADER",
+            "STOPS · WINDOW",
             format!(
-                "var g = {}, l = {}; if (l) return l + (l == 1 ? ' LAP' : ' LAPS'); return g == null ? '—' : g.toFixed(1) + 's';",
-                prop("Gap.ToClassLeader"),
-                prop("Gap.ToClassLeaderLaps")
+                "var s = {}, a = {}, b = {}; if (s == null) return '—'; return s + (a ? '  ·  LAP ' + a + (b ? '–' + b : '') : '');",
+                prop("Fuel.Stops"),
+                prop("Fuel.WindowOpensLap"),
+                prop("Fuel.WindowClosesLap")
             ),
         ),
-        ("TO LEADER", format!("var g = {}; return g == null ? '—' : g.toFixed(1) + 's';", prop("Gap.ToLeader"))),
-        ("LAPS LEFT", num(&prop("Session.EstLapsLeft"), 1)),
-        ("INCIDENTS", format!("var v = {}; return v == null ? '—' : v + 'x';", prop("Incidents"))),
     ];
-    for (k, (label, val)) in race.into_iter().enumerate() {
-        let (x, w) = rc[k % 2];
-        cell(&mut items, &format!("R{k}"), [x, ys[k / 2], w, hs[0]], label, Cell { value: Some(val), size: 32.0, ..Default::default() });
+    for (k, (label, val)) in plan.into_iter().enumerate() {
+        field(&mut items, &format!("Plan{k}"), m, 168.0 + k as f64 * 78.0, mw, 1, label, None, val, 44.0, TEXT, None);
     }
-    cell(
+
+    // Right: the next stop as set up.
+    field(
         &mut items,
-        "Stint",
-        [rc[0].0, ys[3], rc[0].1 + rc[1].1 - NAV[2], hs[3]],
-        "STINT LAP",
-        Cell { value: Some(num(&prop("Lap.Stint"), 0)), size: 32.0, ..Default::default() },
+        "Stop",
+        r,
+        38.0,
+        rw,
+        2,
+        "NEXT STOP",
+        None,
+        format!(
+            "if ({}) return 'AUTO'; var v = {}; if (!{} || v == null) return 'NO FUEL'; return '+' + {};",
+            prop("Pit.AutoFuel"),
+            prop("Pit.FuelAdd"),
+            prop("Pit.FuelOn"),
+            vol("v")
+        ),
+        84.0,
+        TEXT,
+        None,
+    );
+    line(&mut items, "RightRule", r, 156.0, rw, 1.5);
+    let tyres = ["LF", "RF", "LR", "RR"].iter().map(|c| format!("if ({}) t.push('{c}');", prop(&format!("Pit.Tyre{c}")))).collect::<Vec<_>>().join(" ");
+    field(
+        &mut items,
+        "StopTyres",
+        r,
+        168.0,
+        rw,
+        2,
+        "",
+        Some(format!("var c = {}; return 'TYRES' + (c ? ' · ' + String(c).toUpperCase() : '');", prop("Pit.Compound"))),
+        format!("var t = []; {tyres} return t.length == 4 ? 'ALL FOUR' : t.length ? t.join(' ') : 'NONE';"),
+        48.0,
+        TEXT,
+        None,
+    );
+    field(
+        &mut items,
+        "StopMore",
+        r,
+        246.0,
+        rw,
+        2,
+        "ALSO",
+        None,
+        format!(
+            "var a = []; if ({}) a.push('TEAR-OFF'); if ({}) a.push('FAST REPAIR'); var r = {}; if (r) a.push(Math.round(r) + 's REPAIRS'); return a.length ? a.join(' · ') : '—';",
+            prop("Pit.TearOff"),
+            prop("Pit.FastRepair"),
+            prop("Pit.RepairTime")
+        ),
+        30.0,
+        TEXT,
+        None,
+    );
+    bottom_row(
+        &mut items,
+        vec![
+            ("FUEL LAST LAP", v("Fuel.LastLap")),
+            ("PER HOUR", v("Fuel.UsePerHour")),
+            ("TO LEADER", format!("var g = {}; return g == null ? '—' : g.toFixed(1) + 's';", prop("Gap.ToLeader"))),
+            ("INCIDENTS", format!("var v = {}; return v == null ? '—' : v + 'x';", prop("Incidents"))),
+        ],
     );
     items
 }
