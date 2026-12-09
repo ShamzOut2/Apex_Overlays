@@ -342,11 +342,98 @@ impl Default for Hotkeys {
 pub struct SimhubDash {
     pub left: String,
     pub right: String,
+    /// The dashboard's accent colour ("#rrggbb"): lines, icons, your row, the conditions.
+    pub accent: String,
+    /// The background lighting up for what happens in the game (flags and more).
+    pub background: DashBackground,
 }
 
 impl Default for SimhubDash {
     fn default() -> Self {
-        Self { left: "STANDINGS".into(), right: "RELATIVE".into() }
+        Self { left: "STANDINGS".into(), right: "RELATIVE".into(), accent: "#a855f7".into(), background: Default::default() }
+    }
+}
+
+/// The race dashboard's background signals, highest priority first: the first one on and
+/// happening shows.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DashBackground {
+    pub enabled: bool,
+    pub signals: Vec<DashSignal>,
+    /// "Low fuel": fewer laps of fuel than this.
+    pub low_fuel_laps: f32,
+}
+
+impl Default for DashBackground {
+    fn default() -> Self {
+        Self { enabled: true, signals: DashSignal::defaults(), low_fuel_laps: 2.0 }
+    }
+}
+
+impl DashBackground {
+    /// The signals in the order set, with any the saved settings don't have yet at the end.
+    pub fn signals(&self) -> Vec<DashSignal> {
+        let mut v: Vec<DashSignal> = self.signals.iter().filter(|s| DashSignal::defaults().iter().any(|d| d.id == s.id)).cloned().collect();
+        for d in DashSignal::defaults() {
+            if !v.iter().any(|s| s.id == d.id) {
+                v.push(d);
+            }
+        }
+        v
+    }
+}
+
+/// One thing the background shows: its colour, how (`style`: "glow" round the edges, "fill"
+/// the whole background, "border" a frame), how strong (0-100), `effect` ("steady", "flash",
+/// "pulse") and for how long (`hold` seconds from when it starts; 0 while it lasts).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DashSignal {
+    pub id: String,
+    pub on: bool,
+    pub color: String,
+    pub style: String,
+    pub intensity: u8,
+    pub effect: String,
+    pub hold: f32,
+}
+
+impl Default for DashSignal {
+    fn default() -> Self {
+        Self { id: String::new(), on: true, color: "#ffffff".into(), style: "glow".into(), intensity: 70, effect: "steady".into(), hold: 0.0 }
+    }
+}
+
+impl DashSignal {
+    /// Every signal (id, colour, effect, hold), in the default order.
+    pub const ALL: [(&'static str, &'static str, &'static str, f32); 11] = [
+        ("checkered", "#e5e7eb", "flash", 0.0),
+        ("red", "#ef4444", "flash", 0.0),
+        ("black", "#ffffff", "flash", 0.0),
+        ("repair", "#f97316", "pulse", 0.0),
+        ("yellow", "#facc15", "flash", 0.0),
+        ("debris", "#eab308", "steady", 0.0),
+        ("blue", "#3b82f6", "pulse", 0.0),
+        ("white", "#f9fafb", "steady", 0.0),
+        ("green", "#22c55e", "steady", 5.0),
+        ("pitLimiter", "#3b82f6", "steady", 0.0),
+        ("lowFuel", "#f59e0b", "pulse", 0.0),
+    ];
+
+    pub fn defaults() -> Vec<DashSignal> {
+        Self::ALL
+            .iter()
+            .map(|(id, color, effect, hold)| DashSignal {
+                id: (*id).into(),
+                color: (*color).into(),
+                effect: (*effect).into(),
+                hold: *hold,
+                // Black on black would not show: a white frame, as a black flag is shown.
+                style: if *id == "black" { "border".into() } else { "glow".into() },
+                ..Default::default()
+            })
+            .collect()
     }
 }
 

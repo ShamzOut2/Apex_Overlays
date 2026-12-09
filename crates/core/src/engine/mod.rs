@@ -1,6 +1,8 @@
 //! Derived race state, recomputed every telemetry tick (60 Hz).
 
 pub mod battle;
+pub mod dashmap;
+pub mod dashsignals;
 pub mod fuel;
 pub mod incidents;
 pub mod laps;
@@ -443,6 +445,11 @@ pub struct Engine {
     pub laps: laps::LapRecorder,
     pub sectors: sectors::SectorTracker,
     pub incidents: incidents::IncidentTracker,
+    /// The SimHub race dashboard's background signals and setting changes.
+    pub dash: dashsignals::DashSignals,
+    /// The SimHub race dashboard's track map picture, and when it was last looked at.
+    pub dash_map: dashmap::DashMap,
+    dash_map_at: f64,
     pub pit: pit::PitTracker,
     /// How long your stops take for fuel and tyres, learned per car.
     pub pit_service: pitservice::PitService,
@@ -518,6 +525,9 @@ impl Engine {
             map: trackmap::Recorder::new(data_dir.as_ref().map(|d| d.join("trackmaps"))),
             laps: laps::LapRecorder::new(data_dir.as_ref().map(|d| d.join("laps"))),
             incidents: Default::default(),
+            dash: Default::default(),
+            dash_map: dashmap::DashMap::new(data_dir.as_ref().map(|d| d.join("simhub"))),
+            dash_map_at: f64::MIN,
             pit: pit::PitTracker::new(data_dir.as_ref().map(|d| d.join("pit-lines.json"))),
             pit_service: pitservice::PitService::new(data_dir.as_ref().map(|d| d.join("pit-service.json"))),
             sector_times: Default::default(),
@@ -1246,6 +1256,25 @@ impl Engine {
         self.laps.update(&self.tel, &self.info, &me);
         self.sectors.update(&self.tel, &self.info.sectors);
         self.incidents.update(&self.tel, &self.info);
+        {
+            let bg = &self.cfg.simhub_dash.background;
+            let laps = crate::topics::fuel_out(self).laps_in_tank;
+            let race = self.is_race();
+            let on: Vec<&'static str> =
+                crate::config::DashSignal::ALL.iter().map(|s| s.0).filter(|id| dashsignals::active(id, &self.tel, laps, bg.low_fuel_laps, race)).collect();
+            let set = crate::topics::car_settings(self);
+            let settings: Vec<(&'static str, f32)> =
+                dashsignals::WATCHED.iter().filter_map(|(id, _)| set.items.iter().find(|s| s.id == *id).map(|s| (*id, s.value))).collect();
+            let car = usize::try_from(self.tel.player_idx).ok().and_then(|i| self.static_of(i)).map(|s| s.car.clone()).unwrap_or_default();
+            self.dash.update(&on, &settings, &car);
+        }
+        // The dashboard's track map picture, looked at once a second (drawn when it changed).
+        if (self.tel.session_time - self.dash_map_at).abs() >= 1.0 {
+            self.dash_map_at = self.tel.session_time;
+            if let Some((aspect, pts, colors)) = crate::topics::dash_map_input(self) {
+                self.dash_map.update(&pts, aspect, &|i| colors[i]);
+            }
+        }
         self.pit.update(&self.tel, self.info.track_id);
         // iRacing's black box (and the simulator's, to try it).
         if matches!(self.source, "iracing" | "mock") && self.tel.driving() {

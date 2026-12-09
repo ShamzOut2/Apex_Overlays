@@ -4,7 +4,8 @@ import * as f from '../lib/format';
 import { commonFor, merge, type SettingDef, SHOW_WHEN, type Values, showWhenOf, type TrackValues, trackValue } from '../lib/settings';
 import { essentials, isFolded, masterOf, type SettingNode, sectionOf, setFolded, type Tab, TABS, tabOf, tree } from './sections';
 import { applyUiTheme, PRESETS, THEME, themeValues } from '../lib/theme';
-import type { OverlayInstance, Player, SavedLayout, ScreenMonitor, SimhubState } from '../lib/types';
+import type { DashSignal, OverlayInstance, Player, SavedLayout, ScreenMonitor, SimhubState } from '../lib/types';
+import { colourInput } from './colorPicker';
 import { byKind, hiddenKind, OVERLAYS } from '../overlays/registry';
 import { CHOICES, field, form } from './form';
 import { buttonInput, hotkeyInput } from './hotkey';
@@ -2111,12 +2112,205 @@ function simhubCard(): HTMLElement {
     h(
       'p',
       'dim small',
-      'With it come two dashboards for Dash Studio, 1280 × 400 for a wheel or dash screen: “Apex Overlays Pit Stop” (set up your stop with a button for each change, see what is set and what the last press did) and “Apex Overlays Race” (a main page with revs, the gear, laps left and the car’s settings between two boxes you choose what to show in: standings, relative, map, timing, fuel, tyres or gaps; and full pages for each).',
+      'With it come two dashboards for Dash Studio, 1280 × 400 for a wheel or dash screen: “Apex Overlays Pit Stop” (set up your stop with a button for each change, see what is set and what the last press did) and “Apex Overlays Race” (shift lights and a rev bar in each car’s own range, the gear in a box that shows the ignition and the pit limiter, two boxes you choose what to show in: standings, relative, fuel, track map, incidents, pit strategy, timing, tyres or gaps; the car’s settings and the conditions along the bottom; a background that lights up for flags; and full pages). Restart SimHub after installing so it loads the dashboard’s type.',
     ),
     h('p', 'dim small', 'It is made on this PC for the SimHub you have. Windows asks once for permission to put it in SimHub’s folder; then start SimHub and say yes to the new plugin. Install it again after adding layouts or overlays, to give them actions too.'),
     st,
     btn,
     msg,
+  );
+}
+
+/** The SimHub race dashboard's signals, in their default order (as the app's `DashSignal::ALL`). */
+const DASH_SIGNALS: [string, string, string, string, number][] = [
+  ['checkered', 'Chequered flag', '#e5e7eb', 'flash', 0],
+  ['red', 'Red flag', '#ef4444', 'flash', 0],
+  ['black', 'Black flag (penalty)', '#ffffff', 'flash', 0],
+  ['repair', 'Meatball (repair)', '#f97316', 'pulse', 0],
+  ['yellow', 'Yellow flag / caution', '#facc15', 'flash', 0],
+  ['debris', 'Debris', '#eab308', 'steady', 0],
+  ['blue', 'Blue flag', '#3b82f6', 'pulse', 0],
+  ['white', 'White flag (last lap)', '#f9fafb', 'steady', 0],
+  ['green', 'Green flag', '#22c55e', 'steady', 5],
+  ['pitLimiter', 'Pit limiter on', '#3b82f6', 'steady', 0],
+  ['lowFuel', 'Low fuel', '#f59e0b', 'pulse', 0],
+];
+
+/** The SimHub race dashboard: its accent colour and what lights up its background. */
+function simhubDashCard(rerender: () => void): HTMLElement {
+  const cfg = state.config!;
+  const d = (cfg.simhubDash ??= {
+    left: 'STANDINGS',
+    right: 'RELATIVE',
+    accent: '#a855f7',
+    background: { enabled: true, signals: [], lowFuelLaps: 2 },
+  });
+  d.accent ??= '#a855f7';
+  d.background ??= { enabled: true, signals: [], lowFuelLaps: 2 };
+  // Every signal, in the order set, the new ones at the end.
+  const known = (id: string) => DASH_SIGNALS.find((x) => x[0] === id);
+  const list: DashSignal[] = (d.background.signals ?? []).filter((x) => known(x.id));
+  for (const [id, , color, effect, hold] of DASH_SIGNALS) {
+    if (!list.some((x) => x.id === id)) list.push({ id, on: true, color, style: id === 'black' ? 'border' : 'glow', intensity: 70, effect, hold });
+  }
+  d.background.signals = list;
+
+  const accent = h('div', 'row');
+  accent.append(
+    h('span', '', 'Accent colour '),
+    colourInput(d.accent, (hex, done) => {
+      d.accent = hex;
+      if (done) save();
+    }),
+    h('span', 'dim small', ' Lines, title marks, your row in the standings and relative, the air / track / session chips.'),
+  );
+
+  const enabled = h('label', 'inline');
+  const cb = h('input');
+  cb.type = 'checkbox';
+  cb.className = 'switch';
+  cb.checked = d.background.enabled;
+  cb.onchange = () => {
+    d.background.enabled = cb.checked;
+    save();
+    rerender();
+  };
+  enabled.append(cb, ' Light up the background for flags and more');
+
+  const choice = (value: string, options: [string, string][], onChange: (v: string) => void) => {
+    const sel = h('select') as HTMLSelectElement;
+    for (const [v, label] of options) {
+      const o = h('option', '', label) as HTMLOptionElement;
+      o.value = v;
+      sel.append(o);
+    }
+    sel.value = value;
+    sel.onchange = () => onChange(sel.value);
+    return sel;
+  };
+  const table = h('table', 'corners dash-signals');
+  const head = h('tr');
+  for (const t of ['', 'Signal', 'Colour', 'Style', 'Effect', 'Strength', 'Show for', 'Order']) head.append(h('th', '', t));
+  table.append(head);
+  list.forEach((sig, i) => {
+    const tr = h('tr');
+    const on = h('input') as HTMLInputElement;
+    on.type = 'checkbox';
+    on.checked = sig.on;
+    on.onchange = () => {
+      sig.on = on.checked;
+      save();
+    };
+    const strength = h('input') as HTMLInputElement;
+    strength.type = 'range';
+    strength.min = '10';
+    strength.max = '100';
+    strength.step = '5';
+    strength.value = String(sig.intensity);
+    strength.title = `${sig.intensity}%`;
+    strength.oninput = () => {
+      sig.intensity = Number(strength.value);
+      strength.title = `${sig.intensity}%`;
+      save();
+    };
+    const hold = h('input') as HTMLInputElement;
+    hold.type = 'number';
+    hold.min = '0';
+    hold.max = '120';
+    hold.step = '1';
+    hold.value = String(sig.hold);
+    hold.title = '0: for as long as it lasts';
+    hold.style.width = '4.5em';
+    hold.onchange = () => {
+      sig.hold = Math.max(0, Number(hold.value) || 0);
+      save();
+    };
+    const holdCell = h('td');
+    holdCell.append(hold, h('span', 'dim small', ' s'));
+    const move = (by: number) => {
+      const j = i + by;
+      if (j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      save();
+      rerender();
+    };
+    const order = h('td');
+    const up = button('▲', () => move(-1), 'small');
+    const down = button('▼', () => move(1), 'small');
+    up.title = 'Higher priority';
+    down.title = 'Lower priority';
+    up.disabled = i === 0;
+    down.disabled = i === list.length - 1;
+    order.append(up, down);
+    const cell = (...n: Node[]) => {
+      const td = h('td');
+      td.append(...n);
+      return td;
+    };
+    tr.append(
+      cell(on),
+      cell(h('span', '', known(sig.id)?.[1] ?? sig.id)),
+      cell(
+        colourInput(sig.color, (hex, done) => {
+          sig.color = hex;
+          if (done) save();
+        }),
+      ),
+      cell(
+        choice(
+          sig.style,
+          [
+            ['glow', 'Glow round the edges'],
+            ['fill', 'Fill the background'],
+            ['border', 'Frame'],
+          ],
+          (v) => {
+            sig.style = v;
+            save();
+          },
+        ),
+      ),
+      cell(
+        choice(
+          sig.effect,
+          [
+            ['steady', 'Steady'],
+            ['flash', 'Flash'],
+            ['pulse', 'Pulse'],
+          ],
+          (v) => {
+            sig.effect = v;
+            save();
+          },
+        ),
+      ),
+      cell(strength),
+      holdCell,
+      order,
+    );
+    table.append(tr);
+  });
+  const fuel = h('div', 'row');
+  const laps = h('input') as HTMLInputElement;
+  laps.type = 'number';
+  laps.min = '0.5';
+  laps.max = '10';
+  laps.step = '0.5';
+  laps.value = String(d.background.lowFuelLaps ?? 2);
+  laps.style.width = '5em';
+  laps.onchange = () => {
+    d.background.lowFuelLaps = Math.max(0.5, Number(laps.value) || 2);
+    save();
+  };
+  fuel.append(h('span', '', 'Low fuel: under '), laps, h('span', '', ' laps of fuel (races)'));
+  return card(
+    'SimHub race dashboard',
+    h('p', 'dim', 'How the “Apex Overlays Race” dashboard looks. Changes show on it as you make them, no need to install the plugin again.'),
+    accent,
+    enabled,
+    h('p', 'dim small', 'The first signal in the list that is on and happening shows. A hold time shows it for that long from when it starts (the green flag, say); 0 shows it for as long as it lasts.'),
+    d.background.enabled ? table : h('span'),
+    d.background.enabled ? fuel : h('span'),
   );
 }
 
@@ -2636,7 +2830,7 @@ const generalPage: Page = {
         h(
           'p',
           'dim small',
-          'The boxes either side of the main page of the “Apex Overlays Race” SimHub dashboard: standings, relative, map, timing, fuel, tyres or gaps. A tap on a box changes it too.',
+          'The boxes either side of the main page of the “Apex Overlays Race” SimHub dashboard: standings, relative, fuel, track map, incidents, pit strategy, timing, tyres or gaps. A tap on a box changes it too.',
         ),
       ],
     );
@@ -2761,6 +2955,7 @@ const generalPage: Page = {
       danger,
     ]);
     section('App', 'simhub', 'SimHub', [], cardBody(simhubCard()));
+    section('App', 'simhub-dash', 'SimHub race dashboard', [], cardBody(simhubDashCard(rerender)));
     section('App', 'logs', 'Logs', [], cardBody(logsCard()));
 
     // Tabs, search, "Set only" (hotkeys) and "Changed only".

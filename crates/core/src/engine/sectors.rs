@@ -55,6 +55,11 @@ pub struct SectorTracker {
 }
 
 impl SectorTracker {
+    /// The sector the car is in now (0-based), once timing has started.
+    pub fn current_sector(&self) -> Option<usize> {
+        self.cur
+    }
+
     fn reset(&mut self, starts: Vec<f32>, car: Option<usize>) {
         *self = Self { best: vec![None; starts.len()], last: vec![None; starts.len()], current: vec![None; starts.len()], starts, car, ..Default::default() };
     }

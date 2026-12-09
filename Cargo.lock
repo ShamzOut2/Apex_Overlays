@@ -57,6 +57,7 @@ dependencies = [
  "ed25519-dalek",
  "log",
  "native-tls",
+ "png",
  "rust-embed",
  "serde",
  "serde_json",

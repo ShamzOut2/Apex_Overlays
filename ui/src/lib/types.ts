@@ -597,6 +597,27 @@ export interface SavedTheme {
   theme: Record<string, unknown>;
 }
 
+/** One thing the SimHub race dashboard's background shows. */
+export interface DashSignal {
+  id: string;
+  on: boolean;
+  color: string;
+  /** "glow" round the edges, "fill" the whole background, "border" a frame. */
+  style: string;
+  intensity: number;
+  /** "steady", "flash" or "pulse". */
+  effect: string;
+  /** Seconds from when it starts (0: while it lasts). */
+  hold: number;
+}
+
+export interface SimhubDash {
+  left: string;
+  right: string;
+  accent: string;
+  background: { enabled: boolean; signals: DashSignal[]; lowFuelLaps: number };
+}
+
 export interface Config {
   version: number;
   server: { port: number; lanAccess: boolean };
@@ -605,6 +626,8 @@ export interface Config {
   overlays: OverlayInstance[];
   /** VR (desktop app with SteamVR). */
   vr: { enabled: boolean; mode: 'auto' | 'steamvr' | 'openxr'; distance: number; width: number; height: number; offset: number };
+  /** The SimHub race dashboard: its boxes' views, accent colour and background signals. */
+  simhubDash?: SimhubDash;
   /** Pit stop controls: how much each press changes. */
   pitControls?: { fuelStep: number; pressureStep: number; planExtraLaps: number; method?: string };
   hotkeys: {

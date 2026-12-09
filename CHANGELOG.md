@@ -4,6 +4,17 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Improvements
+- SimHub race dashboard: a new main page. Shift lights and a slanted rev bar across the top, both in the car's own range (iRacing's shift-light points for each car: the first light, the last, blinking blue at the shift point), with the scale in thousands to its redline. The gear sits in a slanted box: red when running (SHIFT at the shift point), grey with IGN OFF when the ignition is off, red and blinking when stalled, filled blue with PIT LIMITER on the limiter; a tap on it is the ignition. Revs and speed with it (no thousands commas)
+- SimHub race dashboard: the boxes either side show standings, relative (licence and iRating, cars a lap ahead or behind greyed), fuel calculator, track map, incidents (count, how many to the limit, clean laps, the last three with lap and corner), pit strategy (the window, the lap to box, fuel, tyres, time lost, where you rejoin, the pit lane limit), timing, tyres or gaps. Tap a box, or use the hotkeys, to change it
+- SimHub race dashboard, track map: the outline is one smooth line coloured by sector (your best purple, the lap under way green), with the start line; each class's leader has a P1 tag in its class colour on the inside of the track, following it round; flags too (a yellow where a car caused one, the meatball, a black flag)
+- SimHub race dashboard: along the bottom TC (blue), TC2 (cyan), ABS (yellow), BB (red) and MAP (green), each fading out from its colour; a change flashes the chip, sweeps a line along it and grows the figure for a moment. Then air, track and session time
+- SimHub race dashboard: an accent colour of your choice for the lines, title marks, your row in the standings and relative, and the air, track and session chips (Settings → App → SimHub race dashboard)
+- SimHub race dashboard: the background lights up for flags and more: chequered, red, black, meatball, yellow, debris, blue, white, green, pit limiter, low fuel. Each can be switched off, given its own colour, a glow round the edges, the whole background or a frame, steady, flashing or pulsing, how strong, for how long, and put higher or lower in the order (Settings → App → SimHub race dashboard)
+- SimHub: the dashboard's slants, fades and gear box are pictures, smooth at any size. The dashboard's type is now also put where SimHub loads type from (DashFonts); restart SimHub after installing
+
 ## 1.8.1
 
 ### Improvements
