@@ -16,6 +16,15 @@ Each version groups its changes under `### New features`, `### Improvements` and
 - SimHub race dashboard, standings and relative: each car's number on a slanted badge in its class colour (the league's class colours from the League builder, where set), the number dark or white to suit; a car with a secondary class (a Rookie Cup, a Pro-Am trophy) has a tab of the same slant in that class's colour at the badge's end. Your row's highlight runs round the badge (and its tab), in your accent colour
 - SimHub race dashboard: the iRating each driver would gain or lose if the race finished now (official races; green up, red down). In the relative it sits in the licence badge ("C 1.9k +12", the badge only a little wider so the names keep their room), or on its own where a driver has no licence to show; in the standings, which have no licence badge, it has a column of its own. Long names are cut short ("A. Papadopo…") to stay in their column: how many letters, for the standings and the relative, in Settings → App → SimHub race dashboard (12 and 17 to start with)
 - Standings and Relative overlays: a driver with a secondary class (League builder → roster) has a tab in its colour at the end of their car number, slanted with it on the modern look (Secondary class tab on the number, on by default; with the number in the secondary class's colour, the tab is the main class's)
+- SimHub race dashboard settings (Settings → App → SimHub race dashboard), laid out by part of the dashboard, each with a line on what it does:
+  - Boxes: what each shows, and which views a tap goes through (untick the ones you never want)
+  - Along the bottom: what each of the eight chips shows: TC, TC 2, ABS, brake bias, throttle map, fuel mix, air or track temperature, session time left, laps left, lap of the race, laps of fuel, class position, incidents, delta, last or best lap, the time of day, or nothing
+  - Revs: the shift lights from the car's own points or set by you (first light and shift point as a share of the redline); where the rev bar starts (0 to 70% of the redline)
+  - Standings: the gap to the leader or to the car ahead, last or best lap, how long names are
+  - Relative: the licence badge and the iRating change on or off, how long names are
+  - Timing: the delta to your best this session, your best ever, or the game's own (the delta chip too)
+  - Gear box: the key a tap on it presses (I, iRacing's ignition, to start with; none to switch it off)
+  - A button to put them all back as they started
 - SimHub: the dashboard's slants, fades and gear box are pictures, smooth at any size. The dashboard's type is now also put where SimHub loads type from (DashFonts); restart SimHub after installing
 
 ## 1.8.1

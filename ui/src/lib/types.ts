@@ -619,6 +619,25 @@ export interface SimhubDash {
   /** Names longer than this are cut short ("A. Papadopo…"), in the standings and relative boxes. */
   nameMaxStandings?: number;
   nameMaxRelative?: number;
+  /** The views a tap steps through (empty: all). */
+  views?: string[];
+  /** What each of the 8 chips along the bottom shows. */
+  chips?: string[];
+  /** "car" (the car's own shift points) or "percent" (shiftFirst / shiftAt, % of the redline). */
+  shiftLights?: string;
+  shiftFirst?: number;
+  shiftAt?: number;
+  /** The rev bar starts at this % of the redline. */
+  revStart?: number;
+  /** "leader" or "ahead"; "last" or "best". */
+  standingsGap?: string;
+  standingsTime?: string;
+  showLicence?: boolean;
+  showIrChange?: boolean;
+  /** "session", "alltime" or "game". */
+  deltaTo?: string;
+  /** The key a tap on the gear box presses ("" none). */
+  ignitionKey?: string;
 }
 
 export interface Config {

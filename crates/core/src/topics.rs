@@ -3032,6 +3032,12 @@ fn argb(c: &str) -> Option<String> {
     (h.len() == 6 && h.chars().all(|c| c.is_ascii_hexdigit())).then(|| format!("#FF{}", h.to_ascii_uppercase()))
 }
 
+/// The chips along the SimHub race dashboard's bottom (`Dash.Chip0`..).
+pub struct SimhubDashChips;
+impl SimhubDashChips {
+    pub const N: usize = 8;
+}
+
 /// Sectors of the lap for other apps (`Sector.1` to `Sector.8`).
 pub const EXTERNAL_SECTORS: usize = 8;
 /// Your newest incidents for other apps (`Inc.1` newest to `Inc.3`).
@@ -3107,6 +3113,20 @@ fn external_race(e: &Engine) -> serde_json::Value {
         "Dash.MeRowDir".into(),
         json!(e.dash_me_rows.as_ref().and(e.dash_map.dir()).map(|d| format!("{}{}", d.to_string_lossy(), std::path::MAIN_SEPARATOR))),
     );
+    // The rest of what is set for the dashboard (Settings → App → SimHub race dashboard).
+    for k in 0..SimhubDashChips::N {
+        let c = d.chips.get(k).cloned().unwrap_or_else(|| crate::config::SimhubDash::CHIPS[k].to_string());
+        m.insert(format!("Dash.Chip{k}"), json!(c));
+    }
+    m.insert("Dash.RevStart".into(), json!(d.rev_start.min(90)));
+    m.insert("Dash.StandingsGap".into(), json!(d.standings_gap));
+    m.insert("Dash.StandingsTime".into(), json!(d.standings_time));
+    m.insert("Dash.ShowLicence".into(), json!(d.show_licence));
+    m.insert("Dash.ShowIrChange".into(), json!(d.show_ir_change));
+    m.insert("Dash.DeltaTo".into(), json!(d.delta_to));
+    // The key a tap on the gear box presses: its Windows key code (A-Z, 0-9), 0 for none.
+    let key = d.ignition_key.trim().chars().next().filter(|c| c.is_ascii_alphanumeric()).map_or(0, |c| c.to_ascii_uppercase() as u32);
+    m.insert("Dash.IgnitionKey".into(), json!(key));
     m.insert("Dash.NameMaxStandings".into(), json!(d.name_max_standings.clamp(4, 40)));
     m.insert("Dash.NameMaxRelative".into(), json!(d.name_max_relative.clamp(4, 40)));
     m.insert("Dash.Bg.Signal".into(), json!(sig.as_ref().map(|s| s.id.clone())));
@@ -3120,10 +3140,20 @@ fn external_race(e: &Engine) -> serde_json::Value {
     }
     // The car's shift lights: the first lights up, the last, and all blinking (iRacing's own
     // points for the car where it has them).
+    // Set by you instead (per cent of the redline): the first light, and the shift point where
+    // they are all lit and blink.
     let pos = |v: f32| (v > 0.0).then(|| v.round());
-    m.insert("Car.ShiftFirstRpm".into(), json!(pos(e.info.sl_first_rpm)));
-    m.insert("Car.ShiftLastRpm".into(), json!(pos(e.info.sl_last_rpm)));
-    m.insert("Car.ShiftBlinkRpm".into(), json!(pos(e.info.sl_blink_rpm)));
+    let red = e.info.redline_rpm;
+    let (first, last, blink) = if d.shift_lights == "percent" && red > 0.0 {
+        let at = d.shift_at.clamp(50, 100) as f32 / 100.0 * red;
+        let first = (d.shift_first.clamp(30, 99) as f32 / 100.0 * red).min(at - 1.0);
+        (first, at, at)
+    } else {
+        (e.info.sl_first_rpm, e.info.sl_last_rpm, e.info.sl_blink_rpm)
+    };
+    m.insert("Car.ShiftFirstRpm".into(), json!(pos(first)));
+    m.insert("Car.ShiftLastRpm".into(), json!(pos(last)));
+    m.insert("Car.ShiftBlinkRpm".into(), json!(pos(blink)));
     let limit = e.info.pit_speed_limit_kph;
     m.insert("Pit.SpeedLimitKmh".into(), json!((limit > 0.0).then(|| round(limit, 0))));
     m.insert("Pit.SpeedLimitMph".into(), json!((limit > 0.0).then(|| round(limit / 1.609_344, 0))));

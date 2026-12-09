@@ -350,6 +350,34 @@ pub struct SimhubDash {
     /// and in the relative box.
     pub name_max_standings: u32,
     pub name_max_relative: u32,
+    /// The views a tap (or a hotkey) steps through, in order; empty: all of them.
+    pub views: Vec<String>,
+    /// What each chip along the bottom shows, left to right (`simhubdash::CHIPS`).
+    pub chips: Vec<String>,
+    /// Shift lights: "car" (the car's own points, iRacing's) or "percent" (`shift_first` and
+    /// `shift_at`, per cent of the redline).
+    pub shift_lights: String,
+    pub shift_first: u32,
+    pub shift_at: u32,
+    /// The rev bar starts at this per cent of the redline (0: from nothing).
+    pub rev_start: u32,
+    /// Standings: the gap column ("leader": to the leader, "ahead": to the car ahead) and the
+    /// time column ("last" lap or "best").
+    pub standings_gap: String,
+    pub standings_time: String,
+    /// Relative: the licence badge, and the iRating change (in it, or in the standings' column).
+    pub show_licence: bool,
+    pub show_ir_change: bool,
+    /// Timing view: the delta to "session" (your best this session), "alltime" or "game"
+    /// (the game's own).
+    pub delta_to: String,
+    /// The key a tap on the gear box presses (the ignition): a letter, or "" for none.
+    pub ignition_key: String,
+}
+
+impl SimhubDash {
+    /// The chips along the bottom at first.
+    pub const CHIPS: [&'static str; 8] = ["TC", "TC2", "ABS", "BB", "MAP", "AIR", "TRACK", "SESSION"];
 }
 
 impl Default for SimhubDash {
@@ -361,6 +389,18 @@ impl Default for SimhubDash {
             background: Default::default(),
             name_max_standings: 12,
             name_max_relative: 17,
+            views: vec![],
+            chips: Self::CHIPS.iter().map(|c| c.to_string()).collect(),
+            shift_lights: "car".into(),
+            shift_first: 80,
+            shift_at: 96,
+            rev_start: 0,
+            standings_gap: "leader".into(),
+            standings_time: "last".into(),
+            show_licence: true,
+            show_ir_change: true,
+            delta_to: "session".into(),
+            ignition_key: "I".into(),
         }
     }
 }

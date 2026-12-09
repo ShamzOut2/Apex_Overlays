@@ -29,16 +29,6 @@ pub const WIDGETS: [&str; 9] = ["STANDINGS", "RELATIVE", "FUEL", "MAP", "INCIDEN
 const BOX_L: [f64; 4] = [20.0, 96.0, 410.0, 244.0];
 const BOX_R: [f64; 4] = [850.0, 96.0, 410.0, 244.0];
 
-/// The car's settings along the bottom, each in its own colour: (label, property, decimals,
-/// colour, the property with when it last changed).
-const SETTINGS: [(&str, &str, usize, &str, &str); 5] = [
-    ("TC", "Car.TC", 0, "#FF60A5FA", "Car.Changed.TC"),
-    ("TC2", "Car.TC2", 0, "#FF22D3EE", "Car.Changed.TC2"),
-    ("ABS", "Car.ABS", 0, "#FFFACC15", "Car.Changed.ABS"),
-    ("BB", "Car.BrakeBias", 1, "#FFEF4444", "Car.Changed.BB"),
-    ("MAP", "Car.ThrottleMap", 0, "#FF4ADE80", "Car.Changed.MAP"),
-];
-
 // ---------------------------------------------------------------------------------------
 // Building blocks.
 
@@ -256,7 +246,8 @@ fn top(items: &mut Vec<Value>) {
     let pitch = bw / n as f64;
     for i in 0..n {
         let e = format!(
-            "{rv} var v = red * {f:.5}; if (r < v) return 'rev_off'; if (v < first) return 'rev_white'; if (v < (first + last) / 2) return 'rev_green'; if (v < blink) return 'rev_amber'; return 'rev_red';",
+            "{rv} var s0 = ({} || 0) / 100; var v = red * (s0 + (1 - s0) * {f:.5}); if (r < v) return 'rev_off'; if (v < first) return 'rev_white'; if (v < (first + last) / 2) return 'rev_green'; if (v < blink) return 'rev_amber'; return 'rev_red';",
+            prop("Dash.RevStart"),
             f = (i as f64 + 0.5) / n as f64
         );
         // Each stripe a picture (14 wide, leaning 20 across its 34 x 44).
@@ -266,8 +257,10 @@ fn top(items: &mut Vec<Value>) {
     // Its scale in thousands, to the car's redline (every other one past 12000).
     for k in 0..=20 {
         let v = tx(&format!("Scale{k}"), [x0, 78.0, 20.0, 14.0], 11.0, "SemiBold", FAINT, 1, &k.to_string());
-        let v = bind(v, "Left", format!("{rv} return {x0} + {k} * 1000 / red * {bw} - 10;"));
-        items.push(bind(v, "Visible", format!("{rv} return {k} * 1000 <= red && {k} % (red > 12000 ? 2 : 1) == 0;")));
+        // From where the bar starts (set in the app), to the redline.
+        let s0 = format!("var s0 = ({} || 0) / 100 * red;", prop("Dash.RevStart"));
+        let v = bind(v, "Left", format!("{rv} {s0} return {x0} + ({k} * 1000 - s0) / (red - s0) * {bw} - 10;"));
+        items.push(bind(v, "Visible", format!("{rv} {s0} return {k} * 1000 <= red && {k} * 1000 >= s0 && {k} % ((red - s0) > 12000 ? 2 : 1) == 0;")));
     }
 }
 
@@ -409,10 +402,13 @@ pub fn over() -> Vec<Value> {
     ));
     // A tap on the gear: the ignition (iRacing's I key); on the speed: the other pages; on a
     // box: its next view.
+    // The key it presses is set in the app (I, iRacing's, at first; none switches it off).
     let mut ign = tap("Ignition", [500.0, GEAR_TOP, 280.0, GEAR_BOTTOM - GEAR_TOP], "");
     ign["SimulateKey"] = json!(true);
     ign["SimulatedKey"] = json!(73);
-    items.push(ign);
+    let key = prop("Dash.IgnitionKey");
+    let ign = bind(ign, "SimulateKey", format!("var k = {key}; return k == null || k > 0;"));
+    items.push(bind(ign, "SimulatedKey", format!("var k = {key}; return k == null ? 73 : k;")));
     let mut pages = tap("Pages", [520.0, 288.0, 240.0, 52.0], "");
     pages["TriggerAction"] = json!("ApexOverlays.Page.DRIVE");
     items.push(pages);
@@ -421,52 +417,135 @@ pub fn over() -> Vec<Value> {
     items
 }
 
-/// Along the bottom: the car's settings, each in its colour (a change flashes, sweeps and
-/// grows the figure), then the air, the track and the session in the accent.
+/// JavaScript: the delta to your best this session, your best ever, or the game's own (as set
+/// in the app).
+fn delta_js() -> String {
+    format!(
+        "({} == 'alltime' ? {} : {} == 'game' ? {} : {})",
+        prop("Dash.DeltaTo"),
+        prop("Delta.AllTimeBest"),
+        prop("Dash.DeltaTo"),
+        prop("Delta.Game"),
+        prop("Delta.SessionBest")
+    )
+}
+
+/// A kind of chip: (id, label, colour, the property with when it last changed, its figure).
+pub type ChipKind = (&'static str, &'static str, &'static str, Option<&'static str>, String);
+
+/// What a chip along the bottom can show (picked per chip in the app): (id, label, colour, the
+/// property with when it last changed, its figure in JavaScript). The car's settings each in
+/// their own colour (a change flashes, sweeps and grows the figure); the rest in the accent.
+pub fn chip_kinds() -> Vec<ChipKind> {
+    let setting = |p: &str, d: usize| format!("var v = {}; return (v == null || isNaN(v)) ? '—' : Number(v).toFixed({d});", prop(p));
+    let deg = |p: &str| format!("var v = {}; if (v == null) return '—'; return Math.round({} ? v * 9 / 5 + 32 : v) + '°';", prop(p), prop("Imperial"));
+    let clock = |secs: &str| {
+        format!("t = Math.floor({secs}); var hh = Math.floor(t / 3600), mm = Math.floor(t % 3600 / 60), ss = t % 60; return (hh > 0 ? hh + ':' + (mm < 10 ? '0' : '') : '') + mm + ':' + (ss < 10 ? '0' : '') + ss;")
+    };
+    vec![
+        ("TC", "TC", "#FF60A5FA", Some("Car.Changed.TC"), setting("Car.TC", 0)),
+        ("TC2", "TC2", "#FF22D3EE", Some("Car.Changed.TC2"), setting("Car.TC2", 0)),
+        ("ABS", "ABS", "#FFFACC15", Some("Car.Changed.ABS"), setting("Car.ABS", 0)),
+        ("BB", "BB", "#FFEF4444", Some("Car.Changed.BB"), setting("Car.BrakeBias", 1)),
+        ("MAP", "MAP", "#FF4ADE80", Some("Car.Changed.MAP"), setting("Car.ThrottleMap", 0)),
+        ("MIX", "MIX", "#FFF472B6", Some("Car.Changed.MIX"), setting("Car.FuelMix", 0)),
+        ("AIR", "AIR", "", None, deg("Weather.AirTemp")),
+        ("TRACK", "TRACK", "", None, deg("Weather.TrackTemp")),
+        (
+            "SESSION",
+            "SESSION",
+            "",
+            None,
+            format!(
+                "var t = {}; if (t == null || t < 0) {{ var l = {}; return l == null ? '—' : l + ' L'; }} {}",
+                prop("Session.TimeLeft"),
+                prop("Session.LapsLeft"),
+                clock("t")
+            ),
+        ),
+        (
+            "LAPS",
+            "LAPS LEFT",
+            "",
+            None,
+            format!(
+                "var l = {}, e = {}; if (l != null) return String(l); return e == null ? '—' : String(Math.ceil(e));",
+                prop("Session.LapsLeft"),
+                prop("Session.EstLapsLeft")
+            ),
+        ),
+        (
+            "LAP",
+            "LAP",
+            "",
+            None,
+            format!("var l = {}, t = {}; if (!l) return '—'; return t ? l + '/' + t : String(l);", prop("Lap"), prop("Session.TotalLaps")),
+        ),
+        ("FUEL", "FUEL LAPS", "", None, format!("var v = {}; return v == null ? '—' : Number(v).toFixed(1);", prop("Fuel.LapsInTank"))),
+        ("POS", "POSITION", "", None, format!("var p = {}; return p ? 'P' + p : '—';", prop("ClassPosition"))),
+        (
+            "INC",
+            "INCIDENTS",
+            "",
+            None,
+            format!("var n = {}, l = {}; if (n == null) return '—'; return n + 'x' + (l ? '/' + l : '');", prop("Incidents"), prop("Incidents.Limit")),
+        ),
+        (
+            "DELTA",
+            "DELTA",
+            "",
+            None,
+            format!("var d = {}; if (d == null) return '—'; return (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d).toFixed(2);", delta_js()),
+        ),
+        ("LAST", "LAST", "", None, format!("return {};", time(&prop("Lap.Last")))),
+        ("BEST", "BEST", "", None, format!("return {};", time(&prop("Lap.Best")))),
+        ("CLOCK", "TIME", "", None, "var d = new Date(); var m = d.getMinutes(); return d.getHours() + ':' + (m < 10 ? '0' : '') + m;".into()),
+        ("NONE", "", "", None, "return '';".into()),
+    ]
+}
+
+/// Along the bottom: eight chips, each showing what is picked for it in the app (`chip_kinds`).
 fn bottom(items: &mut Vec<Value>) {
     let (y, h, gap) = (346.0, 44.0, 9.0);
     let (w, last_w) = (138.0, W - 40.0 - 7.0 * (138.0 + gap));
+    let kinds = chip_kinds();
     let mut x = 20.0;
-    let chip = |items: &mut Vec<Value>, name: &str, x: f64, w: f64, color_js: &dyn Fn(&str) -> String| {
-        // The chip, its bottom right corner cut.
-        items.push(img(&format!("{name}Chip"), if w > 150.0 { "chip_wide" } else { "chip" }, [x, y, w, h]));
-        fade(items, &format!("{name}Fade"), [x + 3.0, y, (w * 0.7).round(), h], "cell", color_js);
-        items.push(bind(rc(&format!("{name}Bar"), [x, y, 3.0, h], "#00000000"), "BackgroundColor", color_js("FF")));
-    };
-    for (label, p, d, color, changed) in SETTINGS {
-        let fixed = |a: &str| format!("return '{}';", alpha(color, a));
-        chip(items, label, x, w, &fixed);
-        // A change: the chip flashes and a bright line sweeps along its bottom.
-        let age = format!("var t = {}; var age = t ? Date.now() - t : 1e9;", prop(changed));
+    for k in 0..crate::topics::SimhubDashChips::N {
+        let cw = if k == crate::topics::SimhubDashChips::N - 1 { last_w } else { w };
+        let n = format!("Chip{k}");
+        let id = format!("var id = {} || '{}';", prop(&format!("Dash.Chip{k}")), crate::config::SimhubDash::CHIPS[k]);
+        // JavaScript: its colour ("rrggbb"): the setting's own, else the accent.
+        let colors = kinds.iter().filter(|c| !c.2.is_empty()).map(|c| format!("{}: '{}'", c.0, &c.2[3..])).collect::<Vec<_>>().join(", ");
+        let rgb = format!("{id} var c = {{ {colors} }}[id]; if (!c) c = String({} || '#FFA855F7').slice(3);", prop("Dash.Accent"));
+        let none = format!("{id} if (id == 'NONE') return '#00000000';");
+        let col = |a: &str| format!("{none} {rgb} return '#{a}' + c;");
+        items.push(img(&format!("{n}Body"), if cw > 150.0 { "chip_wide" } else { "chip" }, [x, y, cw, h]));
+        fade(items, &format!("{n}Fade"), [x + 3.0, y, (cw * 0.7).round(), h], "cell", &col);
+        items.push(bind(rc(&format!("{n}Bar"), [x, y, 3.0, h], "#00000000"), "BackgroundColor", col("FF")));
+        // A setting's change: the chip flashes, a line sweeps along its bottom, the figure grows.
+        let changed = kinds.iter().filter_map(|c| c.3.map(|p| format!("id == '{}' ? {} : ", c.0, prop(p)))).collect::<String>();
+        let age = format!("{id} var t = {changed}null; var age = t ? Date.now() - t : 1e9;");
         items.push(bind(
-            rc(&format!("{label}Flash"), [x, y, w - 10.0, h], "#00000000"),
+            rc(&format!("{n}Flash"), [x, y, cw - 10.0, h], "#00000000"),
             "BackgroundColor",
-            format!("{age} var a = Math.round(Math.max(0, 1 - age / 900) * 150); return '#' + (a < 16 ? '0' : '') + a.toString(16) + '{}';", &color[3..]),
+            format!("{age} if (age > 900) return '#00000000'; {rgb} var a = Math.round(Math.max(0, 1 - age / 900) * 150); return '#' + (a < 16 ? '0' : '') + a.toString(16) + c;"),
         ));
-        let sweep = rc(&format!("{label}Sweep"), [x, y + h - 3.0, 30.0, 3.0], "#FFFFFFFF");
-        let sweep = bind(sweep, "Left", format!("{age} return {x} + Math.min(1, age / 600) * {};", w - 40.0));
+        let sweep = rc(&format!("{n}Sweep"), [x, y + h - 3.0, 30.0, 3.0], "#FFFFFFFF");
+        let sweep = bind(sweep, "Left", format!("{age} return {x} + Math.min(1, age / 600) * {};", cw - 40.0));
         items.push(bind(sweep, "Visible", format!("{age} return age < 600;")));
-        items.push(tx(&format!("{label}Label"), [x + 14.0, y, 60.0, h], 12.0, "Bold", color, 0, &sp(label)));
-        let value = format!("var v = {}; return (v == null || isNaN(v)) ? '—' : Number(v).toFixed({d});", prop(p));
-        let v = bind(italic(tx(&format!("{label}Value"), [x + w - 100.0, y, 84.0, h], 24.0, "Bold", TEXT, 2, "")), "Text", value);
-        items.push(bind(v, "FontSize", format!("{age} return 24 * (1 + 0.32 * Math.max(0, 1 - age / 450));")));
-        x += w + gap;
-    }
-    let deg = |p: &str| format!("var v = {}; if (v == null) return '—'; return Math.round({} ? v * 9 / 5 + 32 : v) + '°';", prop(p), prop("Imperial"));
-    let session = format!(
-        "var t = {}; if (t == null || t < 0) {{ var l = {}; return l == null ? '—' : l + ' L'; }} t = Math.floor(t); var hh = Math.floor(t / 3600), mm = Math.floor(t % 3600 / 60), ss = t % 60; return (hh > 0 ? hh + ':' + (mm < 10 ? '0' : '') : '') + mm + ':' + (ss < 10 ? '0' : '') + ss;",
-        prop("Session.TimeLeft"),
-        prop("Session.LapsLeft")
-    );
-    for (label, value, cw) in [("AIR", deg("Weather.AirTemp"), w), ("TRACK", deg("Weather.TrackTemp"), w), ("SESSION", session, last_w)] {
-        let acc = |a: &str| format!("return {};", accent(a));
-        chip(items, label, x, cw, &acc);
-        items.push(bind(
-            tx(&format!("{label}Label"), [x + 14.0, y, 80.0, h], 12.0, "Bold", DIM, 0, &sp(label)),
+        let labels = kinds.iter().map(|c| format!("{}: '{}'", c.0, sp(c.1))).collect::<Vec<_>>().join(", ");
+        let label = tx(&format!("{n}Label"), [x + 14.0, y, cw * 0.55, h], 12.0, "Bold", DIM, 0, "");
+        let label = bind(label, "Text", format!("{id} return {{ {labels} }}[id] || '';"));
+        items.push(bind(label, "TextColor", format!("{rgb} return '#FF' + c;")));
+        let values = kinds.iter().map(|c| format!("if (id == '{}') return (function() {{ {} }})();", c.0, c.4)).collect::<String>();
+        let v = italic(tx(&format!("{n}Value"), [x + cw - 120.0, y, 104.0, h], 24.0, "Bold", TEXT, 2, ""));
+        let v = bind(v, "Text", format!("{id} {values} return '';"));
+        let v = bind(
+            v,
             "TextColor",
-            format!("return {};", accent("FF")),
-        ));
-        items.push(bind(italic(tx(&format!("{label}Value"), [x + cw - 120.0, y, 104.0, h], 24.0, "Bold", TEXT, 2, "")), "Text", value));
+            format!("{id} if (id != 'DELTA') return '{TEXT}'; var d = {}; return d == null ? '{TEXT}' : d > 0 ? '{RED}' : '{GREEN}';", delta_js()),
+        );
+        items.push(bind(v, "FontSize", format!("{age} return 24 * (1 + 0.32 * Math.max(0, 1 - age / 450));")));
         x += cw + gap;
     }
 }
@@ -579,7 +658,10 @@ fn badge(items: &mut Vec<Value>, name: &str, r: [f64; 4], over: &str, p: &dyn Fn
 /// JavaScript: an iRating change ("+12", "−8", "0"), "" without one; and its colour.
 fn ir_change(v: &str) -> (String, String) {
     (
-        format!("var d = {v}; if (d == null) return ''; return d > 0 ? '+' + d : d < 0 ? '−' + Math.abs(d) : '0';"),
+        format!(
+            "var d = {} === false ? null : {v}; if (d == null) return ''; return d > 0 ? '+' + d : d < 0 ? '−' + Math.abs(d) : '0';",
+            prop("Dash.ShowIrChange")
+        ),
         format!("var d = {v}; return d > 0 ? '{GREEN}' : d < 0 ? '{RED}' : '{DIM}';"),
     )
 }
@@ -623,16 +705,20 @@ fn standings(items: &mut Vec<Value>, b: [f64; 4]) {
         let (dt, dc) = ir_change(&p("IrDelta"));
         items.push(bind(bind(italic(tx(&format!("{n}IrDelta"), [x + w - 198.0, y, 38.0, 24.0], 13.0, "Bold", DIM, 2, "")), "Text", dt), "TextColor", dc));
         let gap = format!(
-            "if ({}) return 'PIT'; var g = {}; if (g == null) return ''; if (g == 'LEADER') return 'Leader'; return typeof g == 'string' ? g : '+' + Number(g).toFixed(3);",
+            "if ({}) return 'PIT'; if (!{}) return ''; var g = {} == 'ahead' ? {} : {}; if (g == null || g == 'LEADER') return {} == 1 ? 'Leader' : ''; return typeof g == 'string' ? g : '+' + Number(g).toFixed(3);",
             p("InPit"),
-            p("Gap")
+            p("Pos"),
+            prop("Dash.StandingsGap"),
+            p("Interval"),
+            p("Gap"),
+            p("Pos")
         );
         let g = bind(italic(tx(&format!("{n}Gap"), [x + w - 160.0, y, 88.0, 24.0], 15.0, "Bold", TEXT, 2, "")), "Text", gap);
         items.push(bind(g, "TextColor", format!("return {} ? '{AMBER}' : '{TEXT}';", p("InPit"))));
         let last = bind(
             tx(&format!("{n}Last"), [x + w - 68.0, y, 68.0, 24.0], 14.0, "Medium", DIM, 2, ""),
             "Text",
-            format!("return {} ? {} : '';", p("Pos"), time(&p("Last"))),
+            format!("return {} ? {} : '';", p("Pos"), time(&format!("({} == 'best' ? {} : {})", prop("Dash.StandingsTime"), p("Best"), p("Last")))),
         );
         items.push(bind(last, "TextColor", format!("return {} ? '{BEST}' : '{DIM}';", p("ClassBest"))));
     }
@@ -669,12 +755,14 @@ fn relative(items: &mut Vec<Value>, b: [f64; 4]) {
         // so the names keep their room.
         let re = x + w - 68.0;
         let (w1, w2, dw) = (58.0, 72.0, 24.0);
-        let has = format!("{} != null", p("IrDelta"));
+        let has = format!("({} !== false && {} != null)", prop("Dash.ShowIrChange"), p("IrDelta"));
+        // The licence, unless switched off in the app.
+        let lic_on = format!("({} !== false && {})", prop("Dash.ShowLicence"), p("License"));
         let lic = format!("var c = {}; return (c && String(c).length == 7) ? String(c).slice(1) : '9CA3AF';", p("LicColor"));
         let bg = bind(
             radius(rc(&format!("{n}LicBg"), [re - w1, y + 4.0, w1, 16.0], "#00000000"), 2.0),
             "BackgroundColor",
-            format!("if (!{}) return '#00000000'; var c = (function() {{ {lic} }})(); return '#33' + c;", p("License")),
+            format!("if (!{lic_on}) return '#00000000'; var c = (function() {{ {lic} }})(); return '#33' + c;"),
         );
         let bg = bind(bg, "Left", format!("return {has} ? {} : {};", re - w2, re - w1));
         items.push(bind(bg, "Width", format!("return {has} ? {w2} : {w1};")));
@@ -689,7 +777,7 @@ fn relative(items: &mut Vec<Value>, b: [f64; 4]) {
             t,
             "Text",
             format!(
-                "var l = {}, ir = {}; if (!l) return ''; return String(l).charAt(0) + (ir ? ' ' + (ir / 1000).toFixed(1) + 'k' : '');",
+                "var l = {}, ir = {}; if (!{lic_on}) return ''; return String(l).charAt(0) + (ir ? ' ' + (ir / 1000).toFixed(1) + 'k' : '');",
                 p("License"),
                 p("IRating")
             ),
@@ -807,7 +895,7 @@ fn map(items: &mut Vec<Value>, b: [f64; 4]) {
         let tag = bind(
             tag,
             "BackgroundColor",
-            format!("if (!({lead})) return '#00000000'; var c = {}; return (c && String(c).length == 9) ? c : '#FF9CA3AF';", p("Color")),
+            format!("if (!({lead})) return '#00000000'; var c = {}; c = String(c || ''); return c.length == 9 ? c : c.length == 7 ? '#FF' + c.slice(1) : '#FF9CA3AF';", p("Color")),
         );
         place(items, tag, &p("X"), &p("Y"), 22.0, Some(27.0));
         let label = tx(&format!("M{k}Label"), [bx, by, 22.0, 15.0], 10.0, "Bold", "#FF0B0C10", 1, "");
@@ -1018,11 +1106,21 @@ fn strategy(items: &mut Vec<Value>, b: [f64; 4]) {
 fn timing(items: &mut Vec<Value>, b: [f64; 4]) {
     let (x, y, w) = inside(b);
     head(items, b, "TIMING", format!("var s = {}; return s ? {} : '';", prop("Lap.Stint"), spj("'STINT LAP ' + s")));
-    let d = prop("Delta.SessionBest");
+    let d = delta_js();
     let delta = format!("var d = {d}; if (d == null) return '—'; return (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d).toFixed(2);");
     let dc = format!("var d = {d}; if (d == null) return '{TEXT}'; return d > 0 ? '{RED}' : '{GREEN}';");
     items.push(rc("DeltaCell", [x, y, w, 70.0], CELL));
-    items.push(tx("DeltaLabel", [x + 12.0, y + 8.0, 200.0, 16.0], 11.0, "SemiBold", LABEL, 0, &sp("DELTA TO BEST")));
+    items.push(bind(
+        tx("DeltaLabel", [x + 12.0, y + 8.0, 260.0, 16.0], 11.0, "SemiBold", LABEL, 0, &sp("DELTA TO BEST")),
+        "Text",
+        format!(
+            "var t = {}; return t == 'alltime' ? '{}' : t == 'game' ? '{}' : '{}';",
+            prop("Dash.DeltaTo"),
+            sp("DELTA TO ALL-TIME BEST"),
+            sp("DELTA (GAME)"),
+            sp("DELTA TO SESSION BEST")
+        ),
+    ));
     items.push(bind(bind(italic(tx("Delta", [x + 12.0, y + 18.0, w - 24.0, 52.0], 44.0, "ExtraBold", TEXT, 0, "")), "Text", delta), "TextColor", dc));
     let hw = (w - 7.0) / 2.0;
     cell(items, "Last", [x, y + 78.0, hw, 54.0], "LAST", format!("return {};", time(&prop("Lap.Last"))), None, TEXT, 22.0);

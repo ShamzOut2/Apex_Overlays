@@ -102,12 +102,33 @@ pub fn run(hub: &Hub, config: &ConfigStore, id: &str, from: &str) -> bool {
         }
         "dashLeftNext" | "dashLeftPrevious" | "dashRightNext" | "dashRightPrevious" => {
             let left = id.starts_with("dashLeft");
-            let step = if id.ends_with("Next") { 1 } else { crate::simhubdash::WIDGETS.len() - 1 };
+            let next = id.ends_with("Next");
             config.update(|c| {
                 let d = &mut c.simhub_dash;
+                // The views picked for the tap (all, when none are), in the dashboard's order.
+                let all = crate::simhubdash::WIDGETS;
+                let mut views: Vec<&str> = all.iter().copied().filter(|w| d.views.iter().any(|v| v == w)).collect();
+                if views.is_empty() {
+                    views = all.to_vec();
+                }
                 let now = if left { &mut d.left } else { &mut d.right };
-                let at = crate::simhubdash::WIDGETS.iter().position(|w| *w == now.as_str()).unwrap_or(0);
-                *now = crate::simhubdash::WIDGETS[(at + step) % crate::simhubdash::WIDGETS.len()].to_string();
+                let n = views.len();
+                // From where it is (or where it would be among them), one on or one back.
+                let at = views.iter().position(|w| *w == now.as_str());
+                let to = match at {
+                    Some(i) if next => (i + 1) % n,
+                    Some(i) => (i + n - 1) % n,
+                    None => {
+                        let k = all.iter().position(|w| *w == now.as_str()).unwrap_or(0);
+                        let later = views.iter().position(|w| all.iter().position(|x| x == w).unwrap_or(0) > k);
+                        if next {
+                            later.unwrap_or(0)
+                        } else {
+                            later.map_or(n - 1, |l| (l + n - 1) % n)
+                        }
+                    }
+                };
+                *now = views[to].to_string();
             });
             true
         }
@@ -179,6 +200,16 @@ mod tests {
         assert!(run(&hub, &config, "dashLeftPrevious", "test"));
         assert!(run(&hub, &config, "dashLeftPrevious", "test"));
         assert_eq!(left(), *crate::simhubdash::WIDGETS.last().unwrap());
+        // Only the views picked: from one not among them, on to the next picked.
+        config.update(|c| c.simhub_dash.views = vec!["MAP".into(), "STANDINGS".into()]);
+        assert!(run(&hub, &config, "dashLeftNext", "test"));
+        assert_eq!(left(), "STANDINGS");
+        assert!(run(&hub, &config, "dashLeftNext", "test"));
+        assert_eq!(left(), "MAP");
+        assert!(run(&hub, &config, "dashLeftNext", "test"));
+        assert_eq!(left(), "STANDINGS");
+        assert!(run(&hub, &config, "dashLeftPrevious", "test"));
+        assert_eq!(left(), "MAP");
         let _ = std::fs::remove_dir_all(dir);
     }
 }
