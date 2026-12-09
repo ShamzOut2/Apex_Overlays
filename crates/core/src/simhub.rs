@@ -274,7 +274,15 @@ pub fn install(data_dir: &Path, actions: &[(String, String)]) -> Result<String, 
         for f in [format!("{dash}.djson"), format!("{dash}.djson.metadata"), format!("{dash}.djson.png")] {
             files.push((dash_work.join(&f), dash_dest.join(&f)));
         }
-        dirs.push(dash_dest);
+        // Its type (Barlow Condensed, with its licence), which SimHub loads from the dashboard.
+        let fonts_work = dash_work.join("_SHFonts");
+        std::fs::create_dir_all(&fonts_work).map_err(|e| e.to_string())?;
+        for (f, bytes) in crate::simhubdash::FONT_FILES {
+            std::fs::write(fonts_work.join(f), bytes).map_err(|e| e.to_string())?;
+            files.push((fonts_work.join(f), dash_dest.join("_SHFonts").join(f)));
+        }
+        dirs.push(dash_dest.clone());
+        dirs.push(dash_dest.join("_SHFonts"));
     }
     let copied = |files: &[(PathBuf, PathBuf)]| files.iter().all(|(a, b)| std::fs::read(a).ok().is_some_and(|x| std::fs::read(b).ok() == Some(x)));
     for d in &dirs {

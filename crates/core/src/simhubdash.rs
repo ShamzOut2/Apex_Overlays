@@ -30,6 +30,117 @@ const DIM: &str = "#FF8A94A6";
 const FAINT: &str = "#FF5A6578";
 const ACCENT: &str = "#FFFF3D57";
 const RED_TEXT: &str = "#FFFF7A8A";
+// Each card's colour: what it is about at a glance.
+const CYAN: &str = "#FF22D3EE";
+const AMBER: &str = "#FFFFB020";
+const VIOLET: &str = "#FFA78BFA";
+const LIME: &str = "#FF4ADE80";
+/// The type: Barlow Condensed (bundled with the dashboards, `FONT_FILES`), sharp and narrow.
+const FONT: &str = "Barlow Condensed";
+
+/// The bundled font's files: (name, bytes), and its licence (SIL Open Font License).
+pub const FONT_FILES: &[(&str, &[u8])] = &[
+    ("BarlowCondensed-Medium.ttf", include_bytes!("../../../data/simhub/fonts/BarlowCondensed-Medium.ttf")),
+    ("BarlowCondensed-SemiBold.ttf", include_bytes!("../../../data/simhub/fonts/BarlowCondensed-SemiBold.ttf")),
+    ("BarlowCondensed-Bold.ttf", include_bytes!("../../../data/simhub/fonts/BarlowCondensed-Bold.ttf")),
+    ("BarlowCondensed-ExtraBold.ttf", include_bytes!("../../../data/simhub/fonts/BarlowCondensed-ExtraBold.ttf")),
+    ("OFL.txt", include_bytes!("../../../data/simhub/fonts/OFL.txt")),
+];
+
+/// The colour of each card, by name.
+fn accent_of(card: &str) -> Option<&'static str> {
+    Some(match card {
+        "Left" | "TMid" | "RaceCard" => CYAN,
+        "Centre" | "EngineCard" => ACCENT,
+        "Right" | "FuelCard" => AMBER,
+        "Strip" | "TLF" | "TRF" | "TLR" | "TRR" | "TyreCard" => VIOLET,
+        "SetCard" | "StopCard" | "ServiceCard" => LIME,
+        _ => return None,
+    })
+}
+
+/// A colour at another opacity ("#FF22D3EE", "33" → "#3322D3EE").
+fn alpha(color: &str, a: &str) -> String {
+    format!("#{a}{}", &color[3..])
+}
+
+fn num_of(v: &Value, k: &str) -> f64 {
+    v[k].as_f64().unwrap_or(0.0)
+}
+
+/// Puts `item` just before the item called `name` (drawn under it).
+fn insert_before(items: &mut Vec<Value>, name: &str, item: Value) {
+    let at = items.iter().position(|i| i["Name"] == name).unwrap_or(items.len());
+    items.insert(at, item);
+}
+
+/// The finishing look, over a page's items: the bundled type throughout, each card in its
+/// colour (an outline in it, a tint along its top and a bar on its edge, its title in it),
+/// captions a touch brighter, sharper shift lights.
+fn style(mut items: Vec<Value>) -> Vec<Value> {
+    // Cards: (name, accent, box).
+    let cards: Vec<(String, &str, [f64; 4])> = items
+        .iter()
+        .filter_map(|i| {
+            let n = i["Name"].as_str()?.strip_suffix("Line")?;
+            let a = accent_of(n)?;
+            Some((n.to_string(), a, [num_of(i, "Left"), num_of(i, "Top"), num_of(i, "Width"), num_of(i, "Height")]))
+        })
+        .collect();
+    for (name, accent, [l, t, w, h]) in &cards {
+        if let Some(line) = items.iter_mut().find(|i| i["Name"] == format!("{name}Line")) {
+            line["BackgroundColor"] = json!(alpha(accent, "66"));
+        }
+        let radius =
+            items.iter().find(|i| i["Name"] == format!("{name}Fill")).map(|i| i["BorderStyle"]["RadiusTopLeft"].as_f64().unwrap_or(20.0)).unwrap_or(20.0);
+        let at = items.iter().position(|i| i["Name"] == format!("{name}Fill")).map_or(items.len(), |p| p + 1);
+        let mut tint = rect(&format!("{name}Tint"), l + 1.5, t + 1.5, w - 3.0, (h * 0.5).min(30.0), radius, &alpha(accent, "12"), None, None);
+        tint["BorderStyle"]["RadiusBottomLeft"] = json!(0.0);
+        tint["BorderStyle"]["RadiusBottomRight"] = json!(0.0);
+        let bar = rect(&format!("{name}Bar"), l + radius, *t, 56.0, 3.0, 1.5, accent, None, None);
+        items.insert(at, bar);
+        items.insert(at, tint);
+    }
+    let card_at = |l: f64, t: f64| cards.iter().find(|(_, _, b)| l >= b[0] && l <= b[0] + b[2] && t >= b[1] && t <= b[1] + b[3]).map(|c| c.1);
+    for i in items.iter_mut() {
+        let name = i["Name"].as_str().unwrap_or_default().to_string();
+        if i.get("IsTextItem").is_some() {
+            i["Font"] = json!(FONT);
+            let size = num_of(i, "FontSize");
+            let weight = match i["FontWeight"].as_str().unwrap_or("Normal") {
+                "Normal" => "Medium",
+                "SemiBold" => "SemiBold",
+                _ if size >= 40.0 => "ExtraBold",
+                _ => "Bold",
+            };
+            i["FontWeight"] = json!(weight);
+            // The narrow type takes a little more size for the same width.
+            i["FontSize"] = json!((size * if size >= 16.0 { 1.14 } else { 1.12 }).round());
+            if i["TextColor"] == FAINT {
+                i["TextColor"] = json!("#FF8792A6");
+            }
+            // A card's title in its colour.
+            if name.ends_with("Title") && name != "Title" && size <= 13.0 {
+                if let Some(a) = card_at(num_of(i, "Left"), num_of(i, "Top")) {
+                    i["TextColor"] = json!(a);
+                }
+            }
+        }
+        // Shift lights: taller, squarer, darker when off.
+        if name.starts_with("Shift") && i.get("IsRectangleItem").is_some() {
+            i["Top"] = json!(11.0);
+            i["Height"] = json!(20.0);
+            for k in ["RadiusTopLeft", "RadiusTopRight", "RadiusBottomLeft", "RadiusBottomRight"] {
+                i["BorderStyle"][k] = json!(4.0);
+            }
+            if let Some(e) = i["Bindings"]["BackgroundColor"]["Formula"]["Expression"].as_str() {
+                let e = e.replace(&format!("'{LINE}'"), "'#FF11151C'");
+                i["Bindings"]["BackgroundColor"]["Formula"]["Expression"] = json!(e);
+            }
+        }
+    }
+    items
+}
 
 /// One of SimHub's own properties (speed, gear, revs), as a dashboard reads it in JavaScript.
 fn core(name: &str) -> String {
@@ -628,7 +739,7 @@ fn race_drive() -> Vec<Value> {
     items.push(text(
         "Field",
         36.0,
-        112.0,
+        116.0,
         290.0,
         18.0,
         12.0,
@@ -790,6 +901,33 @@ fn race_drive() -> Vec<Value> {
         chip(&mut items, &format!("Set{k}"), 378.0 + k as f64 * (cw + 8.0), 248.0, cw, 80.0, cap, v, None, None);
     }
 
+    // The gear lit in the colour of the revs (green, yellow, red, blue to shift).
+    let zone = format!(
+        "var r = {} || 0; var red = {} || 8000; var sh = {} || red * 0.97; var f = r / sh; var c = f >= 1 ? '3D9BFF' : f >= 0.94 ? 'FF3D57' : f >= 0.88 ? 'FFC233' : f >= 0.80 ? '2EAD5B' : '';",
+        prop("Car.Rpm"),
+        prop("Car.RedlineRpm"),
+        prop("Car.ShiftRpm")
+    );
+    insert_before(
+        &mut items,
+        "Gear",
+        rect("GearGlow", 570.0, 74.0, 140.0, 112.0, 34.0, "#00000000", Some(format!("{zone} return c ? '#2A' + c : '#0AFFFFFF';")), None),
+    );
+    if let Some(g) = items.iter_mut().find(|i| i["Name"] == "Gear") {
+        g["Bindings"]["TextColor"] = js(format!("{zone} return c == '3D9BFF' ? '#FF7FC1FF' : '#FFFFFFFF';"));
+    }
+    // The position on a badge in the brand colour.
+    insert_before(&mut items, "PosValue", rect("PosBadge", 36.0, 70.0, 104.0, 40.0, 10.0, ACCENT, None, None));
+    if let Some(p) = items.iter_mut().find(|i| i["Name"] == "PosValue") {
+        p["Left"] = json!(36.0);
+        p["Width"] = json!(104.0);
+        p["Top"] = json!(70.0);
+        p["Height"] = json!(40.0);
+        p["FontSize"] = json!(34.0);
+        p["HorizontalAlignment"] = json!(1);
+        p["TextColor"] = json!("#FFFFFFFF");
+    }
+
     // Right: delta, the cars ahead and behind, fuel.
     panel(&mut items, "Right", 934.0, 44.0, 330.0, 296.0, 24.0, LINE, CARD, None, None);
     let delta = format!("var d = {}; if (d == null) d = {};", prop("Delta.SessionBest"), prop("Delta.Game"));
@@ -808,6 +946,29 @@ fn race_drive() -> Vec<Value> {
         Some(format!("{delta} if (d == null) return '—'; return (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d).toFixed(3);")),
         Some(format!("{delta} if (d == null) return '{TEXT}'; return d > 0.005 ? '{RED_TEXT}' : d < -0.005 ? '{ON_TEXT}' : '{TEXT}';")),
     ));
+    // The delta on a pill tinted green (faster) or red (slower).
+    insert_before(
+        &mut items,
+        "Delta",
+        rect(
+            "DeltaPill",
+            950.0,
+            68.0,
+            168.0,
+            40.0,
+            20.0,
+            "#00000000",
+            Some(format!("{delta} if (d == null) return '#00000000'; return d > 0.005 ? '#33FF3D57' : d < -0.005 ? '#332EAD5B' : '#14FFFFFF';")),
+            None,
+        ),
+    );
+    if let Some(d) = items.iter_mut().find(|i| i["Name"] == "Delta") {
+        d["Left"] = json!(950.0);
+        d["Width"] = json!(168.0);
+        d["Top"] = json!(68.0);
+        d["Height"] = json!(40.0);
+        d["HorizontalAlignment"] = json!(1);
+    }
     let (mid, half) = (1099.0, 145.0);
     items.push(rect("DeltaTrack", mid - half, 112.0, 2.0 * half, 6.0, 3.0, LINE, None, None));
     items.push(rect(
@@ -1429,7 +1590,7 @@ fn wrap(id: &str, pages: Vec<(&str, &str, Vec<Value>)>, meta: Value) -> Value {
                 "OverlayMinDuration": 0,
                 "IsBackgroundLayer": false,
                 "BackgroundColor": BG,
-                "Items": items,
+                "Items": style(items),
                 "MinimumRefreshIntervalMS": 0.0,
             })
         })
