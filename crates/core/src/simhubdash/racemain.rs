@@ -508,12 +508,19 @@ fn inside(b: [f64; 4]) -> (f64, f64, f64) {
 }
 
 /// A table row's background: striped, and your row in the accent's fade with a bar.
-fn row_bg(items: &mut Vec<Value>, name: &str, x: f64, y: f64, w: f64, k: usize, me: &str) {
+/// Your row's highlight stops short of the number badge (`badge`: its left and width) and starts
+/// again after it, so the badge stands on the row's own colour.
+#[allow(clippy::too_many_arguments)]
+fn row_bg(items: &mut Vec<Value>, name: &str, x: f64, y: f64, w: f64, k: usize, me: &str, badge: (f64, f64)) {
     if k % 2 == 1 {
         items.push(rc(&format!("{name}Stripe"), [x - 6.0, y, w + 12.0, 24.0], STRIPE));
     }
     let me_c = |a: &str| format!("return {me} ? {} : '#00000000';", accent(a));
-    fade(items, &format!("{name}Me"), [x - 6.0, y, w * 0.9, 24.0], if k % 2 == 1 { "stripe" } else { "panel" }, &me_c);
+    let (bx, bw) = badge;
+    let gap = 4.0;
+    items.push(bind(rc(&format!("{name}MeWash"), [x - 6.0, y, bx - gap - (x - 6.0), 24.0], "#00000000"), "BackgroundColor", me_c("5C")));
+    let from = bx + bw + gap;
+    fade(items, &format!("{name}Me"), [from, y, x - 6.0 + w * 0.9 - from, 24.0], if k % 2 == 1 { "stripe" } else { "panel" }, &me_c);
     items.push(bind(rc(&format!("{name}MeBar"), [x - 9.0, y, 3.0, 24.0], "#00000000"), "BackgroundColor", me_c("FF")));
 }
 
@@ -570,7 +577,7 @@ fn standings(items: &mut Vec<Value>, b: [f64; 4]) {
         let y = y0 - 2.0 + k as f64 * 25.0;
         let n = format!("S{k}");
         let me = p("Me");
-        row_bg(items, &n, x, y, w, k, &me);
+        row_bg(items, &n, x, y, w, k, &me, (x + 28.0, 36.0));
         items.push(bind(
             italic(tx(&format!("{n}Pos"), [x, y, 22.0, 24.0], 15.0, "Bold", TEXT, 1, "")),
             "Text",
@@ -606,7 +613,7 @@ fn relative(items: &mut Vec<Value>, b: [f64; 4]) {
         let y = y0 - 2.0 + row as f64 * 25.0;
         let n = format!("R{row}");
         let me = p("Me");
-        row_bg(items, &n, x, y, w, row, &me);
+        row_bg(items, &n, x, y, w, row, &me, (x + 38.0, 36.0));
         // Cars a lap ahead or behind, greyed.
         let other = format!("({} != null && {} != 0)", p("LapDiff"), p("LapDiff"));
         let ink = format!("return {other} ? '{FAINT}' : '{TEXT}';");
