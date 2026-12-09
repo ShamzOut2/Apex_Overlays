@@ -585,8 +585,13 @@ fn ir_change(v: &str) -> (String, String) {
 }
 
 /// JavaScript: "M. Verstraete" from a full name.
-fn short_name(v: &str) -> String {
-    format!("(function(n) {{ if (!n) return ''; var p = String(n).trim().split(/\\s+/); return p.length > 1 ? p[0].charAt(0) + '. ' + p[p.length - 1] : p[0]; }})({v})")
+/// Cut to `max` letters (with "…"), so it stays in its column (SimHub's text does not stop at
+/// its box).
+fn short_name(v: &str, max: usize) -> String {
+    format!(
+        "(function(n) {{ if (!n) return ''; var p = String(n).trim().split(/\\s+/); var s = p.length > 1 ? p[0].charAt(0) + '. ' + p[p.length - 1] : p[0]; return s.length > {max} ? s.slice(0, {}) + '…' : s; }})({v})",
+        max - 1
+    )
 }
 
 fn standings(items: &mut Vec<Value>, b: [f64; 4]) {
@@ -612,7 +617,7 @@ fn standings(items: &mut Vec<Value>, b: [f64; 4]) {
         items.push(bind(
             tx(&format!("{n}Name"), [x + 72.0, y, 104.0, 24.0], 15.0, "Medium", TEXT, 0, ""),
             "Text",
-            format!("return {me} ? 'You' : {};", short_name(&p("Name"))),
+            format!("return {me} ? 'You' : {};", short_name(&p("Name"), 12)),
         ));
         // The iRating it would gain or lose: a column of its own (no licence badge here).
         let (dt, dc) = ir_change(&p("IrDelta"));
@@ -653,27 +658,33 @@ fn relative(items: &mut Vec<Value>, b: [f64; 4]) {
         badge(items, &n, [x + 38.0, y + 3.0, 36.0, 18.0], if row % 2 == 1 { "stripe" } else { "panel" }, &p, hl);
         items.push(bind(pos, "TextColor", ink.clone()));
         let name = bind(
-            tx(&format!("{n}Name"), [x + 82.0, y, 134.0, 24.0], 15.0, "Medium", TEXT, 0, ""),
+            tx(&format!("{n}Name"), [x + 82.0, y, 146.0, 24.0], 15.0, "Medium", TEXT, 0, ""),
             "Text",
-            format!("return {me} ? 'You' : {};", short_name(&p("Name"))),
+            format!("return {me} ? 'You' : {};", short_name(&p("Name"), 17)),
         );
         items.push(bind(name, "TextColor", ink));
         // Licence and iRating ("C 1.9k") in the licence's colour, and the iRating it would gain
         // or lose ("+12" green, "−8" red); without a licence to show, the change on its own.
-        let (lx, lw, dw) = (x + w - 152.0, 86.0, 30.0);
+        // The badge ends where it always has: 58 wide, 72 with the change (its figures smaller),
+        // so the names keep their room.
+        let re = x + w - 68.0;
+        let (w1, w2, dw) = (58.0, 72.0, 24.0);
+        let has = format!("{} != null", p("IrDelta"));
         let lic = format!("var c = {}; return (c && String(c).length == 7) ? String(c).slice(1) : '9CA3AF';", p("LicColor"));
-        items.push(bind(
-            radius(rc(&format!("{n}LicBg"), [lx, y + 4.0, lw, 16.0], "#00000000"), 2.0),
+        let bg = bind(
+            radius(rc(&format!("{n}LicBg"), [re - w1, y + 4.0, w1, 16.0], "#00000000"), 2.0),
             "BackgroundColor",
             format!("if (!{}) return '#00000000'; var c = (function() {{ {lic} }})(); return '#33' + c;", p("License")),
-        ));
+        );
+        let bg = bind(bg, "Left", format!("return {has} ? {} : {};", re - w2, re - w1));
+        items.push(bind(bg, "Width", format!("return {has} ? {w2} : {w1};")));
         let (dt, dc) = ir_change(&p("IrDelta"));
-        let d = tx(&format!("{n}IrDelta"), [lx + lw - dw - 4.0, y + 4.0, dw, 16.0], 11.0, "Bold", DIM, 2, "");
-        let d = bind(bind(d, "Text", dt), "TextColor", dc);
-        // On its own (no licence): right in the badge's place.
-        items.push(bind(d, "Left", format!("return {} ? {} : {};", p("License"), lx + lw - dw - 4.0, lx + lw - dw)));
-        let t = tx(&format!("{n}Lic"), [lx, y + 4.0, lw - dw - 2.0, 16.0], 11.0, "Bold", DIM, 1, "");
-        let t = bind(t, "Width", format!("return {} != null ? {} : {lw};", p("IrDelta"), lw - dw - 2.0));
+        let d = tx(&format!("{n}IrDelta"), [re - dw - 3.0, y + 4.0, dw, 16.0], 10.5, "Bold", DIM, 2, "");
+        items.push(bind(bind(d, "Text", dt), "TextColor", dc));
+        let t = tx(&format!("{n}Lic"), [re - w1, y + 4.0, w1, 16.0], 11.0, "Bold", DIM, 1, "");
+        let t = bind(t, "Left", format!("return {has} ? {} : {};", re - w2, re - w1));
+        let t = bind(t, "Width", format!("return {has} ? {} : {w1};", w2 - dw - 3.0));
+        let t = bind(t, "FontSize", format!("return {has} ? 10.5 : 11;"));
         let t = bind(
             t,
             "Text",
