@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### New features
+- SimHub: the race dashboard for two more screen sizes, each its own dashboard to pick in Dash Studio: “Apex Overlays Race 800x480” (the revs along the top, a box beside the gear box, the chips in two rows) and “Apex Overlays Race 480x854”, upright (the revs, the gear box, the two boxes one above the other, the chips in two rows). They follow the same settings; the other full pages stay on the 1280 x 400 one. Install the SimHub plugin again to get them
+
 ## 1.9.0
 
 ### New features

@@ -270,6 +270,11 @@ fn top(items: &mut Vec<Value>) {
 /// Items under everything, lit by the plugin's `Dash.Bg.*`: a fill, a glow round the edges or a
 /// frame, steady, flashing or pulsing.
 pub fn signals() -> Vec<Value> {
+    signals_sized(W, H)
+}
+
+/// The same on a screen `w` by `h`.
+pub fn signals_sized(w: f64, h: f64) -> Vec<Value> {
     let color = |style: &str, max: f64| {
         format!(
             "var c = {}; if (!c || {} != '{style}') return '#00000000'; var e = {}; var ph = e == 'flash' ? (Math.floor(Date.now() / 350) % 2 ? 1 : 0.12) : e == 'pulse' ? 0.55 + 0.45 * Math.sin(Date.now() / 220) : 1; var a = Math.round(Math.max(0, Math.min(1, ({} || 70) / 100 * {max} * ph)) * 255); return '#' + (a < 16 ? '0' : '') + a.toString(16) + String(c).slice(3);",
@@ -279,13 +284,13 @@ pub fn signals() -> Vec<Value> {
             prop("Dash.Bg.Intensity")
         )
     };
-    let mut v = vec![bind(rc("SigFill", [0.0, 0.0, W, H], "#00000000"), "BackgroundColor", color("fill", 0.45))];
+    let mut v = vec![bind(rc("SigFill", [0.0, 0.0, w, h], "#00000000"), "BackgroundColor", color("fill", 0.45))];
     let g = 46.0;
-    for (n, r) in [("T", [0.0, 0.0, W, g]), ("B", [0.0, H - g, W, g]), ("L", [0.0, 0.0, g, H]), ("R", [W - g, 0.0, g, H])] {
+    for (n, r) in [("T", [0.0, 0.0, w, g]), ("B", [0.0, h - g, w, g]), ("L", [0.0, 0.0, g, h]), ("R", [w - g, 0.0, g, h])] {
         v.push(bind(blur(rc(&format!("SigGlow{n}"), r, "#00000000"), 36.0), "BackgroundColor", color("glow", 0.9)));
     }
     let b = 7.0;
-    for (n, r) in [("T", [0.0, 0.0, W, b]), ("B", [0.0, H - b, W, b]), ("L", [0.0, 0.0, b, H]), ("R", [W - b, 0.0, b, H])] {
+    for (n, r) in [("T", [0.0, 0.0, w, b]), ("B", [0.0, h - b, w, b]), ("L", [0.0, 0.0, b, h]), ("R", [w - b, 0.0, b, h])] {
         v.push(bind(rc(&format!("SigBorder{n}"), r, "#00000000"), "BackgroundColor", color("border", 1.0)));
     }
     v
@@ -333,8 +338,12 @@ fn gear(items: &mut Vec<Value>, color: &str, glow_color: Option<&str>, small: bo
 /// The gear box in each state, a layer each: running (red, SHIFT at the shift point),
 /// stalled (red, blinking), ignition off (grey) and the pit limiter (filled blue).
 pub fn gear_layers() -> Vec<Value> {
+    gear_layers_when(&main_shown())
+}
+
+/// The same, shown while `main` (JavaScript) is true.
+fn gear_layers_when(main: &str) -> Vec<Value> {
     let (run, stall, lim) = (prop("Engine.Running"), prop("Engine.Stalled"), prop("Engine.PitLimiter"));
-    let main = main_shown();
     let rv = revs();
     let mut out = vec![];
 
@@ -382,6 +391,17 @@ pub fn items() -> Vec<Value> {
 
 /// Over the gear layers: the revs and the speed, and what a tap does.
 pub fn over() -> Vec<Value> {
+    let mut items = gear_over();
+    let mut pages = tap("Pages", [520.0, 288.0, 240.0, 52.0], "");
+    pages["TriggerAction"] = json!("ApexOverlays.Page.DRIVE");
+    items.push(pages);
+    items.push(tap("TapLeft", BOX_L, "dashLeftNext"));
+    items.push(tap("TapRight", BOX_R, "dashRightNext"));
+    items
+}
+
+/// The revs and the speed with the gear box, and the tap on it (the ignition).
+fn gear_over() -> Vec<Value> {
     let mut items = vec![];
     let rv = revs();
     items.push(bind(italic(tx("Rpm", [650.0, 102.0, 122.0, 28.0], 24.0, "Bold", AMBER, 2, "")), "Text", format!("{rv} return String(Math.round(r));")));
@@ -409,11 +429,6 @@ pub fn over() -> Vec<Value> {
     let key = prop("Dash.IgnitionKey");
     let ign = bind(ign, "SimulateKey", format!("var k = {key}; return k == null || k > 0;"));
     items.push(bind(ign, "SimulatedKey", format!("var k = {key}; return k == null ? 73 : k;")));
-    let mut pages = tap("Pages", [520.0, 288.0, 240.0, 52.0], "");
-    pages["TriggerAction"] = json!("ApexOverlays.Page.DRIVE");
-    items.push(pages);
-    items.push(tap("TapLeft", BOX_L, "dashLeftNext"));
-    items.push(tap("TapRight", BOX_R, "dashRightNext"));
     items
 }
 
@@ -552,14 +567,22 @@ fn bottom(items: &mut Vec<Value>) {
 
 /// Every view of both boxes, a layer each, shown while the box is set to it.
 pub fn view_layers() -> Vec<Value> {
-    let mut out = vec![];
-    for (side, b, default) in [("Left", BOX_L, "STANDINGS"), ("Right", BOX_R, "RELATIVE")] {
-        for w in WIDGETS {
-            let shown = format!("return {} && ({} || '{default}') == '{w}';", main_shown(), prop(&format!("Dash.{side}")));
-            out.push(layer_when(&format!("{side} {w}"), view(w, b), shown, w == default));
-        }
-    }
+    let mut out = side_layers("Left", &main_shown());
+    out.extend(side_layers("Right", &main_shown()));
     out
+}
+
+/// One box's views ("Left" or "Right"), each a layer shown while `main` (JavaScript) is true
+/// and the box is set to it.
+fn side_layers(side: &str, main: &str) -> Vec<Value> {
+    let (b, default) = if side == "Left" { (BOX_L, "STANDINGS") } else { (BOX_R, "RELATIVE") };
+    WIDGETS
+        .iter()
+        .map(|w| {
+            let shown = format!("return {main} && ({} || '{default}') == '{w}';", prop(&format!("Dash.{side}")));
+            layer_when(&format!("{side} {w}"), view(w, b), shown, *w == default)
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1199,4 +1222,146 @@ fn gaps(items: &mut Vec<Value>, b: [f64; 4]) {
     let leader = |v: &str| format!("var g = {v}; return g == null ? '—' : '+' + g.toFixed(1);");
     cell(items, "ClassLeader", [x, y + 132.0, hw, 56.0], "TO CLASS LEADER", leader(&prop("Gap.ToClassLeader")), Some("return 's';".into()), TEXT, 22.0);
     cell(items, "Leader", [x + hw + 7.0, y + 132.0, hw, 56.0], "TO LEADER", leader(&prop("Gap.ToLeader")), Some("return 's';".into()), TEXT, 22.0);
+}
+
+// ---------------------------------------------------------------------------------------
+// Other screen sizes: the main page's parts, moved and resized.
+
+/// Where a size puts each part: the revs and their type size, the gear box, the left box,
+/// the right box (None: not shown), and the chips (top left, height, type size, row gap).
+type Layout = ([f64; 4], f64, [f64; 4], [f64; 4], Option<[f64; 4]>, ([f64; 2], f64, f64, f64));
+
+/// The other sizes the race dashboard comes in: (width, height).
+pub const SIZES: [(f64, f64); 2] = [(800.0, 480.0), (480.0, 854.0)];
+
+/// Moves and resizes items drawn in `src` (the 1280 x 400 page) into `dst`; text and corners
+/// by `font`. Bound positions and sizes follow (a place off the screen stays off it).
+fn fit(items: Vec<Value>, src: [f64; 4], dst: [f64; 4], font: f64) -> Vec<Value> {
+    let (kx, ky) = (dst[2] / src[2], dst[3] / src[3]);
+    let k = kx.min(ky);
+    fn walk(v: &mut Value, src: [f64; 4], dst: [f64; 4], kx: f64, ky: f64, k: f64, font: f64) {
+        if let Some(c) = v.get_mut("Childrens").and_then(Value::as_array_mut) {
+            for i in c {
+                walk(i, src, dst, kx, ky, k, font);
+            }
+        }
+        let num = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64);
+        if let Some(l) = num(v, "Left") {
+            v["Left"] = json!(dst[0] + (l - src[0]) * kx);
+        }
+        if let Some(t) = num(v, "Top") {
+            v["Top"] = json!(dst[1] + (t - src[1]) * ky);
+        }
+        if let Some(w) = num(v, "Width") {
+            v["Width"] = json!(w * kx);
+        }
+        if let Some(h) = num(v, "Height") {
+            v["Height"] = json!(h * ky);
+        }
+        if let Some(f) = num(v, "FontSize") {
+            v["FontSize"] = json!(f * font);
+        }
+        if let Some(b) = num(v, "ShadowBlur") {
+            v["ShadowBlur"] = json!(b * font);
+        }
+        if let Some(b) = num(v, "BlurRadius") {
+            v["BlurRadius"] = json!(b * k);
+        }
+        if let Some(bs) = v.get_mut("BorderStyle").and_then(Value::as_object_mut) {
+            for (_, x) in bs.iter_mut() {
+                if let Some(n) = x.as_f64() {
+                    *x = json!(n * k);
+                }
+            }
+        }
+        if let Some(b) = v.get_mut("Bindings").and_then(Value::as_object_mut) {
+            let wrap = |b: &mut serde_json::Map<String, Value>, key: &str, f: &dyn Fn(&str) -> String| {
+                if let Some(e) = b.get_mut(key).and_then(|x| x["Formula"]["Expression"].as_str().map(String::from)) {
+                    b[key]["Formula"]["Expression"] = json!(f(&format!("(function() {{ {e} }})()")));
+                }
+            };
+            wrap(b, "Left", &|e| format!("var v = {e}; if (v < -50) return -1000; return {} + (v - {}) * {kx};", dst[0], src[0]));
+            wrap(b, "Top", &|e| format!("var v = {e}; if (v < -50) return -1000; return {} + (v - {}) * {ky};", dst[1], src[1]));
+            wrap(b, "Width", &|e| format!("return {e} * {kx};"));
+            wrap(b, "Height", &|e| format!("return {e} * {ky};"));
+            wrap(b, "FontSize", &|e| format!("return {e} * {font};"));
+        }
+    }
+    items
+        .into_iter()
+        .map(|mut v| {
+            walk(&mut v, src, dst, kx, ky, k, font);
+            v
+        })
+        .collect()
+}
+
+/// The main page on a screen `w` by `h` (one of `SIZES`): its parts laid out for it. No other
+/// pages here: they are on the 1280 x 400 dashboard.
+pub fn compact(w: f64, h: f64) -> Vec<Value> {
+    let portrait = h > w;
+    // Where each part goes: the revs, the gear box, the boxes (None: not shown), the chips.
+    let gear_src = [470.0, 80.0, 340.0, 264.0];
+    let (top_dst, top_font, gear_dst, left_dst, right_dst, chips): Layout = if portrait {
+        // Revs; the gear box; the two boxes one above the other; the chips in two rows.
+        (
+            [0.0, 0.0, w, 66.0],
+            0.62,
+            [104.0, 70.0, 272.0, 211.2],
+            [35.0, 285.0, 410.0, 244.0],
+            Some([35.0, 533.0, 410.0, 244.0]),
+            ([10.0, 783.0], 33.0, 0.75, 4.0),
+        )
+    } else {
+        // Revs; the left box beside the gear box; the chips in two rows.
+        ([0.0, 0.0, w, 64.0], 0.7, [427.0, 68.0, 363.0, 282.0], [10.0, 87.0, 410.0, 244.0], None, ([10.0, 356.0], 56.0, 1.1, 6.0))
+    };
+    let main = "true";
+    let mut items = vec![];
+    // The accent's glow behind the chips.
+    let glow_y = chips.0[1] - 10.0;
+    items.push(bind(
+        blur(rc("AccentGlow", [w * 0.2, glow_y, w * 0.6, (h - glow_y).min(140.0)], "#30A855F7"), 60.0 * w / W),
+        "BackgroundColor",
+        format!("return {};", accent("30")),
+    ));
+    let mut top_items = vec![];
+    top(&mut top_items);
+    items.extend(fit(top_items, [0.0, 0.0, W, 96.0], top_dst, top_font));
+    // The boxes: frame, views and the tap.
+    for (side, dst) in [("Left", Some(left_dst)), ("Right", right_dst)] {
+        let Some(dst) = dst else { continue };
+        let b = if side == "Left" { BOX_L } else { BOX_R };
+        let mut f = vec![];
+        frame(&mut f, &format!("Box{}", &side[..1]), b, 14.0);
+        items.extend(fit(f, b, dst, 1.0));
+        items.extend(fit(side_layers(side, main), b, dst, 1.0));
+    }
+    let font = gear_dst[2] / gear_src[2];
+    items.extend(fit(gear_layers_when(main), gear_src, gear_dst, font));
+    items.extend(fit(gear_over(), gear_src, gear_dst, font));
+    for (side, dst) in [("Left", Some(left_dst)), ("Right", right_dst)] {
+        if let Some(dst) = dst {
+            let b = if side == "Left" { BOX_L } else { BOX_R };
+            items.extend(fit(vec![tap(&format!("Tap{side}"), b, &format!("dash{side}Next"))], b, dst, 1.0));
+        }
+    }
+    // The chips, four to a row.
+    let mut all = vec![];
+    bottom(&mut all);
+    let (gap, ch, cfont, rgap) = (6.0, chips.1, chips.2, chips.3);
+    let cw = (w - 2.0 * chips.0[0] - 3.0 * gap) / 4.0;
+    let (y, cw0, last) = (346.0, 138.0, W - 40.0 - 7.0 * (138.0 + 9.0));
+    for k in 0..crate::topics::SimhubDashChips::N {
+        let src = [20.0 + k as f64 * (cw0 + 9.0), y, if k == 7 { last } else { cw0 }, 44.0];
+        let dst = [chips.0[0] + (k % 4) as f64 * (cw + gap), chips.0[1] + (k / 4) as f64 * (ch + rgap), cw, ch];
+        let name = format!("Chip{k}");
+        let mine: Vec<Value> = all
+            .iter()
+            .filter(|v| v["Name"].as_str().is_some_and(|n| n.starts_with(&name) && !n[name.len()..].starts_with(char::is_numeric)))
+            .cloned()
+            .collect();
+        items.extend(fit(mine, src, dst, cfont));
+    }
+    items
 }

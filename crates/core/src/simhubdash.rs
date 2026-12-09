@@ -1384,6 +1384,11 @@ fn pit_items() -> Vec<Value> {
 
 /// A dashboard file (.djson) round its pages: (name, id, items).
 fn wrap(id: &str, pages: Vec<(&str, &str, Vec<Value>)>, meta: Value, images: Value) -> Value {
+    wrap_sized(id, pages, meta, images, W, H)
+}
+
+/// The same for a screen `w` by `h`.
+fn wrap_sized(id: &str, pages: Vec<(&str, &str, Vec<Value>)>, meta: Value, images: Value, w: f64, h: f64) -> Value {
     let screens: Vec<Value> = pages
         .into_iter()
         .map(|(name, screen_id, items)| {
@@ -1412,8 +1417,8 @@ fn wrap(id: &str, pages: Vec<(&str, &str, Vec<Value>)>, meta: Value, images: Val
         "DashboardDebugManager": {},
         "Version": 2,
         "Id": id,
-        "BaseHeight": H,
-        "BaseWidth": W,
+        "BaseHeight": h,
+        "BaseWidth": w,
         "BackgroundColor": BG,
         "Screens": screens,
         "SnapToGrid": true,
@@ -1436,6 +1441,10 @@ fn wrap(id: &str, pages: Vec<(&str, &str, Vec<Value>)>, meta: Value, images: Val
 }
 
 fn meta(title: &str, description: &str, screens: usize) -> Value {
+    meta_sized(title, description, screens, W, H)
+}
+
+fn meta_sized(title: &str, description: &str, screens: usize, w: f64, h: f64) -> Value {
     let all: Vec<usize> = (0..screens).collect();
     json!({
         "ScreenCount": screens as f64,
@@ -1448,8 +1457,8 @@ fn meta(title: &str, description: &str, screens: usize) -> Value {
         "EnableOnDashboardMessaging": true,
         "PitScreensIndexs": [],
         "SimHubVersion": "9.10.15",
-        "Width": W,
-        "Height": H,
+        "Width": w,
+        "Height": h,
         "Title": title,
         "Author": "Apex Labs",
         "Category": "Apex Overlays",
@@ -1465,6 +1474,32 @@ pub const RACE_RESSOURCES: &[u8] = include_bytes!("../../../data/simhub/race.res
 
 /// A dashboard: (name, .djson, .djson.metadata, preview picture, its pictures' zip).
 pub type Dashboard = (&'static str, Value, Value, &'static [u8], Option<&'static [u8]>);
+
+/// The race dashboard's main page for another screen size (`racemain::SIZES[k]`), its own
+/// dashboard ("Apex Overlays Race 800x480"...).
+fn race_sized(k: usize, id: &str, screen: &str, png: &'static [u8]) -> Dashboard {
+    let (w, h) = racemain::SIZES[k];
+    let name = RACE_SIZED[k];
+    let meta = meta_sized(
+        name,
+        &format!(
+            "The race dashboard's main page for a {w} x {h} screen{}: shift lights and a rev bar in the car's own range, the gear box with the ignition and the pit limiter, {}, the car's settings and conditions in two rows, and a background that lights up for flags. Needs the Apex Overlays plugin.",
+            if h > w { " on its side (portrait)" } else { "" },
+            if h > w { "two boxes one above the other" } else { "a box beside it" }
+        ),
+        1,
+        w,
+        h,
+    );
+    let mut items = vec![rect("Background", 0.0, 0.0, w, h, 0.0, racemain::BG, None)];
+    items.extend(racemain::signals_sized(w, h));
+    items.extend(racemain::compact(w, h));
+    let d = wrap_sized(id, vec![("Race", screen, items)], meta.clone(), serde_json::from_str(RACE_IMAGES).unwrap_or_else(|_| json!([])), w, h);
+    (name, d, meta, png, Some(RACE_RESSOURCES))
+}
+
+/// The race dashboard's other sizes, by name (as `racemain::SIZES`).
+pub const RACE_SIZED: [&str; 2] = ["Apex Overlays Race 800x480", "Apex Overlays Race 480x854"];
 
 /// Every dashboard.
 pub fn dashboards() -> Vec<Dashboard> {
@@ -1494,6 +1529,8 @@ pub fn dashboards() -> Vec<Dashboard> {
             include_bytes!("../../../data/simhub/race.png"),
             Some(RACE_RESSOURCES),
         ),
+        race_sized(0, "4c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f", "6d7e8f90-a1b2-4c3d-9e4f-5a6b7c8d9e0f", include_bytes!("../../../data/simhub/race-800x480.png")),
+        race_sized(1, "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d", "1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b", include_bytes!("../../../data/simhub/race-480x854.png")),
     ]
 }
 
@@ -1573,7 +1610,8 @@ mod tests {
                     let (l, t, w, h) = (i["Left"].as_f64().unwrap(), i["Top"].as_f64().unwrap(), i["Width"].as_f64().unwrap(), i["Height"].as_f64().unwrap());
                     // Glows reach a little past what they surround.
                     let slack = if i["Name"].as_str().unwrap().contains("Glow") { 10.0 } else { 0.0 };
-                    assert!(l >= -slack && t >= -slack && l + w <= W + slack && t + h <= H + slack, "{name}: {}", i["Name"]);
+                    let (dw, dh) = (d["BaseWidth"].as_f64().unwrap(), d["BaseHeight"].as_f64().unwrap());
+                    assert!(l >= -slack && t >= -slack && l + w <= dw + slack && t + h <= dh + slack, "{name}: {}", i["Name"]);
                 }
             }
         }
