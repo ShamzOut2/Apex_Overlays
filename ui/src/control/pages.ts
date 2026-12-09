@@ -2111,7 +2111,7 @@ function simhubCard(): HTMLElement {
     h(
       'p',
       'dim small',
-      'With it come two dashboards for Dash Studio, 1280 × 400 for a wheel or dash screen: “Apex Overlays Pit Stop” (set up your stop with a button for each change, see what is set and what the last press did) and “Apex Overlays Race” (shift lights, gear, speed, delta, position, the cars ahead and behind, lap times and fuel).',
+      'With it come two dashboards for Dash Studio, 1280 × 400 for a wheel or dash screen: “Apex Overlays Pit Stop” (set up your stop with a button for each change, see what is set and what the last press did) and “Apex Overlays Race” (a main page with revs, the gear and laps left, and a dock to Drive, Relative, Standings, Map, Car, Tyres and Strategy).',
     ),
     h('p', 'dim small', 'It is made on this PC for the SimHub you have. Windows asks once for permission to put it in SimHub’s folder; then start SimHub and say yes to the new plugin. Install it again after adding layouts or overlays, to give them actions too.'),
     st,

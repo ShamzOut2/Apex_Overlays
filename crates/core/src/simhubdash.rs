@@ -240,9 +240,11 @@ fn setting(name: &str, d: usize) -> String {
 // ---------------------------------------------------------------------------------------
 // The race dashboard.
 
-const PAGES: [&str; 4] = ["DRIVE", "CAR", "TYRES", "STRATEGY"];
+/// The race dashboard's pages (one screen, a layer each; the plugin keeps which is shown and
+/// its `Page.<id>` actions show one).
+pub const PAGE_IDS: [&str; 8] = ["MAIN", "DRIVE", "RELATIVE", "STANDINGS", "MAP", "CAR", "TYRES", "STRATEGY"];
 /// The page key, bottom right on every page: a tap goes to the next page.
-const NAV: [f64; 4] = [1140.0, 342.0, 116.0, 48.0];
+const NAV: [f64; 4] = [1132.0, 342.0, 124.0, 48.0];
 /// Thin lines between the parts of a page.
 const DIVIDER: &str = "#FF1C2129";
 /// The three columns of a page: left, middle, right (left edge, width).
@@ -275,12 +277,10 @@ fn field(
     items.push(text(&format!("{name}Value"), l, t + 16.0, w, size * 1.15, size, "Bold", color, align, "", Some(value), color_js));
 }
 
-/// What every race page has: shift lights along the top, the flag under them, the line over
-/// the bottom row and the page key.
-fn race_frame(items: &mut Vec<Value>, page: usize) {
+/// The top of the race dashboard, over every page: shift lights from the app's revs and the
+/// car's shift point (green, yellow, red, all blue at the shift point) and the flag under them.
+fn race_top(items: &mut Vec<Value>) {
     items.push(rect("Background", 0.0, 0.0, W, H, 0.0, BG, None));
-    // Shift lights from the app's revs and the car's shift point: green, yellow, red, all
-    // blue at the shift point.
     let rpm = format!(
         "var r = {} || 0; var red = {} || 8000; var sh = {} || red * 0.97; var f = r / sh;",
         prop("Car.Rpm"),
@@ -309,7 +309,6 @@ fn race_frame(items: &mut Vec<Value>, page: usize) {
             Some(format!("{rpm} if (f >= 1) return '{BLUE}'; return f >= {at:.4} ? '{color}' : '#FF15181E';")),
         ));
     }
-    // The flag out: a line across under the lights.
     let flag = format!(
         "if ({}) return '#FFFACC15'; if ({}) return '{BLUE}'; if ({}) return '#FFFFFFFF'; if ({}) return '#FFB0B8C4'; return '#00000000';",
         core("Flag_Yellow"),
@@ -318,14 +317,21 @@ fn race_frame(items: &mut Vec<Value>, page: usize) {
         core("Flag_Checkered")
     );
     items.push(rect("Flag", 0.0, 24.0, W, 3.0, 0.0, "#00000000", Some(flag)));
+}
+
+/// A key that shows a page (`page` one of `PAGE_IDS`): the plugin keeps which one is shown.
+fn page_key(items: &mut Vec<Value>, name: &str, r: [f64; 4], label: &str, page: &str, color: &str) {
+    items.push(rect(&format!("{name}Cell"), r[0], r[1], r[2], r[3], (r[3] / 2.0).min(24.0), KEY, None));
+    items.push(text(&format!("{name}Label"), r[0], r[1], r[2], r[3], 18.0, "Bold", color, 1, label, None, None));
+    let mut b = tap(name, r, "");
+    b["TriggerAction"] = json!(format!("ApexOverlays.Page.{page}"));
+    items.push(b);
+}
+
+/// What every page but the main one has: the line over the bottom row and the key home.
+fn race_frame(items: &mut Vec<Value>) {
     line(items, "BottomLine", 32.0, 328.0, W - 64.0, 1.5);
-    // The page key.
-    let [l, t, w, h] = NAV;
-    items.push(rect("PageCell", l, t, w, h, h / 2.0, KEY, None));
-    items.push(text("PageName", l, t, w, h, 18.0, "Bold", TEXT, 1, &format!("{} ›", PAGES[(page + 1) % PAGES.len()]), None, None));
-    let mut next = tap("NextPage", NAV, "");
-    next["Behavior"] = json!({ "$type": "SimHub.Plugins.OutputPlugins.GraphicalDash.Behaviors.Buttons.NextScreenBehavior, SimHub.Plugins" });
-    items.push(next);
+    page_key(items, "Home", NAV, "‹  MAIN", "MAIN", TEXT);
 }
 
 /// The row along the bottom, left of the page key.
@@ -353,7 +359,7 @@ fn worse_better(v: &str) -> String {
 /// fuel right, the car's settings along the bottom.
 fn race_drive() -> Vec<Value> {
     let mut items = vec![];
-    race_frame(&mut items, 0);
+    race_frame(&mut items);
     column_lines(&mut items);
     let (l, lw) = COL_L;
     let (r, rw) = COL_R;
@@ -488,10 +494,449 @@ fn race_drive() -> Vec<Value> {
     items
 }
 
+/// The main page: what you need to drive. The gear in the middle, inside a ring in the engine's
+/// colour (green running, grey off, red stalled, amber pit limiter; a tap on it is the
+/// ignition), revs to its left with a bar over the top, speed to its right, laps left under
+/// it, and a dock of the other pages either side.
+fn race_main() -> Vec<Value> {
+    let mut items = vec![];
+    // The docks.
+    let left = ["DRIVE", "RELATIVE", "STANDINGS", "MAP"];
+    let right = ["CAR", "TYRES", "STRATEGY"];
+    for (side, pages, x) in [("L", &left[..], 24.0), ("R", &right[..], 1076.0)] {
+        let n = pages.len() as f64;
+        let h = (360.0 - GAP * 2.0 * (n - 1.0)) / n;
+        for (k, p) in pages.iter().enumerate() {
+            page_key(&mut items, &format!("Dock{side}{k}"), [x, 34.0 + k as f64 * (h + GAP * 2.0), 180.0, h], p, p, DIM);
+        }
+    }
+    // Revs: a bar across the top of the middle, the figure to the left of the gear.
+    let (bx, bw) = (232.0, 816.0);
+    let zone = format!(
+        "var r = {} || 0; var red = {} || 8000; var sh = {} || red * 0.97; var f = r / sh;",
+        prop("Car.Rpm"),
+        prop("Car.RedlineRpm"),
+        prop("Car.ShiftRpm")
+    );
+    items.push(rect("RpmTrack", bx, 40.0, bw, 10.0, 5.0, "#FF15181E", None));
+    let mut bar = rect(
+        "RpmBar",
+        bx,
+        40.0,
+        bw,
+        10.0,
+        5.0,
+        "#FF22C55E",
+        Some(format!("{zone} return f >= 1 ? '{BLUE}' : f >= 0.94 ? '#FFEF4444' : f >= 0.86 ? '#FFFACC15' : '#FF22C55E';")),
+    );
+    bar["Bindings"]["Width"] =
+        js(format!("var r = {} || 0, red = {} || 8000; return Math.max(0, Math.min(1, r / red)) * {bw};", prop("Car.Rpm"), prop("Car.RedlineRpm")));
+    items.push(bar);
+    field(
+        &mut items,
+        "Rpm",
+        232.0,
+        128.0,
+        268.0,
+        0,
+        "RPM",
+        None,
+        format!("var r = {}; return r == null ? '—' : String(Math.round(r));", prop("Car.Rpm")),
+        64.0,
+        TEXT,
+        None,
+    );
+    field(
+        &mut items,
+        "Speed",
+        780.0,
+        128.0,
+        268.0,
+        2,
+        "",
+        Some(format!("return {} ? 'MPH' : 'KM/H';", prop("Imperial"))),
+        format!(
+            "var k = {}, m = {}; if (k == null) return '—'; return {} ? String(Math.round(m)) : String(Math.round(k));",
+            prop("Car.SpeedKmh"),
+            prop("Car.SpeedMph"),
+            prop("Imperial")
+        ),
+        64.0,
+        TEXT,
+        None,
+    );
+    // The gear inside the engine's ring.
+    let (stalled, running, limiter) = (prop("Engine.Stalled"), prop("Engine.Running"), prop("Engine.PitLimiter"));
+    let ring = [530.0, 62.0, 220.0, 220.0];
+    items.push(rect(
+        "Ring",
+        ring[0],
+        ring[1],
+        ring[2],
+        ring[3],
+        110.0,
+        "#FF2A2F38",
+        Some(format!("if ({stalled}) return '#FFEF4444'; if (!{running}) return '#FF2A2F38'; if ({limiter}) return '{AMBER}'; return '#FF22C55E';")),
+    ));
+    items.push(rect("RingInside", ring[0] + 8.0, ring[1] + 8.0, ring[2] - 16.0, ring[3] - 16.0, 102.0, BG, None));
+    items.push(text(
+        "Gear",
+        ring[0],
+        ring[1] + 4.0,
+        ring[2],
+        ring[3] - 40.0,
+        150.0,
+        "Bold",
+        TEXT,
+        1,
+        "",
+        Some(format!("var g = {}; if (g == null) return '–'; return g < 0 ? 'R' : g == 0 ? 'N' : String(g);", prop("Car.Gear"))),
+        Some(format!("{zone} return f >= 1 ? '#FF7FB2FF' : '{TEXT}';")),
+    ));
+    items.push(text(
+        "EngineState",
+        ring[0],
+        ring[1] + ring[3] - 52.0,
+        ring[2],
+        24.0,
+        15.0,
+        "Bold",
+        DIM,
+        1,
+        "",
+        Some(format!("if ({stalled}) return 'STALLED'; if (!{running}) return 'IGNITION'; if ({limiter}) return 'PIT LIMITER'; return 'RUNNING';")),
+        Some(format!("if ({stalled}) return '#FFFF6B7F'; if (!{running}) return '{DIM}'; if ({limiter}) return '{AMBER}'; return '{GOOD_TEXT}';")),
+    ));
+    // A tap on the ring: the ignition (iRacing's I key by default).
+    let mut ign = tap("Ignition", ring, "");
+    ign["SimulateKey"] = json!(true);
+    ign["SimulatedKey"] = json!(73);
+    items.push(ign);
+    // Laps left, under the gear.
+    field(
+        &mut items,
+        "LapsLeft",
+        232.0,
+        292.0,
+        816.0,
+        1,
+        "",
+        Some(format!("var l = {}; return l != null ? 'LAPS LEFT' : 'LAPS LEFT (ESTIMATED)';", prop("Session.LapsLeft"))),
+        format!(
+            "var l = {}, e = {}; if (l != null) return String(l); if (e == null) return '—'; return String(Math.ceil(e));",
+            prop("Session.LapsLeft"),
+            prop("Session.EstLapsLeft")
+        ),
+        54.0,
+        TEXT,
+        None,
+    );
+    items
+}
+
+/// A page as a layer, shown while the plugin's page is `id`; its items' names prefixed with
+/// it (one screen holds them all).
+fn layer(id: &str, items: Vec<Value>) -> Value {
+    let items: Vec<Value> = items
+        .into_iter()
+        .map(|mut i| {
+            let n = i["Name"].as_str().unwrap_or_default().to_string();
+            i["Name"] = json!(format!("{id}.{n}"));
+            i
+        })
+        .collect();
+    let shown =
+        if id == "MAIN" { format!("var p = {}; return !p || p == 'MAIN';", prop("Dash.Page")) } else { format!("return {} == '{id}';", prop("Dash.Page")) };
+    json!({
+        "$type": "SimHub.Plugins.OutputPlugins.GraphicalDash.Models.Layer, SimHub.Plugins",
+        "Group": false,
+        "Repetitions": 0,
+        "Childrens": items,
+        "Visible": id == "MAIN",
+        "BlinkPhasisInverted": false,
+        "Name": format!("Page {id}"),
+        "RenderingSkip": 0,
+        "MinimumRefreshIntervalMS": 0.0,
+        "Bindings": { "Visible": js(shown) },
+    })
+}
+
+/// The race dashboard's one screen: the top over every page, then a layer for each.
+fn race_items() -> Vec<Value> {
+    let mut items = vec![];
+    race_top(&mut items);
+    let pages: [(&str, Vec<Value>); 8] = [
+        ("MAIN", race_main()),
+        ("DRIVE", race_drive()),
+        ("RELATIVE", race_relative()),
+        ("STANDINGS", race_standings()),
+        ("MAP", race_map()),
+        ("CAR", race_car()),
+        ("TYRES", race_tyres()),
+        ("STRATEGY", race_strategy()),
+    ];
+    for (id, page) in pages {
+        items.push(layer(id, page));
+    }
+    items
+}
+
+/// JavaScript: a class colour from the app ("#rrggbb") as SimHub's "#AARRGGBB", or `none`.
+fn class_color(v: &str, none: &str) -> String {
+    format!("var c = {v}; return (c && String(c).length == 7) ? '#FF' + String(c).slice(1) : '{none}';")
+}
+
+/// Page 2, the relative: three cars ahead of you on track, you, three behind; a car a lap
+/// ahead in red, a lap behind in blue.
+fn race_relative() -> Vec<Value> {
+    let mut items = vec![];
+    race_frame(&mut items);
+    let cols: [(&str, f64, f64, i32); 5] =
+        [("POS", 52.0, 60.0, 0), ("#", 124.0, 80.0, 0), ("DRIVER", 214.0, 560.0, 0), ("RATING", 790.0, 220.0, 0), ("GAP", 1020.0, 228.0, 2)];
+    for (label, x, w, align) in cols {
+        items.push(text(&format!("RelHead{}", label.replace('#', "No")), x, 30.0, w, 18.0, 13.0, "SemiBold", LABEL, align, label, None, None));
+    }
+    let n = super::topics::EXTERNAL_RELATIVE;
+    for (row, k) in (-n..=n).rev().enumerate() {
+        let p = |f: &str| prop(&format!("Rel.{k}.{f}"));
+        let t = 50.0 + row as f64 * 39.0;
+        let name = format!("Rel{row}");
+        let me = p("Me");
+        items.push(rect(&format!("{name}Bg"), 32.0, t, W - 64.0, 36.0, 6.0, "#00000000", Some(format!("return {me} ? '#FF1A1F28' : '#00000000';"))));
+        items.push(rect(&format!("{name}Class"), 32.0, t + 6.0, 5.0, 24.0, 2.5, "#00000000", Some(class_color(&p("ClassColor"), "#00000000"))));
+        let color =
+            format!("if ({me}) return '{AMBER}'; var d = {}; if (d > 0) return '#FFFF8A8A'; if (d < 0) return '#FF7FB2FF'; return '{TEXT}';", p("LapDiff"));
+        let cells: [(&str, String, f64, f64, i32); 5] = [
+            ("Pos", format!("var v = {}; return v ? 'P' + v : '';", p("Pos")), 52.0, 60.0, 0),
+            ("No", format!("var v = {}; return v ? '#' + v : '';", p("Number")), 124.0, 80.0, 0),
+            (
+                "Name",
+                format!("var v = {}; var pit = {}; return v ? String(v).toUpperCase() + (pit ? '   PIT' : '') : '';", p("Name"), p("InPit")),
+                214.0,
+                560.0,
+                0,
+            ),
+            (
+                "Rating",
+                format!(
+                    "var i = {}, l = {}; var a = []; if (l) a.push(String(l)); if (i) a.push((i / 1000).toFixed(1) + 'K'); return a.join('  ·  ');",
+                    p("IRating"),
+                    p("License")
+                ),
+                790.0,
+                220.0,
+                0,
+            ),
+            ("Gap", format!("var g = {}; if (g == null || {me}) return ''; return Math.abs(g).toFixed(1);", p("Gap")), 1020.0, 228.0, 2),
+        ];
+        for (f, v, x, w, align) in cells {
+            let c = if f == "Rating" { None } else { Some(color.clone()) };
+            items.push(text(&format!("{name}{f}"), x, t, w, 36.0, 24.0, "Bold", if f == "Rating" { DIM } else { TEXT }, align, "", Some(v), c));
+        }
+    }
+    bottom_row(
+        &mut items,
+        vec![
+            ("YOUR RATING", format!("var i = {}; return i ? (i / 1000).toFixed(2) + 'K' : '—';", prop("Rel.0.IRating"))),
+            ("LICENCE", format!("var l = {}; return l ? String(l) : '—';", prop("Rel.0.License"))),
+            ("INCIDENTS", format!("var v = {}; return v == null ? '—' : v + 'x';", prop("Incidents"))),
+        ],
+    );
+    items
+}
+
+/// Page 3, the standings of your class: the top of it, or the leaders and the cars round you.
+fn race_standings() -> Vec<Value> {
+    let mut items = vec![];
+    race_frame(&mut items);
+    let cols: [(&str, f64, f64, i32); 7] = [
+        ("POS", 32.0, 50.0, 2),
+        ("#", 100.0, 70.0, 0),
+        ("DRIVER", 180.0, 450.0, 0),
+        ("GAP", 640.0, 150.0, 2),
+        ("INTERVAL", 800.0, 150.0, 2),
+        ("LAST LAP", 960.0, 160.0, 2),
+        ("STOPS", 1130.0, 118.0, 2),
+    ];
+    for (label, x, w, align) in cols {
+        items.push(text(&format!("StdHead{}", label.replace(['#', ' '], "No")), x, 30.0, w, 18.0, 13.0, "SemiBold", LABEL, align, label, None, None));
+    }
+    for k in 1..=super::topics::EXTERNAL_STANDINGS {
+        let p = |f: &str| prop(&format!("Std.{k}.{f}"));
+        let t = 50.0 + (k - 1) as f64 * 30.0;
+        let name = format!("Std{k}");
+        let me = p("Me");
+        items.push(rect(&format!("{name}Bg"), 24.0, t + 1.0, W - 48.0, 28.0, 6.0, "#00000000", Some(format!("return {me} ? '#FF1A1F28' : '#00000000';"))));
+        let color = format!("return {me} ? '{AMBER}' : '{TEXT}';");
+        let gap = |f: &str| format!("var g = {}; if (g == null) return ''; return typeof g == 'string' ? g : g.toFixed(1);", p(f));
+        let cells: [(&str, String, f64, f64, i32, Option<String>); 7] = [
+            ("Pos", format!("var v = {}; return v ? String(v) : '';", p("Pos")), 32.0, 50.0, 2, Some(color.clone())),
+            ("No", format!("var v = {}; return v ? '#' + v : '';", p("Number")), 100.0, 70.0, 0, None),
+            ("Name", format!("var v = {}; return v ? String(v).toUpperCase() : '';", p("Name")), 180.0, 450.0, 0, Some(color.clone())),
+            ("Gap", gap("Gap"), 640.0, 150.0, 2, None),
+            ("Int", gap("Interval"), 800.0, 150.0, 2, None),
+            ("Last", laptime(&p("Last")), 960.0, 160.0, 2, Some(format!("return {} ? '{PURPLE}' : '{TEXT}';", p("ClassBest")))),
+            (
+                "Stops",
+                format!("if ({}) return 'PIT'; var v = {}; return v == null ? '' : String(v);", p("InPit"), p("Stops")),
+                1130.0,
+                118.0,
+                2,
+                Some(format!("return {} ? '{AMBER}' : '{DIM}';", p("InPit"))),
+            ),
+        ];
+        for (f, v, x, w, align, c) in cells {
+            items.push(text(
+                &format!("{name}{f}"),
+                x,
+                t,
+                w,
+                30.0,
+                21.0,
+                "SemiBold",
+                if f == "No" { DIM } else { TEXT },
+                align,
+                "",
+                Some(v.replace("return '—';", "return '';").replace("? '—'", "? ''")),
+                c,
+            ));
+        }
+    }
+    bottom_row(
+        &mut items,
+        vec![
+            ("CLASS", format!("var c = {}; return c ? String(c).toUpperCase() : '—';", prop("Std.Class"))),
+            ("CARS", num(&prop("Std.Cars"), 0)),
+            ("SOF", format!("var v = {}; return v ? (v / 1000).toFixed(2) + 'K' : '—';", prop("Std.Sof"))),
+            ("CLASS BEST", laptime(&prop("Std.ClassBest"))),
+        ],
+    );
+    items
+}
+
+/// Page 4, the track map: the outline, every car on it in its class colour, you in white.
+fn race_map() -> Vec<Value> {
+    let mut items = vec![];
+    race_frame(&mut items);
+    // The map's box: the shape the outline is fitted to (`topics::EXTERNAL_MAP_ASPECT`).
+    let (bw, bh) = (620.0, 280.0);
+    let (bx, by) = ((W - bw) / 2.0, 38.0);
+    let place = |x: &str, y: &str, size: f64| {
+        (
+            js(format!("var v = {x}; return v == null ? -100 : {bx} + v * {bw} - {};", size / 2.0)),
+            js(format!("var v = {y}; return v == null ? -100 : {by} + v * {bh} - {};", size / 2.0)),
+        )
+    };
+    for i in 0..super::topics::EXTERNAL_MAP_POINTS {
+        let mut d = rect(&format!("Outline{i}"), bx, by, 7.0, 7.0, 3.5, "#FF2E343E", None);
+        let (l, t) = place(&prop(&format!("Map.X{i}")), &prop(&format!("Map.Y{i}")), 7.0);
+        d["Bindings"] = json!({ "Left": l, "Top": t });
+        items.push(d);
+    }
+    for k in 0..super::topics::EXTERNAL_MAP_CARS {
+        let p = |f: &str| prop(&format!("Map.C{k}.{f}"));
+        let mut d = rect(&format!("Car{k}"), bx, by, 14.0, 14.0, 7.0, DIM, None);
+        let (l, t) = place(&p("X"), &p("Y"), 14.0);
+        let color = format!(
+            "var c = {}; var a = {} ? '66' : 'FF'; return (c && String(c).length == 7) ? '#' + a + String(c).slice(1) : '#' + a + 'A3ACBA';",
+            p("Color"),
+            p("InPit")
+        );
+        d["Bindings"] = json!({ "Left": l, "Top": t, "BackgroundColor": js(color) });
+        items.push(d);
+    }
+    // You: white, bigger, on top.
+    let mut me = rect("MapMe", bx, by, 22.0, 22.0, 11.0, "#FFFFFFFF", None);
+    let (l, t) = place(&prop("Map.Me.X"), &prop("Map.Me.Y"), 22.0);
+    me["Bindings"] = json!({ "Left": l, "Top": t });
+    items.push(me);
+    items.push(text(
+        "MapWait",
+        bx,
+        by,
+        bw,
+        bh,
+        22.0,
+        "SemiBold",
+        LABEL,
+        1,
+        "",
+        Some(format!("return {} ? '' : 'THE MAP SHOWS ONCE THE TRACK IS KNOWN';", prop("Map.Ready"))),
+        None,
+    ));
+    // Either side: where you are, and the cars round you.
+    field(
+        &mut items,
+        "MapCorner",
+        32.0,
+        38.0,
+        260.0,
+        0,
+        "CORNER",
+        None,
+        format!("var c = {}; return c ? String(c).toUpperCase() : '—';", prop("Track.Corner")),
+        34.0,
+        TEXT,
+        None,
+    );
+    field(
+        &mut items,
+        "MapPct",
+        32.0,
+        118.0,
+        260.0,
+        0,
+        "LAP",
+        None,
+        format!("var p = {}; return p == null ? '—' : Math.round(p * 100) + '%';", prop("Track.LapPct")),
+        34.0,
+        TEXT,
+        None,
+    );
+    field(
+        &mut items,
+        "MapPos",
+        32.0,
+        198.0,
+        260.0,
+        0,
+        "POSITION",
+        None,
+        format!("var p = {}; return p ? 'P' + p : '—';", prop("ClassPosition")),
+        34.0,
+        TEXT,
+        None,
+    );
+    for (k, (side, sign)) in [("Ahead", "−"), ("Behind", "+")].iter().enumerate() {
+        field(
+            &mut items,
+            &format!("Map{side}"),
+            988.0,
+            38.0 + k as f64 * 100.0,
+            260.0,
+            2,
+            "",
+            Some(format!("var n = {}; return '{}' + (n ? ' · ' + String(n).toUpperCase() : '');", prop(&format!("Gap.{side}Name")), side.to_uppercase())),
+            format!("var g = {}; return g == null ? '—' : '{sign}' + g.toFixed(1);", prop(&format!("Gap.{side}"))),
+            34.0,
+            TEXT,
+            None,
+        );
+    }
+    bottom_row(
+        &mut items,
+        vec![
+            ("TRACK", format!("var n = {}; return n ? String(n).toUpperCase() : '—';", prop("Track.Name"))),
+            ("LENGTH", format!("var v = {}; return v == null ? '—' : v.toFixed(2) + ' KM';", prop("Track.LengthKm"))),
+        ],
+    );
+    items
+}
+
 /// Page 2, the car: its settings, the engine with ignition and starter, warnings, pedals.
 fn race_car() -> Vec<Value> {
     let mut items = vec![];
-    race_frame(&mut items, 1);
+    race_frame(&mut items);
     // Left: the settings, two rows of four.
     let settings = [
         ("BRAKE BIAS", setting("Car.BrakeBias", 1)),
@@ -606,7 +1051,7 @@ fn race_car() -> Vec<Value> {
 /// wear and brake; the compound and the conditions in the middle.
 fn race_tyres() -> Vec<Value> {
     let mut items = vec![];
-    race_frame(&mut items, 2);
+    race_frame(&mut items);
     column_lines(&mut items);
     line(&mut items, "TyreRuleL", COL_L.0, 172.0, COL_L.1, 1.5);
     line(&mut items, "TyreRuleR", COL_R.0, 172.0, COL_R.1, 1.5);
@@ -726,7 +1171,7 @@ fn race_tyres() -> Vec<Value> {
 /// Page 4, strategy: fuel, the finish and the stop.
 fn race_strategy() -> Vec<Value> {
     let mut items = vec![];
-    race_frame(&mut items, 3);
+    race_frame(&mut items);
     column_lines(&mut items);
     let (l, lw) = COL_L;
     let (m, mw) = COL_M;
@@ -1100,8 +1545,8 @@ pub fn dashboards() -> Vec<(&'static str, Value, Value, &'static [u8])> {
     let pit_meta = meta(PIT, "Set up your next iRacing pit stop from a wheel or dash screen: fuel, tyres, pressures, compound, tear-off, fast repair and auto fuel, with the fuel calculator's numbers. Needs the Apex Overlays plugin.", 1);
     let race_meta = meta(
         RACE,
-        "Three pages (tap the tabs for the next): Drive (shift lights, gear, speed, pedals, brake bias / TC / ABS, delta, position, lap times, the cars ahead and behind, fuel), Car (each tyre's temperature, pressure, wear and brake, pedals, settings, engine and weather) and Strategy (fuel in full, the next stop, gaps and the session). Needs the Apex Overlays plugin.",
-        4,
+        "A main page with what you need to drive (shift lights, revs, the gear inside the engine's ring, speed, laps left) and a dock of the other pages either side: Drive, Relative, Standings, Map, Car, Tyres and Strategy. Needs the Apex Overlays plugin.",
+        1,
     );
     vec![
         (
@@ -1112,16 +1557,7 @@ pub fn dashboards() -> Vec<(&'static str, Value, Value, &'static [u8])> {
         ),
         (
             RACE,
-            wrap(
-                "8b2d4e6f-1a3c-4e5d-9f70-2b4c6d8e0f1a",
-                vec![
-                    ("Drive", "c4d5e6f7-8091-4a2b-bc3d-4e5f60718293", race_drive()),
-                    ("Car", "d5e6f708-91a2-4b3c-8d4e-5f6071829304", race_car()),
-                    ("Tyres", "f7081920-b3c4-4d5e-8f60-718293041526", race_tyres()),
-                    ("Strategy", "e6f70819-a2b3-4c4d-9e5f-607182930415", race_strategy()),
-                ],
-                race_meta.clone(),
-            ),
+            wrap("8b2d4e6f-1a3c-4e5d-9f70-2b4c6d8e0f1a", vec![("Race", "c4d5e6f7-8091-4a2b-bc3d-4e5f60718293", race_items())], race_meta.clone()),
             race_meta,
             include_bytes!("../../../data/simhub/race.png"),
         ),
@@ -1150,7 +1586,16 @@ mod tests {
             walk(&d, &mut all);
             let actions: Vec<&str> = all.iter().filter_map(|v| v.get("TriggerAction")?.as_str()).collect();
             for a in actions.iter().filter(|a| **a != "None") {
-                assert!(crate::engine::pitcontrol::is_pit_action(a.strip_prefix("ApexOverlays.").unwrap()), "{a}");
+                let id = a.strip_prefix("ApexOverlays.").unwrap();
+                let page = id.strip_prefix("Page.").is_some_and(|p| PAGE_IDS.contains(&p));
+                assert!(page || crate::engine::pitcontrol::is_pit_action(id), "{a}");
+            }
+            if name == RACE {
+                // Every page can be reached from the main one, and back.
+                for p in &PAGE_IDS[1..] {
+                    assert!(actions.contains(&format!("ApexOverlays.Page.{p}").as_str()), "{p}");
+                }
+                assert!(actions.contains(&"ApexOverlays.Page.MAIN"));
             }
             if name == PIT {
                 // Every pit action has a button (the oval sides aside).
@@ -1160,10 +1605,17 @@ mod tests {
             }
             let text = d.to_string();
             for p in text.split("$prop('ApexOverlays.").skip(1).map(|s| s.split('\'').next().unwrap()) {
-                assert!(props.iter().any(|x| x == p), "{name}: {p}");
+                assert!(p == "Dash.Page" || props.iter().any(|x| x == p), "{name}: {p}");
             }
             for screen in d["Screens"].as_array().unwrap() {
-                let items = screen["Items"].as_array().unwrap();
+                // The items, those inside layers (the race dashboard's pages) too.
+                let mut items: Vec<&Value> = vec![];
+                for i in screen["Items"].as_array().unwrap() {
+                    match i["Childrens"].as_array() {
+                        Some(c) => items.extend(c.iter()),
+                        None => items.push(i),
+                    }
+                }
                 let mut names: Vec<&str> = items.iter().map(|i| i["Name"].as_str().unwrap()).collect();
                 let n = names.len();
                 names.sort();

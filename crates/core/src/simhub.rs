@@ -35,6 +35,7 @@ pub fn plugin_source(actions: &[(String, String)], data_dir: &Path) -> String {
     let props = properties().iter().map(|p| cs_string(p)).collect::<Vec<_>>().join(", ");
     let acts = actions.iter().map(|(id, _)| cs_string(id)).collect::<Vec<_>>().join(", ");
     let port_file = cs_string(&data_dir.join(PORT_FILE).to_string_lossy());
+    let pages = crate::simhubdash::PAGE_IDS.iter().map(|p| cs_string(p)).collect::<Vec<_>>().join(", ");
     format!(
         r#"// Apex Overlays for SimHub. Made by Apex Overlays on this PC; made again from its settings.
 using System;
@@ -55,6 +56,9 @@ namespace ApexOverlaysSimHub
     {{
         static readonly string[] Properties = new string[] {{ {props} }};
         static readonly string[] Actions = new string[] {{ {acts} }};
+        // The race dashboard's pages: the one shown is kept here (Dash.Page), its Page.* actions show one.
+        static readonly string[] Pages = new string[] {{ {pages} }};
+        volatile string page = "MAIN";
         const string PortFile = {port_file};
 
         readonly object gate = new object();
@@ -132,6 +136,14 @@ namespace ApexOverlaysSimHub
                 var id = a;
                 this.AddAction(id, (m, b) => Run(id));
             }}
+            this.AttachDelegate("Dash.Page", () => page);
+            foreach (var pg in Pages)
+            {{
+                var name = pg;
+                this.AddAction("Page." + name, (m, b) => {{ page = name; }});
+            }}
+            this.AddAction("Page.Next", (m, b) => {{ page = Pages[(Array.IndexOf(Pages, page) + 1) % Pages.Length]; }});
+            this.AddAction("Page.Previous", (m, b) => {{ page = Pages[(Array.IndexOf(Pages, page) + Pages.Length - 1) % Pages.Length]; }});
             running = true;
             var t = new Thread(Poll);
             t.IsBackground = true;
