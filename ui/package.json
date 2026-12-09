@@ -2,7 +2,7 @@
   "name": "apex-overlays-ui",
   "private": true,
   "license": "UNLICENSED",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",

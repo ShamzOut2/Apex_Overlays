@@ -5,7 +5,7 @@ members = ["crates/irsdk", "crates/core", "crates/xr-shared", "apps/server", "ap
 default-members = ["crates/irsdk", "crates/core", "crates/xr-shared", "apps/server"]
 
 [workspace.package]
-version = "1.7.0"
+version = "1.8.0"
 edition = "2021"
 # Proprietary: see LICENSE.txt. Not for publishing anywhere.
 license-file = "LICENSE.txt"
