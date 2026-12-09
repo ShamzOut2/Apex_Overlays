@@ -2634,6 +2634,10 @@ fn external_tables(e: &Engine) -> serde_json::Value {
         m.insert(format!("{p}.InPit"), json!(r.map(|r| r.on_pit_road)));
         m.insert(format!("{p}.Gained"), json!(r.and_then(|r| r.positions_gained)));
         m.insert(format!("{p}.Me"), json!(r.map(|r| Some(r.d.idx) == me)));
+        // The class colours (the league's where it sets them): the car's class, and its
+        // secondary class (a Rookie Cup, a Pro-Am trophy) if it has one.
+        m.insert(format!("{p}.ClassColor"), json!(s.map(|s| hex(s.class.color))));
+        m.insert(format!("{p}.Class2Color"), json!(s.and_then(|s| s.class2.as_ref()).map(|c| hex(c.color))));
     }
 
     // Relative: the cars round you on track, nearest first either side.
@@ -2653,6 +2657,7 @@ fn external_tables(e: &Engine) -> serde_json::Value {
         m.insert(format!("{p}.License"), json!(s.map(|s| s.lic.clone()).filter(|v| !v.is_empty())));
         m.insert(format!("{p}.ClassColor"), json!(s.map(|s| hex(s.class.color))));
         m.insert(format!("{p}.LicColor"), json!(s.filter(|s| !s.lic.is_empty()).map(|s| hex(s.lic_color))));
+        m.insert(format!("{p}.Class2Color"), json!(s.and_then(|s| s.class2.as_ref()).map(|c| hex(c.color))));
         m.insert(format!("{p}.InPit"), json!(r.map(|r| r.on_pit_road)));
         m.insert(format!("{p}.Me"), json!(r.map(|r| Some(r.d.idx) == me)));
     }

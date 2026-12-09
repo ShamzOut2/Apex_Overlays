@@ -517,20 +517,36 @@ fn row_bg(items: &mut Vec<Value>, name: &str, x: f64, y: f64, w: f64, k: usize, 
     items.push(bind(rc(&format!("{name}MeBar"), [x - 9.0, y, 3.0, 24.0], "#00000000"), "BackgroundColor", me_c("FF")));
 }
 
-/// A car's number on a light badge (the accent's, white, on your row).
-fn badge(items: &mut Vec<Value>, name: &str, r: [f64; 4], number: &str, me: &str) {
-    let v = bind(
-        radius(rc(&format!("{name}Badge"), r, "#FFD9DCE3"), 3.0),
-        "BackgroundColor",
-        format!("return {me} ? {} : ({number} ? '#FFD9DCE3' : '#00000000');", accent("FF")),
-    );
-    items.push(v);
-    let t = tx(&format!("{name}No"), r, 12.0, "Bold", "#FF111318", 1, "");
+/// A car's number on a badge in its class colour (the league's where it sets one), the number
+/// dark or white to suit; when the car has a secondary class (a Rookie Cup, a Pro-Am trophy),
+/// an accent piece in that class's colour along the badge's right end. `p(f)`: the row's
+/// property `f`.
+fn badge(items: &mut Vec<Value>, name: &str, r: [f64; 4], p: &dyn Fn(&str) -> String) {
+    let [x, y, w, h] = r;
+    let (number, class, class2) = (p("Number"), p("ClassColor"), p("Class2Color"));
+    // JavaScript: "rrggbb" from "#rrggbb", or `none`.
+    let rgb = |v: &str, none: &str| format!("(function(c) {{ return (c && String(c).length == 7) ? String(c).slice(1) : '{none}'; }})({v})");
+    let fill = format!("if (!{number}) return '#00000000'; return '#FF' + {};", rgb(&class, "D9DCE3"));
+    items.push(bind(radius(rc(&format!("{name}Badge"), r, "#FFD9DCE3"), 3.0), "BackgroundColor", fill));
+    // The accent piece: a dark hairline, then the secondary class's colour, its corners round.
+    let piece = 6.0;
+    let has2 = format!("!!{number} && {class2} != null && String({class2}).length == 7");
+    let mut acc = rc(&format!("{name}Class2"), [x + w - piece, y, piece, h], "#00000000");
+    acc["BorderStyle"] = json!({ "RadiusTopLeft": 0.0, "RadiusTopRight": 3.0, "RadiusBottomLeft": 0.0, "RadiusBottomRight": 3.0 });
+    items.push(bind(acc, "BackgroundColor", format!("if (!({has2})) return '#00000000'; return '#FF' + {};", rgb(&class2, "000000"))));
     items.push(bind(
-        bind(t, "Text", format!("var v = {number}; return v ? String(v) : '';")),
-        "TextColor",
-        format!("return {me} ? '#FFFFFFFF' : '#FF111318';"),
+        rc(&format!("{name}Class2Line"), [x + w - piece - 1.0, y, 1.0, h], "#00000000"),
+        "BackgroundColor",
+        format!("return ({has2}) ? '#99000000' : '#00000000';"),
     ));
+    // The number: dark on a light colour, white on a dark one; centred in what the piece leaves.
+    let ink = format!(
+        "var c = {}; var r = parseInt(c.substr(0, 2), 16), g = parseInt(c.substr(2, 2), 16), b = parseInt(c.substr(4, 2), 16); return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#FF111318' : '#FFFFFFFF';",
+        rgb(&class, "D9DCE3")
+    );
+    let t = tx(&format!("{name}No"), r, 12.0, "Bold", "#FF111318", 1, "");
+    let t = bind(bind(t, "Text", format!("var v = {number}; return v ? String(v) : '';")), "TextColor", ink);
+    items.push(bind(t, "Width", format!("return ({has2}) ? {} : {w};", w - piece - 1.0)));
 }
 
 /// JavaScript: "M. Verstraete" from a full name.
@@ -557,9 +573,9 @@ fn standings(items: &mut Vec<Value>, b: [f64; 4]) {
             "Text",
             format!("var v = {}; return v ? String(v) : '';", p("Pos")),
         ));
-        badge(items, &n, [x + 28.0, y + 3.0, 30.0, 18.0], &p("Number"), &me);
+        badge(items, &n, [x + 28.0, y + 3.0, 36.0, 18.0], &p);
         items.push(bind(
-            tx(&format!("{n}Name"), [x + 66.0, y, 160.0, 24.0], 15.0, "Medium", TEXT, 0, ""),
+            tx(&format!("{n}Name"), [x + 72.0, y, 156.0, 24.0], 15.0, "Medium", TEXT, 0, ""),
             "Text",
             format!("return {me} ? 'You' : {};", short_name(&p("Name"))),
         ));
@@ -597,9 +613,9 @@ fn relative(items: &mut Vec<Value>, b: [f64; 4]) {
             format!("var v = {}; return v ? 'P' + v : '';", p("Pos")),
         );
         items.push(bind(pos, "TextColor", ink.clone()));
-        badge(items, &n, [x + 38.0, y + 3.0, 30.0, 18.0], &p("Number"), &me);
+        badge(items, &n, [x + 38.0, y + 3.0, 36.0, 18.0], &p);
         let name = bind(
-            tx(&format!("{n}Name"), [x + 76.0, y, 150.0, 24.0], 15.0, "Medium", TEXT, 0, ""),
+            tx(&format!("{n}Name"), [x + 82.0, y, 146.0, 24.0], 15.0, "Medium", TEXT, 0, ""),
             "Text",
             format!("return {me} ? 'You' : {};", short_name(&p("Name"))),
         );
