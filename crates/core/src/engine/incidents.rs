@@ -45,6 +45,9 @@ pub struct Incident {
     pub session_name: String,
     pub session_time: f64,
     pub involved: Vec<Involved>,
+    /// Where on the lap it happened (your car).
+    #[serde(skip)]
+    pub pct: f32,
     /// Incident counts of the cars involved at the time (for confirming them later).
     #[serde(skip)]
     base: Vec<i32>,
@@ -175,6 +178,7 @@ impl IncidentTracker {
             session_name,
             session_time: t.session_time,
             involved,
+            pct: t.cars.get(t.player_idx as usize).map_or(t.lap_dist_pct, |c| c.pct),
             base,
         });
         let keep = if self.long_race { KEEP_LONG } else { KEEP };

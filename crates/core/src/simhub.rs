@@ -276,7 +276,7 @@ pub fn install(data_dir: &Path, actions: &[(String, String)]) -> Result<String, 
     // The dashboards, made ready beside the plugin.
     let mut files: Vec<(PathBuf, PathBuf)> = vec![(out.clone(), simhub.join(PLUGIN_DLL))];
     let mut dirs: Vec<PathBuf> = vec![];
-    for (dash, d, meta, png) in crate::simhubdash::dashboards() {
+    for (dash, d, meta, png, ressources) in crate::simhubdash::dashboards() {
         let dash_work = work.join(dash);
         std::fs::create_dir_all(&dash_work).map_err(|e| e.to_string())?;
         std::fs::write(dash_work.join(format!("{dash}.djson")), d.to_string()).map_err(|e| e.to_string())?;
@@ -286,15 +286,27 @@ pub fn install(data_dir: &Path, actions: &[(String, String)]) -> Result<String, 
         for f in [format!("{dash}.djson"), format!("{dash}.djson.metadata"), format!("{dash}.djson.png")] {
             files.push((dash_work.join(&f), dash_dest.join(&f)));
         }
-        // Its type (Barlow Condensed, with its licence), which SimHub loads from the dashboard.
+        // Its pictures, in the zip SimHub reads them from.
+        if let Some(r) = ressources {
+            let f = format!("{dash}.djson.ressources");
+            std::fs::write(dash_work.join(&f), r).map_err(|e| e.to_string())?;
+            files.push((dash_work.join(&f), dash_dest.join(&f)));
+        }
+        // Its type (Barlow and Barlow Condensed, with their licence): with the dashboard (as a
+        // package carries it) and in SimHub's DashFonts, where SimHub loads type from when it
+        // starts.
         let fonts_work = dash_work.join("_SHFonts");
         std::fs::create_dir_all(&fonts_work).map_err(|e| e.to_string())?;
         for (f, bytes) in crate::simhubdash::FONT_FILES {
             std::fs::write(fonts_work.join(f), bytes).map_err(|e| e.to_string())?;
             files.push((fonts_work.join(f), dash_dest.join("_SHFonts").join(f)));
+            if !files.iter().any(|(_, b)| b == &simhub.join("DashFonts").join(f)) {
+                files.push((fonts_work.join(f), simhub.join("DashFonts").join(f)));
+            }
         }
         dirs.push(dash_dest.clone());
         dirs.push(dash_dest.join("_SHFonts"));
+        dirs.push(simhub.join("DashFonts"));
     }
     let copied = |files: &[(PathBuf, PathBuf)]| files.iter().all(|(a, b)| std::fs::read(a).ok().is_some_and(|x| std::fs::read(b).ok() == Some(x)));
     for d in &dirs {

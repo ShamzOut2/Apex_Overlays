@@ -1,0 +1,312 @@
+[
+ {
+  "Name": "badge2_panel",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 72,
+  "Height": 36,
+  "Length": 665,
+  "MD5": "ef81606ae55cacfa1caf2e59b127a5af"
+ },
+ {
+  "Name": "badge2_stripe",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 72,
+  "Height": 36,
+  "Length": 677,
+  "MD5": "7a3e4f9bc663a8805f5c386ec54525d0"
+ },
+ {
+  "Name": "badge_panel",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 72,
+  "Height": 36,
+  "Length": 592,
+  "MD5": "679db83371113a5dd25c31aeed4db7f8"
+ },
+ {
+  "Name": "badge_stripe",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 72,
+  "Height": 36,
+  "Length": 600,
+  "MD5": "70d352c25b7f4d6f38386ff91d210647"
+ },
+ {
+  "Name": "chip",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 276,
+  "Height": 88,
+  "Length": 466,
+  "MD5": "9e9b1f8df5adfc8b2cca4759e9e87095"
+ },
+ {
+  "Name": "chip_wide",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 422,
+  "Height": 88,
+  "Length": 518,
+  "MD5": "2bca3c600a2ec0c6333a70274f480534"
+ },
+ {
+  "Name": "fade_cell",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 256,
+  "Height": 4,
+  "Length": 150,
+  "MD5": "0cc867ad3141903eb00ee79a215858de"
+ },
+ {
+  "Name": "fade_panel",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 256,
+  "Height": 4,
+  "Length": 149,
+  "MD5": "fc19eef1441ed5815acd92988aa0e60d"
+ },
+ {
+  "Name": "fade_stripe",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 256,
+  "Height": 4,
+  "Length": 150,
+  "MD5": "7a4ac9d25b5f4ddde6b47949df407bd7"
+ },
+ {
+  "Name": "flag_black",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 32,
+  "Height": 24,
+  "Length": 322,
+  "MD5": "ee172b80593ee44abe9e7b26a2c2be93"
+ },
+ {
+  "Name": "flag_repair",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 32,
+  "Height": 24,
+  "Length": 771,
+  "MD5": "3b75a014fe561540fd5c8c7aff97016f"
+ },
+ {
+  "Name": "flag_yellow",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 32,
+  "Height": 24,
+  "Length": 240,
+  "MD5": "6b3cb53d3753b869e4da9dd59a9064d5"
+ },
+ {
+  "Name": "gear_off",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 648,
+  "Height": 436,
+  "Length": 12808,
+  "MD5": "dbe0881f0fdf81df12d6f08bf1cff256"
+ },
+ {
+  "Name": "gear_on",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 648,
+  "Height": 436,
+  "Length": 96191,
+  "MD5": "77f61a22d18ffb7db129c74d9357cb65"
+ },
+ {
+  "Name": "gear_pit",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 648,
+  "Height": 436,
+  "Length": 54438,
+  "MD5": "e942167c3a333f1f476b64d3e153cb24"
+ },
+ {
+  "Name": "light_amber",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 76,
+  "Height": 24,
+  "Length": 488,
+  "MD5": "82b3f981ebb837a62078da86beecb3da"
+ },
+ {
+  "Name": "light_blue",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 76,
+  "Height": 24,
+  "Length": 544,
+  "MD5": "48647b27cc8ed9a6a08622ae72d35535"
+ },
+ {
+  "Name": "light_green",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 76,
+  "Height": 24,
+  "Length": 577,
+  "MD5": "f64e8a0e01bcc0bcfcbafbd67bebede0"
+ },
+ {
+  "Name": "light_off",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 76,
+  "Height": 24,
+  "Length": 431,
+  "MD5": "622468497295c4e776eafa058370b163"
+ },
+ {
+  "Name": "light_red",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 76,
+  "Height": 24,
+  "Length": 457,
+  "MD5": "4734b745240d894bd5df979f3ffa126f"
+ },
+ {
+  "Name": "panel",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 820,
+  "Height": 488,
+  "Length": 2667,
+  "MD5": "0d013cee14e512197038d92a8eb11405"
+ },
+ {
+  "Name": "rev_amber",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 68,
+  "Height": 88,
+  "Length": 1010,
+  "MD5": "943a6cd1bd0805527ec8b4ccbc13b1bf"
+ },
+ {
+  "Name": "rev_green",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 68,
+  "Height": 88,
+  "Length": 1166,
+  "MD5": "7595bf20111b2bc6e923d1887d9ec7c0"
+ },
+ {
+  "Name": "rev_off",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 68,
+  "Height": 88,
+  "Length": 955,
+  "MD5": "5e4222683ca05e6319a15acf55b65c4d"
+ },
+ {
+  "Name": "rev_red",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 68,
+  "Height": 88,
+  "Length": 1014,
+  "MD5": "f5366deb414b17636e12792475bb326a"
+ },
+ {
+  "Name": "rev_white",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 68,
+  "Height": 88,
+  "Length": 1234,
+  "MD5": "4694a8f19fa4e44cf5e2fa0259352622"
+ },
+ {
+  "Name": "seg_amber",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 28,
+  "Height": 24,
+  "Length": 457,
+  "MD5": "11e5ed85f0e2b46af6d98b977c811407"
+ },
+ {
+  "Name": "seg_dim",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 28,
+  "Height": 24,
+  "Length": 431,
+  "MD5": "363eb5c5f29129935a230dae9290dd39"
+ },
+ {
+  "Name": "seg_dimred",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 28,
+  "Height": 24,
+  "Length": 407,
+  "MD5": "6e9fd35e45f14d23a30fd903c8adf5f0"
+ },
+ {
+  "Name": "seg_red",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 28,
+  "Height": 24,
+  "Length": 417,
+  "MD5": "f31c53784a7d9abcfbfff19c73af1ce5"
+ },
+ {
+  "Name": "slash_mask",
+  "Extension": ".png",
+  "Modified": false,
+  "Optimized": false,
+  "Width": 28,
+  "Height": 28,
+  "Length": 612,
+  "MD5": "703a65ac59fae194e9e89051de410733"
+ }
+]

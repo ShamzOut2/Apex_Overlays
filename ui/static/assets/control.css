@@ -761,3 +761,16 @@ button.primary.lb-save.done, button.primary.lb-save.done:hover { background: #2f
 .log-line.error { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); font-weight: 600; }
 .log-line.head { color: var(--text); font-weight: 600; margin-top: 6px; }
 .log-line.at { outline: 2px solid var(--accent); }
+
+/* SimHub race dashboard settings: a row per setting, its help under it. */
+.dash-set { margin: 6px 0 10px; }
+.dash-set > .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dash-set > p { margin: 3px 0 0; }
+.dash-set-label { min-width: 9em; }
+.dash-views { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.dash-chips { display: grid; grid-template-columns: repeat(4, minmax(9em, 1fr)); gap: 6px 10px; }
+.dash-chip { display: flex; flex-direction: column; gap: 2px; }
+.dash-signals td { white-space: nowrap; }
+.dash-signals td .btn, .dash-signals td button { margin-right: 2px; }
+.dash-signals input[type='range'] { width: 90px; }
+.dash-signals td, .dash-signals th { padding-left: 4px; padding-right: 4px; }

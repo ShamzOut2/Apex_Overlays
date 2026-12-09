@@ -342,11 +342,149 @@ impl Default for Hotkeys {
 pub struct SimhubDash {
     pub left: String,
     pub right: String,
+    /// The dashboard's accent colour ("#rrggbb"): lines, icons, your row, the conditions.
+    pub accent: String,
+    /// The background lighting up for what happens in the game (flags and more).
+    pub background: DashBackground,
+    /// Names longer than this many letters are cut short ("A. Papadopo…"): in the standings box
+    /// and in the relative box.
+    pub name_max_standings: u32,
+    pub name_max_relative: u32,
+    /// The views a tap (or a hotkey) steps through, in order; empty: all of them.
+    pub views: Vec<String>,
+    /// What each chip along the bottom shows, left to right (`simhubdash::CHIPS`).
+    pub chips: Vec<String>,
+    /// Shift lights: "car" (the car's own points, iRacing's) or "percent" (`shift_first` and
+    /// `shift_at`, per cent of the redline).
+    pub shift_lights: String,
+    pub shift_first: u32,
+    pub shift_at: u32,
+    /// The rev bar starts at this per cent of the redline (0: from nothing).
+    pub rev_start: u32,
+    /// Standings: the gap column ("leader": to the leader, "ahead": to the car ahead) and the
+    /// time column ("last" lap or "best").
+    pub standings_gap: String,
+    pub standings_time: String,
+    /// Relative: the licence badge, and the iRating change (in it, or in the standings' column).
+    pub show_licence: bool,
+    pub show_ir_change: bool,
+    /// Timing view: the delta to "session" (your best this session), "alltime" or "game"
+    /// (the game's own).
+    pub delta_to: String,
+    /// The key a tap on the gear box presses (the ignition): a letter, or "" for none.
+    pub ignition_key: String,
+}
+
+impl SimhubDash {
+    /// The chips along the bottom at first.
+    pub const CHIPS: [&'static str; 8] = ["TC", "TC2", "ABS", "BB", "MAP", "AIR", "TRACK", "SESSION"];
 }
 
 impl Default for SimhubDash {
     fn default() -> Self {
-        Self { left: "STANDINGS".into(), right: "RELATIVE".into() }
+        Self {
+            left: "STANDINGS".into(),
+            right: "RELATIVE".into(),
+            accent: "#a855f7".into(),
+            background: Default::default(),
+            name_max_standings: 12,
+            name_max_relative: 17,
+            views: vec![],
+            chips: Self::CHIPS.iter().map(|c| c.to_string()).collect(),
+            shift_lights: "car".into(),
+            shift_first: 80,
+            shift_at: 96,
+            rev_start: 0,
+            standings_gap: "leader".into(),
+            standings_time: "last".into(),
+            show_licence: true,
+            show_ir_change: true,
+            delta_to: "session".into(),
+            ignition_key: "I".into(),
+        }
+    }
+}
+
+/// The race dashboard's background signals, highest priority first: the first one on and
+/// happening shows.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DashBackground {
+    pub enabled: bool,
+    pub signals: Vec<DashSignal>,
+    /// "Low fuel": fewer laps of fuel than this.
+    pub low_fuel_laps: f32,
+}
+
+impl Default for DashBackground {
+    fn default() -> Self {
+        Self { enabled: true, signals: DashSignal::defaults(), low_fuel_laps: 2.0 }
+    }
+}
+
+impl DashBackground {
+    /// The signals in the order set, with any the saved settings don't have yet at the end.
+    pub fn signals(&self) -> Vec<DashSignal> {
+        let mut v: Vec<DashSignal> = self.signals.iter().filter(|s| DashSignal::defaults().iter().any(|d| d.id == s.id)).cloned().collect();
+        for d in DashSignal::defaults() {
+            if !v.iter().any(|s| s.id == d.id) {
+                v.push(d);
+            }
+        }
+        v
+    }
+}
+
+/// One thing the background shows: its colour, how (`style`: "glow" round the edges, "fill"
+/// the whole background, "border" a frame), how strong (0-100), `effect` ("steady", "flash",
+/// "pulse") and for how long (`hold` seconds from when it starts; 0 while it lasts).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DashSignal {
+    pub id: String,
+    pub on: bool,
+    pub color: String,
+    pub style: String,
+    pub intensity: u8,
+    pub effect: String,
+    pub hold: f32,
+}
+
+impl Default for DashSignal {
+    fn default() -> Self {
+        Self { id: String::new(), on: true, color: "#ffffff".into(), style: "glow".into(), intensity: 70, effect: "steady".into(), hold: 0.0 }
+    }
+}
+
+impl DashSignal {
+    /// Every signal (id, colour, effect, hold), in the default order.
+    pub const ALL: [(&'static str, &'static str, &'static str, f32); 11] = [
+        ("checkered", "#e5e7eb", "flash", 0.0),
+        ("red", "#ef4444", "flash", 0.0),
+        ("black", "#ffffff", "flash", 0.0),
+        ("repair", "#f97316", "pulse", 0.0),
+        ("yellow", "#facc15", "flash", 0.0),
+        ("debris", "#eab308", "steady", 0.0),
+        ("blue", "#3b82f6", "pulse", 0.0),
+        ("white", "#f9fafb", "steady", 0.0),
+        ("green", "#22c55e", "steady", 5.0),
+        ("pitLimiter", "#3b82f6", "steady", 0.0),
+        ("lowFuel", "#f59e0b", "pulse", 0.0),
+    ];
+
+    pub fn defaults() -> Vec<DashSignal> {
+        Self::ALL
+            .iter()
+            .map(|(id, color, effect, hold)| DashSignal {
+                id: (*id).into(),
+                color: (*color).into(),
+                effect: (*effect).into(),
+                hold: *hold,
+                // Black on black would not show: a white frame, as a black flag is shown.
+                style: if *id == "black" { "border".into() } else { "glow".into() },
+                ..Default::default()
+            })
+            .collect()
     }
 }
 

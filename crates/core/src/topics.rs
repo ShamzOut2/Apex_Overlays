@@ -2564,7 +2564,7 @@ pub fn external(e: &Engine) -> serde_json::Value {
         "Pit.RepairTime": p.repair,
     });
     // Gaps, delta, laps and the session; the car, its tyres and where it is on the lap.
-    for more in [external_more(e), external_car(e), external_tables(e)] {
+    for more in [external_more(e), external_car(e), external_tables(e), external_race(e)] {
         if let (serde_json::Value::Object(m), serde_json::Value::Object(more)) = (&mut out, more) {
             m.extend(more);
         }
@@ -2574,12 +2574,14 @@ pub fn external(e: &Engine) -> serde_json::Value {
 
 /// Rows of the standings for other apps (`Std.1` to `Std.9`): your class, the top of it when
 /// you are near the top, else the leaders and the cars round you.
-pub const EXTERNAL_STANDINGS: usize = 9;
+pub const EXTERNAL_STANDINGS: usize = 7;
 /// Cars in the relative for other apps: this many ahead and behind you (`Rel.-3` to `Rel.3`).
 pub const EXTERNAL_RELATIVE: i32 = 3;
 /// Points of the track outline for other apps (`Map.X0`..), and cars on it (`Map.C0`..).
 pub const EXTERNAL_MAP_POINTS: usize = 100;
 pub const EXTERNAL_MAP_CARS: usize = 40;
+/// Pointers on the map for other apps (`Map.Mark0`..): class leaders, then flags.
+pub const EXTERNAL_MAP_MARKS: usize = 10;
 
 /// The standings, the relative and the track map for other apps: fixed slots of flat numbers
 /// (a slot with no car is all null), so a dashboard can lay them out row by row.
@@ -2592,9 +2594,13 @@ fn external_tables(e: &Engine) -> serde_json::Value {
         if laps > 0 {
             json!(format!("+{laps}L"))
         } else {
-            json!(g.map(|v| round(v, 1)))
+            json!(g.map(r3))
         }
     };
+
+    // iRating gained or lost if the race finished now (official races, unless set otherwise).
+    let ir_ok = e.info.official || !e.cfg.ratings_official_only;
+    let ir_delta = |idx: usize| if ir_ok { e.ir_delta(idx).map(|v| v.round() as i32) } else { None };
 
     // Standings: your class.
     let st = standings(e);
@@ -2632,6 +2638,11 @@ fn external_tables(e: &Engine) -> serde_json::Value {
         m.insert(format!("{p}.InPit"), json!(r.map(|r| r.on_pit_road)));
         m.insert(format!("{p}.Gained"), json!(r.and_then(|r| r.positions_gained)));
         m.insert(format!("{p}.Me"), json!(r.map(|r| Some(r.d.idx) == me)));
+        // The class colours (the league's where it sets them): the car's class, and its
+        // secondary class (a Rookie Cup, a Pro-Am trophy) if it has one.
+        m.insert(format!("{p}.ClassColor"), json!(s.map(|s| hex(s.class.color))));
+        m.insert(format!("{p}.Class2Color"), json!(s.and_then(|s| s.class2.as_ref()).map(|c| hex(c.color))));
+        m.insert(format!("{p}.IrDelta"), json!(r.and_then(|r| ir_delta(r.d.idx))));
     }
 
     // Relative: the cars round you on track, nearest first either side.
@@ -2650,6 +2661,9 @@ fn external_tables(e: &Engine) -> serde_json::Value {
         m.insert(format!("{p}.IRating"), json!(s.map(|s| s.irating).filter(|v| *v > 0)));
         m.insert(format!("{p}.License"), json!(s.map(|s| s.lic.clone()).filter(|v| !v.is_empty())));
         m.insert(format!("{p}.ClassColor"), json!(s.map(|s| hex(s.class.color))));
+        m.insert(format!("{p}.LicColor"), json!(s.filter(|s| !s.lic.is_empty()).map(|s| hex(s.lic_color))));
+        m.insert(format!("{p}.IrDelta"), json!(r.and_then(|r| ir_delta(r.d.idx))));
+        m.insert(format!("{p}.Class2Color"), json!(s.and_then(|s| s.class2.as_ref()).map(|c| hex(c.color))));
         m.insert(format!("{p}.InPit"), json!(r.map(|r| r.on_pit_road)));
         m.insert(format!("{p}.Me"), json!(r.map(|r| Some(r.d.idx) == me)));
     }
@@ -2688,6 +2702,76 @@ fn external_tables(e: &Engine) -> serde_json::Value {
         let p = at_pct(i as f32 / EXTERNAL_MAP_POINTS as f32);
         m.insert(format!("Map.X{i}"), json!(p.map(|p| round(p[0], 4))));
         m.insert(format!("Map.Y{i}"), json!(p.map(|p| round(p[1], 4))));
+    }
+    // The picture of the outline the dashboard shows (drawn by the engine), and where in it the
+    // outline is.
+    let pic = e.dash_map.path.as_ref().filter(|_| fit.is_some());
+    m.insert("Map.Image".into(), json!(pic.map(|p| p.to_string_lossy().to_string())));
+    m.insert("Map.ImgAspect".into(), json!(pic.map(|_| round(e.dash_map.aspect, 4))));
+    m.insert("Map.ImgPadX".into(), json!(pic.map(|_| round(e.dash_map.pad[0], 4))));
+    m.insert("Map.ImgPadY".into(), json!(pic.map(|_| round(e.dash_map.pad[1], 4))));
+    // Pointers on the map: each class's leader, and the flags (a yellow where a car caused one,
+    // the meatball, a black flag), each with the way to the inside of the track (on screen: x
+    // right, y down) for the pointer to stand off on.
+    let aspect = m.get("Map.Aspect").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+    let real = |p: [f32; 2]| [p[0] * aspect, p[1]];
+    let inside_at = |q: [f32; 2]| {
+        // Inside the outline (even-odd), in its real proportions.
+        let n = EXTERNAL_MAP_POINTS;
+        let mut inside = false;
+        let mut j = n - 1;
+        for i in 0..n {
+            if let (Some(a), Some(b)) = (at_pct(i as f32 / n as f32), at_pct(j as f32 / n as f32)) {
+                let (a, b) = (real(a), real(b));
+                if (a[1] > q[1]) != (b[1] > q[1]) && q[0] < (b[0] - a[0]) * (q[1] - a[1]) / (b[1] - a[1]) + a[0] {
+                    inside = !inside;
+                }
+            }
+            j = i;
+        }
+        inside
+    };
+    let normal = |pct: f32| -> Option<[f32; 2]> {
+        let (a, b, p) = (real(at_pct(pct - 0.004)?), real(at_pct(pct + 0.004)?), real(at_pct(pct)?));
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let l = (dx * dx + dy * dy).sqrt();
+        if l < 1e-6 {
+            return None;
+        }
+        let n = [-dy / l, dx / l];
+        let probe = [p[0] + n[0] * 0.02, p[1] + n[1] * 0.02];
+        Some(if inside_at(probe) { n } else { [-n[0], -n[1]] })
+    };
+    let mut marks: Vec<(f32, &str, String, String)> = vec![];
+    let mut leaders: Vec<(&str, usize)> = vec![];
+    for r in &e.order {
+        let Some(s) = e.static_of(r.idx) else { continue };
+        if t.cars[r.idx].in_world() && !leaders.iter().any(|(c, _)| *c == s.class.id.as_str()) {
+            leaders.push((s.class.id.as_str(), r.idx));
+            marks.push((t.cars[r.idx].pct, "leader", hex(s.class.color), "P1".into()));
+        }
+    }
+    let flagged = cars(e).flags;
+    for f in &flagged {
+        marks.push((f.p, f.k, String::new(), String::new()));
+    }
+    for r in &e.order {
+        if t.cars[r.idx].in_world() && e.car_flags(r.idx).iter().any(|f| matches!(*f, "black" | "disqualify")) {
+            marks.push((t.cars[r.idx].pct, "black", String::new(), String::new()));
+        }
+    }
+    for k in 0..EXTERNAL_MAP_MARKS {
+        let mk = marks.get(k).filter(|_| fit.is_some());
+        let at = mk.and_then(|m| at_pct(m.0));
+        let n = mk.and_then(|m| normal(m.0));
+        let p = format!("Map.Mark{k}");
+        m.insert(format!("{p}.X"), json!(at.map(|v| round(v[0], 4))));
+        m.insert(format!("{p}.Y"), json!(at.map(|v| round(v[1], 4))));
+        m.insert(format!("{p}.NX"), json!(n.map(|v| round(v[0], 3))));
+        m.insert(format!("{p}.NY"), json!(n.map(|v| round(v[1], 3))));
+        m.insert(format!("{p}.Kind"), json!(mk.map(|m| m.1)));
+        m.insert(format!("{p}.Color"), json!(mk.map(|m| m.2.clone()).filter(|c| !c.is_empty())));
+        m.insert(format!("{p}.Label"), json!(mk.map(|m| m.3.clone()).filter(|c| !c.is_empty())));
     }
     let mine = me.and_then(|i| at_pct(t.cars[i].pct));
     m.insert("Map.Me.X".into(), json!(mine.map(|p| round(p[0], 4))));
@@ -2909,6 +2993,171 @@ fn external_more(e: &Engine) -> serde_json::Value {
         "Session.Cars": e.order.len(),
         "Incidents": t.incidents,
     })
+}
+
+/// The outline's width over height, its points fitted in their box, the colour at each.
+pub type DashMapInput = (f32, Vec<[f32; 2]>, Vec<[u8; 3]>);
+
+/// The SimHub race dashboard's track map picture: the outline fitted in its box, and the
+/// colour along it (each sector: your best purple, the lap under way green, else grey).
+pub fn dash_map_input(e: &Engine) -> Option<DashMapInput> {
+    let tm = trackmap(e);
+    let pts = tm.points?;
+    let (aspect, fitted) = crate::engine::dashmap::fit(&pts)?;
+    let s = &e.sectors;
+    let n = fitted.len();
+    let colors = (0..n)
+        .map(|i| {
+            let pct = i as f32 / n as f32;
+            let k = s.starts.iter().rposition(|st| pct >= *st);
+            let Some(k) = k else { return [58, 63, 74] };
+            let now = s.current.get(k).copied().flatten();
+            let time = now.or(s.last.get(k).and_then(|x| x.as_ref()).map(|x| x.time));
+            let best = s.best.get(k).copied().flatten();
+            if time.zip(best).is_some_and(|(a, b)| a <= b + 1e-6) {
+                [192, 132, 252]
+            } else if now.is_some() {
+                [52, 211, 153]
+            } else {
+                [58, 63, 74]
+            }
+        })
+        .collect();
+    Some((aspect, fitted, colors))
+}
+
+/// "#rrggbb" as SimHub's "#FFRRGGBB".
+fn argb(c: &str) -> Option<String> {
+    let h = c.trim().trim_start_matches('#');
+    (h.len() == 6 && h.chars().all(|c| c.is_ascii_hexdigit())).then(|| format!("#FF{}", h.to_ascii_uppercase()))
+}
+
+/// The chips along the SimHub race dashboard's bottom (`Dash.Chip0`..).
+pub struct SimhubDashChips;
+impl SimhubDashChips {
+    pub const N: usize = 8;
+}
+
+/// Sectors of the lap for other apps (`Sector.1` to `Sector.8`).
+pub const EXTERNAL_SECTORS: usize = 8;
+/// Your newest incidents for other apps (`Inc.1` newest to `Inc.3`).
+pub const EXTERNAL_INCIDENTS: usize = 3;
+
+/// For the race dashboard's views: incidents (limit, clean laps, the newest few with the lap
+/// and corner), sectors (this lap's so far, else the last lap's, and your best), the pit stop
+/// (the lap to box, what it costs, where you rejoin, the pit lane's speed limit), and the fuel
+/// average's laps.
+fn external_race(e: &Engine) -> serde_json::Value {
+    use serde_json::{json, Map, Value};
+    let t = &e.tel;
+    let mut m = Map::new();
+    // Incidents.
+    let list: Vec<&crate::engine::incidents::Incident> = e.incidents.list.iter().filter(|i| i.session_num == t.session_num).collect();
+    m.insert("Incidents.Limit".into(), json!(e.info.incident_limit));
+    let clean = match list.last() {
+        Some(i) => (t.lap - i.lap).max(0),
+        None => (t.lap - 1).max(0),
+    };
+    m.insert("Incidents.CleanLaps".into(), json!(clean));
+    for k in 0..EXTERNAL_INCIDENTS {
+        let i = list.len().checked_sub(k + 1).map(|at| list[at]);
+        let p = format!("Inc.{}", k + 1);
+        m.insert(format!("{p}.Lap"), json!(i.map(|i| i.lap)));
+        m.insert(format!("{p}.Points"), json!(i.map(|i| i.points)));
+        m.insert(format!("{p}.Label"), json!(i.map(|i| i.label.clone())));
+        m.insert(format!("{p}.Corner"), json!(i.and_then(|i| corner_at(e, i.pct))));
+    }
+    // Sectors: the lap in progress where done, else the last lap's.
+    let s = &e.sectors;
+    let n = s.starts.len().min(EXTERNAL_SECTORS);
+    let cur = s.current_sector();
+    m.insert("Sector.Count".into(), json!((n > 0).then_some(n)));
+    m.insert("Sector.Current".into(), json!(cur.map(|c| c + 1)));
+    for k in 0..EXTERNAL_SECTORS {
+        let p = format!("Sector.{}", k + 1);
+        let now = s.current.get(k).copied().flatten();
+        let last = s.last.get(k).and_then(|x| x.as_ref()).map(|x| x.time);
+        let time = now.or(last);
+        let best = s.best.get(k).copied().flatten();
+        m.insert(format!("{p}.Start"), json!(s.starts.get(k).filter(|_| k < n).map(|v| round(*v, 4))));
+        m.insert(format!("{p}.Time"), json!(time.filter(|_| k < n).map(|v| r3(v as f32))));
+        m.insert(format!("{p}.Live"), json!(now.is_some() && k < n));
+        m.insert(format!("{p}.Best"), json!(k < n && time.zip(best).is_some_and(|(a, b)| a <= b + 1e-6)));
+    }
+    // The pit stop.
+    let f = fuel_out(e);
+    let sess = session(e);
+    let total = sess.laps_total.or(sess.est_laps_total);
+    let box_lap = match (f.stops, f.window_opens_lap, f.window_closes_lap, total) {
+        (Some(stops), Some(a), Some(b), Some(total)) if stops > 0 => Some(((total as f32 / (stops + 1) as f32).round() as i32).clamp(a, b.max(a))),
+        (Some(stops), Some(a), _, _) if stops > 0 => Some(a),
+        _ => None,
+    };
+    m.insert("Fuel.AvgLaps".into(), json!(f.avg_laps));
+    m.insert("Session.TotalLaps".into(), json!(total));
+    m.insert("Pit.BoxLap".into(), json!(box_lap));
+    let r = pit_rejoin(e);
+    m.insert("Pit.Loss".into(), json!(r.ready.then(|| round(r.loss, 1))));
+    m.insert("Pit.RejoinPos".into(), json!(r.class_position.map(|p| p[1])));
+    m.insert("Pit.RejoinGap".into(), json!(r.ahead.as_ref().map(|a| round(a.gap.abs(), 1))));
+    // The dashboard's accent, and the background signal showing (the first on and happening).
+    let d = &e.cfg.simhub_dash;
+    m.insert("Dash.Accent".into(), json!(argb(&d.accent).unwrap_or_else(|| "#FFA855F7".into())));
+    let sig = d
+        .background
+        .enabled
+        .then(|| d.background.signals().into_iter().find(|s| s.on && e.dash.on_for(&s.id).is_some_and(|t| s.hold <= 0.0 || t < s.hold)))
+        .flatten();
+    // Your row's highlight pictures (`dashmap::me_rows`): the folder, ending in its separator.
+    m.insert(
+        "Dash.MeRowDir".into(),
+        json!(e.dash_me_rows.as_ref().and(e.dash_map.dir()).map(|d| format!("{}{}", d.to_string_lossy(), std::path::MAIN_SEPARATOR))),
+    );
+    // The rest of what is set for the dashboard (Settings → App → SimHub race dashboard).
+    for k in 0..SimhubDashChips::N {
+        let c = d.chips.get(k).cloned().unwrap_or_else(|| crate::config::SimhubDash::CHIPS[k].to_string());
+        m.insert(format!("Dash.Chip{k}"), json!(c));
+    }
+    m.insert("Dash.RevStart".into(), json!(d.rev_start.min(90)));
+    m.insert("Dash.StandingsGap".into(), json!(d.standings_gap));
+    m.insert("Dash.StandingsTime".into(), json!(d.standings_time));
+    m.insert("Dash.ShowLicence".into(), json!(d.show_licence));
+    m.insert("Dash.ShowIrChange".into(), json!(d.show_ir_change));
+    m.insert("Dash.DeltaTo".into(), json!(d.delta_to));
+    // The key a tap on the gear box presses: its Windows key code (A-Z, 0-9), 0 for none.
+    let key = d.ignition_key.trim().chars().next().filter(|c| c.is_ascii_alphanumeric()).map_or(0, |c| c.to_ascii_uppercase() as u32);
+    m.insert("Dash.IgnitionKey".into(), json!(key));
+    m.insert("Dash.NameMaxStandings".into(), json!(d.name_max_standings.clamp(4, 40)));
+    m.insert("Dash.NameMaxRelative".into(), json!(d.name_max_relative.clamp(4, 40)));
+    m.insert("Dash.Bg.Signal".into(), json!(sig.as_ref().map(|s| s.id.clone())));
+    m.insert("Dash.Bg.Color".into(), json!(sig.as_ref().and_then(|s| argb(&s.color))));
+    m.insert("Dash.Bg.Style".into(), json!(sig.as_ref().map(|s| s.style.clone())));
+    m.insert("Dash.Bg.Effect".into(), json!(sig.as_ref().map(|s| s.effect.clone())));
+    m.insert("Dash.Bg.Intensity".into(), json!(sig.as_ref().map(|s| s.intensity.min(100))));
+    // When each setting last changed (Unix ms), for the dashboard to show the change.
+    for (id, name) in crate::engine::dashsignals::WATCHED {
+        m.insert(format!("Car.Changed.{name}"), json!(e.dash.changed_at(id)));
+    }
+    // The car's shift lights: the first lights up, the last, and all blinking (iRacing's own
+    // points for the car where it has them).
+    // Set by you instead (per cent of the redline): the first light, and the shift point where
+    // they are all lit and blink.
+    let pos = |v: f32| (v > 0.0).then(|| v.round());
+    let red = e.info.redline_rpm;
+    let (first, last, blink) = if d.shift_lights == "percent" && red > 0.0 {
+        let at = d.shift_at.clamp(50, 100) as f32 / 100.0 * red;
+        let first = (d.shift_first.clamp(30, 99) as f32 / 100.0 * red).min(at - 1.0);
+        (first, at, at)
+    } else {
+        (e.info.sl_first_rpm, e.info.sl_last_rpm, e.info.sl_blink_rpm)
+    };
+    m.insert("Car.ShiftFirstRpm".into(), json!(pos(first)));
+    m.insert("Car.ShiftLastRpm".into(), json!(pos(last)));
+    m.insert("Car.ShiftBlinkRpm".into(), json!(pos(blink)));
+    let limit = e.info.pit_speed_limit_kph;
+    m.insert("Pit.SpeedLimitKmh".into(), json!((limit > 0.0).then(|| round(limit, 0))));
+    m.insert("Pit.SpeedLimitMph".into(), json!((limit > 0.0).then(|| round(limit / 1.609_344, 0))));
+    Value::Object(m)
 }
 
 /// The black box as it is now, with the fuel calculator's amount: for the pit stop controls.

@@ -597,6 +597,49 @@ export interface SavedTheme {
   theme: Record<string, unknown>;
 }
 
+/** One thing the SimHub race dashboard's background shows. */
+export interface DashSignal {
+  id: string;
+  on: boolean;
+  color: string;
+  /** "glow" round the edges, "fill" the whole background, "border" a frame. */
+  style: string;
+  intensity: number;
+  /** "steady", "flash" or "pulse". */
+  effect: string;
+  /** Seconds from when it starts (0: while it lasts). */
+  hold: number;
+}
+
+export interface SimhubDash {
+  left: string;
+  right: string;
+  accent: string;
+  background: { enabled: boolean; signals: DashSignal[]; lowFuelLaps: number };
+  /** Names longer than this are cut short ("A. Papadopo…"), in the standings and relative boxes. */
+  nameMaxStandings?: number;
+  nameMaxRelative?: number;
+  /** The views a tap steps through (empty: all). */
+  views?: string[];
+  /** What each of the 8 chips along the bottom shows. */
+  chips?: string[];
+  /** "car" (the car's own shift points) or "percent" (shiftFirst / shiftAt, % of the redline). */
+  shiftLights?: string;
+  shiftFirst?: number;
+  shiftAt?: number;
+  /** The rev bar starts at this % of the redline. */
+  revStart?: number;
+  /** "leader" or "ahead"; "last" or "best". */
+  standingsGap?: string;
+  standingsTime?: string;
+  showLicence?: boolean;
+  showIrChange?: boolean;
+  /** "session", "alltime" or "game". */
+  deltaTo?: string;
+  /** The key a tap on the gear box presses ("" none). */
+  ignitionKey?: string;
+}
+
 export interface Config {
   version: number;
   server: { port: number; lanAccess: boolean };
@@ -605,6 +648,8 @@ export interface Config {
   overlays: OverlayInstance[];
   /** VR (desktop app with SteamVR). */
   vr: { enabled: boolean; mode: 'auto' | 'steamvr' | 'openxr'; distance: number; width: number; height: number; offset: number };
+  /** The SimHub race dashboard: its boxes' views, accent colour and background signals. */
+  simhubDash?: SimhubDash;
   /** Pit stop controls: how much each press changes. */
   pitControls?: { fuelStep: number; pressureStep: number; planExtraLaps: number; method?: string };
   hotkeys: {
