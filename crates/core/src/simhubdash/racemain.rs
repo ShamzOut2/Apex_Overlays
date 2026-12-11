@@ -32,7 +32,7 @@ const BOX_R: [f64; 4] = [850.0, 96.0, 410.0, 244.0];
 // ---------------------------------------------------------------------------------------
 // Building blocks.
 
-fn rc(name: &str, r: [f64; 4], color: &str) -> Value {
+pub(super) fn rc(name: &str, r: [f64; 4], color: &str) -> Value {
     json!({
         "$type": "SimHub.Plugins.OutputPlugins.GraphicalDash.Models.RectangleItem, SimHub.Plugins",
         "IsRectangleItem": true,
@@ -45,7 +45,7 @@ fn rc(name: &str, r: [f64; 4], color: &str) -> Value {
 
 /// One of the dashboard's own pictures (`data/simhub/images`, drawn by tools/simhub_images.py),
 /// stretched to `r`.
-pub fn img(name: &str, image: &str, r: [f64; 4]) -> Value {
+pub(super) fn img(name: &str, image: &str, r: [f64; 4]) -> Value {
     json!({
         "$type": "SimHub.Plugins.OutputPlugins.GraphicalDash.Models.ImageItem, SimHub.Plugins",
         "Image": image, "AutoSize": false, "AutoSizeScale": 1.0,
@@ -66,7 +66,7 @@ fn file_img(name: &str, r: [f64; 4]) -> Value {
     })
 }
 
-fn radius(mut v: Value, r: f64) -> Value {
+pub(super) fn radius(mut v: Value, r: f64) -> Value {
     v["BorderStyle"] = json!({ "RadiusTopLeft": r, "RadiusTopRight": r, "RadiusBottomLeft": r, "RadiusBottomRight": r });
     v
 }
@@ -78,7 +78,7 @@ fn blur(mut v: Value, r: f64) -> Value {
     v
 }
 
-fn bind(mut v: Value, key: &str, expr: String) -> Value {
+pub(super) fn bind(mut v: Value, key: &str, expr: String) -> Value {
     if !v["Bindings"].is_object() {
         v["Bindings"] = json!({});
     }
@@ -87,7 +87,7 @@ fn bind(mut v: Value, key: &str, expr: String) -> Value {
 }
 
 /// Text; `align` 0 left, 1 centre, 2 right.
-fn tx(name: &str, r: [f64; 4], size: f64, weight: &str, color: &str, align: i32, fixed: &str) -> Value {
+pub(super) fn tx(name: &str, r: [f64; 4], size: f64, weight: &str, color: &str, align: i32, fixed: &str) -> Value {
     json!({
         "$type": "SimHub.Plugins.OutputPlugins.GraphicalDash.Models.TextItem, SimHub.Plugins",
         "IsTextItem": true,

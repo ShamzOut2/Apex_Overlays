@@ -13,11 +13,22 @@ use std::path::{Path, PathBuf};
 /// The plugin's file in SimHub's folder.
 pub const PLUGIN_DLL: &str = "ApexOverlays.SimHub.dll";
 
-/// The properties: every number `topics::external` gives, and the last pit stop message.
-pub fn properties() -> Vec<String> {
+/// The properties from the app: every number `topics::external` gives, and the last pit stop
+/// message.
+pub fn app_properties() -> Vec<String> {
     let e = crate::engine::Engine::new(crate::config::Config::default(), None);
     let mut v: Vec<String> = crate::topics::external(&e).as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
     v.push("Pit.Message".into());
+    v.sort();
+    v
+}
+
+/// Every property the plugin gives: the app's, and Assetto Corsa EVO's own (read by the plugin
+/// from the game's raw data, `Evo.<field>`, and `Evo.Active` while it is).
+pub fn properties() -> Vec<String> {
+    let mut v = app_properties();
+    v.extend(crate::simhubdash::evo::EVO_FIELDS.iter().map(|f| format!("Evo.{f}")));
+    v.push("Evo.Active".into());
     v.sort();
     v
 }
@@ -32,7 +43,8 @@ fn cs_string(s: &str) -> String {
 
 /// The plugin's C# source (C# 5: the compiler that comes with Windows).
 pub fn plugin_source(actions: &[(String, String)], data_dir: &Path) -> String {
-    let props = properties().iter().map(|p| cs_string(p)).collect::<Vec<_>>().join(", ");
+    let props = app_properties().iter().map(|p| cs_string(p)).collect::<Vec<_>>().join(", ");
+    let evo = crate::simhubdash::evo::EVO_FIELDS.iter().map(|p| cs_string(p)).collect::<Vec<_>>().join(", ");
     let acts = actions.iter().map(|(id, _)| cs_string(id)).collect::<Vec<_>>().join(", ");
     let port_file = cs_string(&data_dir.join(PORT_FILE).to_string_lossy());
     let pages = crate::simhubdash::PAGE_IDS.iter().map(|p| cs_string(p)).collect::<Vec<_>>().join(", ");
@@ -56,6 +68,9 @@ namespace ApexOverlaysSimHub
     {{
         static readonly string[] Properties = new string[] {{ {props} }};
         static readonly string[] Actions = new string[] {{ {acts} }};
+        // Assetto Corsa EVO's own numbers (its shared memory, as SimHub reads it), for the Evo
+        // dashboard: each found by its name in the game's raw data, as Evo.<name>.
+        static readonly string[] EvoFields = new string[] {{ {evo} }};
         // The race dashboard's pages: the one shown is kept here (Dash.Page), its Page.* actions show one.
         static readonly string[] Pages = new string[] {{ {pages} }};
         volatile string page = "MAIN";
@@ -137,6 +152,12 @@ namespace ApexOverlaysSimHub
                 this.AddAction(id, (m, b) => Run(id));
             }}
             this.AttachDelegate("Dash.Page", () => page);
+            foreach (var f in EvoFields)
+            {{
+                var name = f;
+                this.AttachDelegate("Evo." + name, () => EvoGet(name));
+            }}
+            this.AttachDelegate("Evo.Active", () => evoActive);
             foreach (var pg in Pages)
             {{
                 var name = pg;
@@ -151,7 +172,149 @@ namespace ApexOverlaysSimHub
             t.Start();
         }}
 
-        public void DataUpdate(PluginManager pluginManager, ref GameData data) {{ }}
+        // Assetto Corsa EVO: the fields above, read from the game's raw data each update.
+        readonly object evoGate = new object();
+        readonly Dictionary<string, object> evo = new Dictionary<string, object>();
+        readonly Dictionary<string, List<System.Reflection.MemberInfo>> evoPaths = new Dictionary<string, List<System.Reflection.MemberInfo>>();
+        Type evoType;
+        volatile bool evoActive;
+
+        object EvoGet(string name)
+        {{
+            lock (evoGate)
+            {{
+                object v;
+                return evo.TryGetValue(name, out v) ? v : null;
+            }}
+        }}
+
+        static string Norm(string n) {{ return n.Replace("_", "").ToLowerInvariant(); }}
+
+        static Type TypeOf(System.Reflection.MemberInfo m)
+        {{
+            var f = m as System.Reflection.FieldInfo;
+            if (f != null) return f.FieldType;
+            var p = m as System.Reflection.PropertyInfo;
+            return p != null ? p.PropertyType : null;
+        }}
+
+        static object ValueOf(System.Reflection.MemberInfo m, object o)
+        {{
+            var f = m as System.Reflection.FieldInfo;
+            if (f != null) return f.GetValue(o);
+            var p = m as System.Reflection.PropertyInfo;
+            return p != null ? p.GetValue(o, null) : null;
+        }}
+
+        static IEnumerable<System.Reflection.MemberInfo> Members(Type t)
+        {{
+            var flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+            foreach (var f in t.GetFields(flags)) yield return f;
+            foreach (var p in t.GetProperties(flags)) if (p.GetIndexParameters().Length == 0 && p.CanRead) yield return p;
+        }}
+
+        static bool Leaf(Type t) {{ return t == null || t.IsPrimitive || t.IsEnum || t == typeof(string) || t == typeof(decimal) || t.IsArray; }}
+
+        // The members leading to `path` ("instrumentation.direction_light_left"): its first part
+        // found anywhere in the raw data (up to 5 deep), the rest under it.
+        static List<System.Reflection.MemberInfo> Find(Type root, string path)
+        {{
+            var parts = path.Split('.');
+            var queue = new Queue<KeyValuePair<Type, List<System.Reflection.MemberInfo>>>();
+            queue.Enqueue(new KeyValuePair<Type, List<System.Reflection.MemberInfo>>(root, new List<System.Reflection.MemberInfo>()));
+            var seen = new HashSet<Type>();
+            while (queue.Count > 0)
+            {{
+                var at = queue.Dequeue();
+                if (at.Value.Count > 5 || !seen.Add(at.Key)) continue;
+                foreach (var m in Members(at.Key))
+                {{
+                    if (Norm(m.Name) == Norm(parts[0]))
+                    {{
+                        var chain = new List<System.Reflection.MemberInfo>(at.Value);
+                        chain.Add(m);
+                        var t = TypeOf(m);
+                        var ok = true;
+                        for (int i = 1; i < parts.Length && ok; i++)
+                        {{
+                            System.Reflection.MemberInfo next = null;
+                            foreach (var c in Members(t)) if (Norm(c.Name) == Norm(parts[i])) {{ next = c; break; }}
+                            if (next == null) ok = false; else {{ chain.Add(next); t = TypeOf(next); }}
+                        }}
+                        if (ok && Leaf(t)) return chain;
+                    }}
+                    var mt = TypeOf(m);
+                    if (!Leaf(mt)) {{
+                        var c2 = new List<System.Reflection.MemberInfo>(at.Value);
+                        c2.Add(m);
+                        queue.Enqueue(new KeyValuePair<Type, List<System.Reflection.MemberInfo>>(mt, c2));
+                    }}
+                }}
+            }}
+            return null;
+        }}
+
+        static object Simple(object v)
+        {{
+            if (v == null) return null;
+            if (v is bool) return v;
+            if (v is Enum) return v.ToString();
+            if (v is string) return v;
+            if (v is byte[]) return System.Text.Encoding.ASCII.GetString((byte[])v).TrimEnd('\0');
+            if (v is char[]) return new string((char[])v).TrimEnd('\0');
+            try {{ return Convert.ToDouble(v); }} catch {{ return null; }}
+        }}
+
+        public void DataUpdate(PluginManager pluginManager, ref GameData data)
+        {{
+            try
+            {{
+                var game = data.GameName ?? "";
+                if (!data.GameRunning || data.NewData == null || game.IndexOf("EVO", StringComparison.OrdinalIgnoreCase) < 0)
+                {{
+                    evoActive = false;
+                    return;
+                }}
+                object nd = data.NewData;
+                object raw = null;
+                var get = nd.GetType().GetMethod("GetRawDataObject", Type.EmptyTypes);
+                if (get != null) raw = get.Invoke(nd, null);
+                if (raw == null) return;
+                if (raw.GetType() != evoType)
+                {{
+                    evoType = raw.GetType();
+                    evoPaths.Clear();
+                }}
+                var now = new Dictionary<string, object>();
+                foreach (var f in EvoFields)
+                {{
+                    List<System.Reflection.MemberInfo> chain;
+                    if (!evoPaths.TryGetValue(f, out chain))
+                    {{
+                        chain = Find(evoType, f);
+                        evoPaths[f] = chain;
+                    }}
+                    if (chain == null) continue;
+                    object o = raw;
+                    foreach (var m in chain)
+                    {{
+                        if (o == null) break;
+                        o = ValueOf(m, o);
+                    }}
+                    now[f] = Simple(o);
+                }}
+                lock (evoGate)
+                {{
+                    evo.Clear();
+                    foreach (var kv in now) evo[kv.Key] = kv.Value;
+                }}
+                evoActive = true;
+            }}
+            catch
+            {{
+                evoActive = false;
+            }}
+        }}
 
         public void End(PluginManager pluginManager)
         {{
@@ -330,7 +493,7 @@ pub fn install(data_dir: &Path, actions: &[(String, String)]) -> Result<String, 
     }
     log::info!("simhub: plugin installed in {}", simhub.display());
     Ok(format!(
-        "Installed, with the “{}” and “{}” dashboards (and the race one for 800 x 480 and 854 x 480 screens). {} SimHub: it asks to enable the new plugin, say yes. The dashboards are in Dash Studio.",
+        "Installed, with the “{}” and “{}” dashboards (and the race one for 800 x 480 and 854 x 480 screens, and “Apex Evo” for Assetto Corsa EVO in three sizes). {} SimHub: it asks to enable the new plugin, say yes. The dashboards are in Dash Studio.",
         crate::simhubdash::PIT,
         crate::simhubdash::RACE,
         if simhub_running() { "Restart" } else { "Start" }

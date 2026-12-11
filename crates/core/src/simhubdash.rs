@@ -58,6 +58,13 @@ pub const FONT_FILES: &[(&str, &[u8])] = &[
     ("Barlow-BoldItalic.ttf", include_bytes!("../../../data/simhub/fonts/Barlow-BoldItalic.ttf")),
     ("Barlow-ExtraBoldItalic.ttf", include_bytes!("../../../data/simhub/fonts/Barlow-ExtraBoldItalic.ttf")),
     ("OFL.txt", include_bytes!("../../../data/simhub/fonts/OFL.txt")),
+    // Inter Display, for the Evo dashboard (its licence: Inter-OFL.txt).
+    ("InterDisplay-Light.otf", include_bytes!("../../../data/simhub/evo-kit/fonts/InterDisplay-Light.otf")),
+    ("InterDisplay-Regular.otf", include_bytes!("../../../data/simhub/evo-kit/fonts/InterDisplay-Regular.otf")),
+    ("InterDisplay-Medium.otf", include_bytes!("../../../data/simhub/evo-kit/fonts/InterDisplay-Medium.otf")),
+    ("InterDisplay-SemiBold.otf", include_bytes!("../../../data/simhub/evo-kit/fonts/InterDisplay-SemiBold.otf")),
+    ("InterDisplay-Bold.otf", include_bytes!("../../../data/simhub/evo-kit/fonts/InterDisplay-Bold.otf")),
+    ("Inter-OFL.txt", include_bytes!("../../../data/simhub/evo-kit/fonts/Inter-OFL.txt")),
 ];
 
 /// One of SimHub's own properties, as a dashboard reads it in JavaScript.
@@ -511,7 +518,8 @@ fn race_drive() -> Vec<Value> {
     items
 }
 
-mod racemain;
+pub mod evo;
+pub(crate) mod racemain;
 pub use racemain::WIDGETS;
 
 /// A layer, shown while `shown_js` is true; its items' names prefixed with `id` (one screen
@@ -1498,6 +1506,60 @@ fn race_sized(k: usize, id: &str, screen: &str, png: &'static [u8]) -> Dashboard
     (name, d, meta, png, Some(RACE_RESSOURCES))
 }
 
+/// A GUID made from `seed` (the same each time: SimHub keeps a dashboard's settings by it).
+fn guid(seed: &str) -> String {
+    let mut h: u128 = 0x6c62272e07bb014262b821756295c58d;
+    for b in seed.bytes() {
+        h = (h ^ u128::from(b)).wrapping_mul(0x0000000001000000000000000000013B);
+    }
+    let x = format!("{h:032x}");
+    format!("{}-{}-4{}-a{}-{}", &x[0..8], &x[8..12], &x[13..16], &x[17..20], &x[20..32])
+}
+
+/// The Evo dashboards' pictures (their lists and zips) and previews, by size.
+const EVO_IMAGES: [(&str, &str, &[u8], &[u8]); 3] = [
+    (
+        "1280x400",
+        include_str!("../../../data/simhub/evo/1280x400.images.json"),
+        include_bytes!("../../../data/simhub/evo/1280x400.ressources"),
+        include_bytes!("../../../data/simhub/evo-kit/1280x400/reference/apex-evo-dash-a-timing.png"),
+    ),
+    (
+        "800x480",
+        include_str!("../../../data/simhub/evo/800x480.images.json"),
+        include_bytes!("../../../data/simhub/evo/800x480.ressources"),
+        include_bytes!("../../../data/simhub/evo-kit/800x480/reference/apex-evo-dash-a-timing-800x480.png"),
+    ),
+    (
+        "854x480",
+        include_str!("../../../data/simhub/evo/854x480.images.json"),
+        include_bytes!("../../../data/simhub/evo/854x480.ressources"),
+        include_bytes!("../../../data/simhub/evo-kit/854x480/reference/apex-evo-dash-a-timing-854x480.png"),
+    ),
+];
+
+/// The Evo dashboards (Assetto Corsa EVO), each with a timing screen and a car screen.
+fn evo_dashboards() -> Vec<Dashboard> {
+    evo::dashboards()
+        .into_iter()
+        .zip(EVO_IMAGES)
+        .map(|((name, w, h, screens), (_, images, zip, png))| {
+            let name: &'static str = Box::leak(name.into_boxed_str());
+            let meta = meta_sized(
+                name,
+                &format!("An Assetto Corsa EVO road-car cluster for a {w} x {h} screen: a curved rev band with shift lights and indicators, speed and gear, boost and engine readouts, the car with its tyres, fuel, telltales; a timing screen and a car screen. Needs the Apex Overlays plugin."),
+                screens.len(),
+                w,
+                h,
+            );
+            let pages: Vec<(&str, String, Vec<Value>)> = screens.into_iter().map(|(s, items)| (s, guid(&format!("{name} {s}")), items)).collect();
+            let pages: Vec<(&str, &str, Vec<Value>)> = pages.iter().map(|(s, id, items)| (*s, id.as_str(), items.clone())).collect();
+            let d = wrap_sized(&guid(name), pages, meta.clone(), serde_json::from_str(images).unwrap_or_else(|_| json!([])), w, h);
+            (name, d, meta, png, Some(zip))
+        })
+        .collect()
+}
+
 /// The race dashboard's other sizes, by name (as `racemain::SIZES`).
 pub const RACE_SIZED: [&str; 2] = ["Apex Overlays Race 800x480", "Apex Overlays Race 854x480"];
 
@@ -1567,7 +1629,7 @@ fn dashboards_raw() -> Vec<Dashboard> {
         "A main page with what you need to drive: shift lights and a rev bar in the car's own range, the gear in a slanted box that shows the ignition and the pit limiter, two boxes you choose what to show in (standings, relative, fuel, track map, incidents, pit strategy, timing, tyres, gaps), the car's settings and the conditions along the bottom, and a background that lights up for flags. Full pages for Drive, Relative, Standings, Map, Car, Tyres and Strategy. Needs the Apex Overlays plugin.",
         1,
     );
-    vec![
+    let v: Vec<Dashboard> = vec![
         (
             PIT,
             wrap("5e0a1c9d-3b7f-4d2a-8c61-9f0e1d2c3b4a", vec![("Pit stop", "a7c3e8f0-6d1b-4f2e-9a55-0c1d2e3f4a5b", pit_items())], pit_meta.clone(), json!([])),
@@ -1589,7 +1651,8 @@ fn dashboards_raw() -> Vec<Dashboard> {
         ),
         race_sized(0, "4c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f", "6d7e8f90-a1b2-4c3d-9e4f-5a6b7c8d9e0f", include_bytes!("../../../data/simhub/race-800x480.png")),
         race_sized(1, "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d", "1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b", include_bytes!("../../../data/simhub/race-854x480.png")),
-    ]
+    ];
+    v.into_iter().chain(evo_dashboards()).collect()
 }
 
 #[cfg(test)]
@@ -1694,6 +1757,8 @@ mod dump {
             for (name, d, _, _, _) in super::dashboards() {
                 std::fs::write(std::path::Path::new(&dir).join(format!("{name}.djson")), d.to_string()).unwrap();
             }
+            let cs = crate::simhub::plugin_source(&[("toggleEdit".into(), "Edit".into())], std::path::Path::new("C:/data"));
+            std::fs::write(std::path::Path::new(&dir).join("plugin.cs"), cs).unwrap();
         }
     }
 }
