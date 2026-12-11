@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Fixes
+- SimHub: the race and Apex Evo dashboards still would not open: SimHub could not read their rounded corners' sizes ("2.5" where it wants a whole number). Install the SimHub plugin again
+
 ## 1.9.2
 
 ### Fixes
