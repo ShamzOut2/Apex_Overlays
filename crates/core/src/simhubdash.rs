@@ -1564,7 +1564,11 @@ fn evo_dashboards() -> Vec<Dashboard> {
 pub const RACE_SIZED: [&str; 2] = ["Apex Overlays Race 800x480", "Apex Overlays Race 854x480"];
 
 /// Fields SimHub reads as whole numbers (Json.NET refuses "400.0" for them).
-const INT_KEYS: [&str; 20] = [
+const INT_KEYS: [&str; 24] = [
+    "RadiusTopLeft",
+    "RadiusTopRight",
+    "RadiusBottomLeft",
+    "RadiusBottomRight",
     "BaseWidth",
     "BaseHeight",
     "GridSize",
