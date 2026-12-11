@@ -6,6 +6,9 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ## Unreleased
 
+### Improvements
+- Standings, Relative and the other overlays with a session header: the session details (time left, laps, cars, SOF, incidents...) are brighter, a little bigger and bolder, each with more room round its separator, and the header has a little more space. The class rows in the standings (SOF, cars, best lap) read more clearly too
+
 ### Fixes
 - SimHub: the dashboards would not open (a flash of black, then back to the list): SimHub could not read some of their numbers ("400.0" where it wants 400). Install the SimHub plugin again to get the fixed dashboards
 
