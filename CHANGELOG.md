@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 1.9.4
 
 ### Improvements
 - Apex Evo: the rev band fills smoothly with the revs (the slice at the revs grows with them) instead of in steps; the boost gauge follows the boost (from the game's own share of the maximum where it gives one, the boost in bar or kPa otherwise) in finer steps, where it was only ever empty or full
