@@ -7,6 +7,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### Improvements
+- SimHub: the plugin takes the app's numbers 60 times a second (was 5), so the dashboards' delta, gaps, track map cars and the rest move as smoothly as SimHub draws them; every item on the dashboards is drawn every frame. Install the SimHub plugin again to get it
 - Standings, Relative and the other overlays with a session header: the session details (time left, laps, cars, SOF, incidents...) are brighter, a little bigger and bolder, each with more room round its separator, and the header has a little more space. The class rows in the standings (SOF, cars, best lap) read more clearly too
 
 ### Fixes

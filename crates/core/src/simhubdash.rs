@@ -1702,6 +1702,11 @@ mod tests {
             for i in all.iter().filter(|v| v["$type"].as_str().is_some_and(|t| t.contains(".ImageItem,"))) {
                 assert!(listed.contains(&i["Image"].as_str().unwrap()), "{name}: {}", i["Image"]);
             }
+            // Every item drawn every frame (60 fps): none skips frames or waits between updates.
+            for v in &all {
+                assert!(v.get("RenderingSkip").is_none_or(|x| x.as_f64() == Some(0.0)), "{name}: skips frames");
+                assert!(v.get("MinimumRefreshIntervalMS").is_none_or(|x| x.as_f64() == Some(0.0)), "{name}: waits between updates");
+            }
             // SimHub's reader takes whole numbers only in these (and "400.0" is not one).
             for v in &all {
                 if let Value::Object(m) = v {

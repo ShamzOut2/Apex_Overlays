@@ -117,8 +117,13 @@ namespace ApexOverlaysSimHub
         void Poll()
         {{
             var json = new JavaScriptSerializer();
+            json.MaxJsonLength = int.MaxValue;
+            // About 60 times a second (as SimHub draws a dashboard at 60 fps): what the app gives
+            // (delta, gaps, the map's cars...) moves smoothly.
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             while (running)
             {{
+                var started = clock.ElapsedMilliseconds;
                 try
                 {{
                     var req = (HttpWebRequest)WebRequest.Create(Address() + "/api/external");
@@ -135,7 +140,8 @@ namespace ApexOverlaysSimHub
                     lock (gate) values = new Dictionary<string, object>();
                     Thread.Sleep(2000);
                 }}
-                Thread.Sleep(200);
+                var left = 16 - (int)(clock.ElapsedMilliseconds - started);
+                if (left > 0) Thread.Sleep(left);
             }}
         }}
 
