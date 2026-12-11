@@ -4,6 +4,24 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## 1.9.4
+
+### Improvements
+- Apex Evo: the rev band fills smoothly with the revs (the slice at the revs grows with them) instead of in steps; the boost gauge follows the boost (from the game's own share of the maximum where it gives one, the boost in bar or kPa otherwise) in finer steps, where it was only ever empty or full
+- Apex Evo: the drive mode shows the car's own preset name from the game (e.g. QUALIFYING, WET), the pill sized to it; the mode and map sit centred over the speed, and the speed is in the middle of the screen (the gear box beside it)
+- Apex Evo: tyre colours follow the game's own ideal for the tyre (how warm it is against its compound's window) instead of fixed temperatures, so a tyre the game shows as in its window is green here too
+- Apex Evo: the hazards telltale blinks with the indicators, its inner triangle centred in the outer one
+- Apex Evo: text a touch bigger throughout for easier reading, and a bigger fuel gauge
+
+### Fixes
+- Apex Evo: the gear was one too high (N showed as 1, 1st as 2)
+- Apex Evo: a lit telltale (TC, ABS…) no longer lights the edge of the ones beside it
+- Apex Evo: the damage chip reads the game's damage figures right (it showed heavy damage for light knocks)
+
+### New features
+- SimHub, Apex Evo: switch between its timing and car views with a hotkey or wheel button (Settings → Hotkeys → SimHub race dashboard → Apex Evo: timing / car), or a tap on its chips; it stays on the view last shown
+- SimHub: “Apex Overlays All” (and its 800x480 and 854x480 sizes), the pit stop, race and Apex Evo dashboards in one: set it on your screen once, then switch between them with a hotkey or wheel button (Settings → Hotkeys → SimHub race dashboard → All-in-one dashboard). The pit stop one is 1280 x 400 only; on the smaller sizes it steps between race and Evo. Install the SimHub plugin again to get them
+
 ## 1.9.3
 
 ### Fixes

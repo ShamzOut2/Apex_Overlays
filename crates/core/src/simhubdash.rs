@@ -1560,6 +1560,69 @@ fn evo_dashboards() -> Vec<Dashboard> {
         .collect()
 }
 
+/// The all-in-one dashboards' pictures (the race and Evo ones together, tools/simhub_all.py)
+/// and previews, by size (as `evo::SIZES`).
+const ALL_IMAGES: [(&str, &[u8], &[u8]); 3] = [
+    (
+        include_str!("../../../data/simhub/all/1280x400.images.json"),
+        include_bytes!("../../../data/simhub/all/1280x400.ressources"),
+        include_bytes!("../../../data/simhub/race.png"),
+    ),
+    (
+        include_str!("../../../data/simhub/all/800x480.images.json"),
+        include_bytes!("../../../data/simhub/all/800x480.ressources"),
+        include_bytes!("../../../data/simhub/race-800x480.png"),
+    ),
+    (
+        include_str!("../../../data/simhub/all/854x480.images.json"),
+        include_bytes!("../../../data/simhub/all/854x480.ressources"),
+        include_bytes!("../../../data/simhub/race-854x480.png"),
+    ),
+];
+
+/// The all-in-one dashboards: the pit stop, race and Evo dashboards in one, a layer each; the
+/// one set in the app shows (its hotkey or wheel button steps through them), so one screen
+/// needs no dashboard changes in SimHub. The pit stop one is 1280 x 400 only: on the smaller
+/// sizes the race one shows in its place.
+fn all_in_one() -> Vec<Dashboard> {
+    evo::SIZES
+        .iter()
+        .zip(ALL_IMAGES)
+        .map(|((size, w, h), (images, zip, png))| {
+            let (w, h) = (*w, *h);
+            let wide = *size == "1280x400";
+            let name: &'static str = Box::leak(if wide { "Apex Overlays All".to_string() } else { format!("Apex Overlays All {size}") }.into_boxed_str());
+            let which = prop("Dash.Which");
+            let mut items = vec![rect("Background", 0.0, 0.0, w, h, 0.0, racemain::BG, None)];
+            if wide {
+                items.push(layer_when("Pit", pit_items(), format!("return {which} == 'PIT';"), false));
+            }
+            let race = if wide {
+                race_items()
+            } else {
+                let mut r = racemain::signals_sized(w, h);
+                r.extend(racemain::compact(w, h));
+                r
+            };
+            let race_shown = if wide { format!("var d = {which}; return d != 'PIT' && d != 'EVO';") } else { format!("return {which} != 'EVO';") };
+            items.push(layer_when("Race", race, race_shown, true));
+            items.push(layer_when("Evo", evo::items(size, w, h), format!("return {which} == 'EVO';"), false));
+            let meta = meta_sized(
+                name,
+                &format!(
+                    "The Apex Overlays dashboards in one, for a {w} x {h} screen: {}; a hotkey or wheel button (Settings → Hotkeys in Apex Overlays) steps through them. Needs the Apex Overlays plugin.",
+                    if wide { "pit stop, race and Apex Evo (Assetto Corsa EVO)" } else { "race and Apex Evo (Assetto Corsa EVO)" }
+                ),
+                1,
+                w,
+                h,
+            );
+            let d = wrap_sized(&guid(name), vec![("Main", &guid(&format!("{name} Main")), items)], meta.clone(), serde_json::from_str(images).unwrap_or_else(|_| json!([])), w, h);
+            (name, d, meta, png, Some(zip))
+        })
+        .collect()
+}
+
 /// The race dashboard's other sizes, by name (as `racemain::SIZES`).
 pub const RACE_SIZED: [&str; 2] = ["Apex Overlays Race 800x480", "Apex Overlays Race 854x480"];
 
@@ -1656,7 +1719,7 @@ fn dashboards_raw() -> Vec<Dashboard> {
         race_sized(0, "4c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f", "6d7e8f90-a1b2-4c3d-9e4f-5a6b7c8d9e0f", include_bytes!("../../../data/simhub/race-800x480.png")),
         race_sized(1, "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d", "1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b", include_bytes!("../../../data/simhub/race-854x480.png")),
     ];
-    v.into_iter().chain(evo_dashboards()).collect()
+    v.into_iter().chain(evo_dashboards()).chain(all_in_one()).collect()
 }
 
 #[cfg(test)]
@@ -1732,14 +1795,17 @@ mod tests {
                 assert!(p == "Dash.Page" || made || props.iter().any(|x| x == p), "{name}: {p}");
             }
             for screen in d["Screens"].as_array().unwrap() {
-                // The items, those inside layers (the race dashboard's pages) too.
-                let mut items: Vec<&Value> = vec![];
-                for i in screen["Items"].as_array().unwrap() {
-                    match i["Childrens"].as_array() {
-                        Some(c) => items.extend(c.iter()),
-                        None => items.push(i),
+                // The items, those inside layers (pages, views, layers in layers) too.
+                fn flat<'a>(v: &'a [Value], out: &mut Vec<&'a Value>) {
+                    for i in v {
+                        match i["Childrens"].as_array() {
+                            Some(c) => flat(c, out),
+                            None => out.push(i),
+                        }
                     }
                 }
+                let mut items: Vec<&Value> = vec![];
+                flat(screen["Items"].as_array().unwrap(), &mut items);
                 let mut names: Vec<&str> = items.iter().map(|i| i["Name"].as_str().unwrap()).collect();
                 let n = names.len();
                 names.sort();

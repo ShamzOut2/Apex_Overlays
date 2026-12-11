@@ -638,6 +638,10 @@ export interface SimhubDash {
   deltaTo?: string;
   /** The key a tap on the gear box presses ("" none). */
   ignitionKey?: string;
+  /** The Evo dashboard's view: "TIMING" or "CAR". */
+  evoView?: string;
+  /** The all-in-one dashboard's dashboard: "PIT", "RACE" or "EVO". */
+  which?: string;
 }
 
 export interface Config {
