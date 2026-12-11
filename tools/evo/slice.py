@@ -78,6 +78,23 @@ def main():
         place["tells"] = []
         for i, r in enumerate(a["tells"]):
             im, rr = crop(tl, r, 8)
+            # Only its own glow: cut off at halfway to the ones beside it in the row.
+            m = Image.new("L", im.size, 255)
+            md = ImageDraw.Draw(m)
+            for j, o in enumerate(a["tells"]):
+                if j == i or o[1] >= r[1] + r[3] or o[1] + o[3] <= r[1]:
+                    continue
+                if o[0] >= r[0] + r[2]:
+                    cut = (r[0] + r[2] + o[0]) / 2
+                    x = round((cut - rr[0]) * K)
+                    if x < im.size[0]:
+                        md.rectangle([max(0, x), 0, im.size[0], im.size[1]], fill=0)
+                elif o[0] + o[2] <= r[0]:
+                    cut = (o[0] + o[2] + r[0]) / 2
+                    x = round((cut - rr[0]) * K)
+                    if x > 0:
+                        md.rectangle([0, 0, x - 1, im.size[1]], fill=0)
+            im = masked(im, m)
             pics[f"tell{i}"] = im
             place["tells"].append(rr)
         # The car, over its tyres; the gear chevrons.

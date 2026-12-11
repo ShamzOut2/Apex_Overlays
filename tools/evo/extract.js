@@ -20,6 +20,18 @@ const SIZES = [
 const VARIANTS = ['a-timing', 'b-car'];
 
 // In the page: find the parts and say where they are (page px).
+// In the page: the speed in the middle of the screen (the gear box moved along beside it), so
+// the mode and map above line up with it.
+function recenter() {
+  const all = [...document.querySelectorAll('body *')];
+  const speed = all.find((e) => e.children.length === 0 && e.textContent.trim() === '214');
+  const col = speed.parentElement;
+  const row = col.parentElement;
+  const q = col.getBoundingClientRect();
+  const dx = window.innerWidth / 2 - (q.x + q.width / 2);
+  row.style.transform = `translateX(${Math.round(dx)}px)`;
+}
+
 function probe() {
   const R = (e) => {
     const q = e.getBoundingClientRect();
@@ -256,6 +268,7 @@ const LAYERS = ['band_lit', 'band_red', 'dots_lit', 'pills', 'pills_blue', 'indi
       const load = async () => {
         await page.goto('file://' + file);
         await page.evaluate(() => document.fonts.ready);
+        await page.evaluate(recenter);
       };
       await load();
       layout[size][v] = await page.evaluate(probe);

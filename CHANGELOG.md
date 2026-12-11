@@ -8,6 +8,14 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ### Improvements
 - Apex Evo: the rev band fills smoothly with the revs (the slice at the revs grows with them) instead of in steps; the boost gauge follows the boost (from the game's own share of the maximum where it gives one, the boost in bar or kPa otherwise) in finer steps, where it was only ever empty or full
+- Apex Evo: the drive mode shows the car's own preset name from the game (e.g. QUALIFYING, WET), the pill sized to it; the mode and map sit centred over the speed, and the speed is in the middle of the screen (the gear box beside it)
+- Apex Evo: tyre colours follow the game's own ideal for the tyre (how warm it is against its compound's window) instead of fixed temperatures, so a tyre the game shows as in its window is green here too
+- Apex Evo: the hazards telltale blinks with the indicators
+
+### Fixes
+- Apex Evo: the gear was one too high (N showed as 1, 1st as 2)
+- Apex Evo: a lit telltale (TC, ABS…) no longer lights the edge of the ones beside it
+- Apex Evo: the damage chip reads the game's damage figures right (it showed heavy damage for light knocks)
 
 ### New features
 - SimHub, Apex Evo: switch between its timing and car views with a hotkey or wheel button (Settings → Hotkeys → SimHub race dashboard → Apex Evo: timing / car), or a tap on its chips; it stays on the view last shown

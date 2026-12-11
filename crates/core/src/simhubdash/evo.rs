@@ -25,6 +25,7 @@ pub const EVO_FIELDS: &[&str] = &[
     "launch_active",
     "electronics.is_pitlimiter_on",
     "electronics.active_performance_mode",
+    "performance_mode_name",
     "electronics.engine_map_level",
     "electronics.tc_level",
     "electronics.tc_cut_level",
@@ -49,6 +50,18 @@ pub const EVO_FIELDS: &[&str] = &[
     "tyre_rf.tyre_temperature_c",
     "tyre_lr.tyre_temperature_c",
     "tyre_rr.tyre_temperature_c",
+    "tyre_lf.tyre_normalized_temperature_left",
+    "tyre_lf.tyre_normalized_temperature_center",
+    "tyre_lf.tyre_normalized_temperature_right",
+    "tyre_rf.tyre_normalized_temperature_left",
+    "tyre_rf.tyre_normalized_temperature_center",
+    "tyre_rf.tyre_normalized_temperature_right",
+    "tyre_lr.tyre_normalized_temperature_left",
+    "tyre_lr.tyre_normalized_temperature_center",
+    "tyre_lr.tyre_normalized_temperature_right",
+    "tyre_rr.tyre_normalized_temperature_left",
+    "tyre_rr.tyre_normalized_temperature_center",
+    "tyre_rr.tyre_normalized_temperature_right",
     "tyre_lf.tyre_pressure",
     "tyre_rf.tyre_pressure",
     "tyre_lr.tyre_pressure",
@@ -142,9 +155,12 @@ fn ms_time(v: &str) -> String {
     )
 }
 
-/// JavaScript: a tyre temperature's colour.
-fn tyre_color(v: &str) -> String {
-    format!("var c = {v}; if (c == null) return '{MUTED}'; return c < 70 ? '{BLUE}' : c <= 92 ? '{GREEN}' : c <= 102 ? '{AMBER}' : '{RED}';")
+/// JavaScript: a tyre's colour, from how warm it is against its compound's ideal as the game
+/// gives it (`n`: 1 = ideal, across the tread), else from its temperature (`v`).
+fn tyre_color(n: &str, v: &str) -> String {
+    format!(
+        "var n = {n}; if (n != null && n > 0) return n < 0.85 ? '{BLUE}' : n <= 1.08 ? '{GREEN}' : n <= 1.18 ? '{AMBER}' : '{RED}'; var c = {v}; if (c == null) return '{MUTED}'; return c < 60 ? '{BLUE}' : c <= 105 ? '{GREEN}' : c <= 115 ? '{AMBER}' : '{RED}';"
+    )
 }
 
 /// The items of one screen (`variant`: "a-timing" or "b-car") at `size`.
@@ -238,23 +254,33 @@ fn screen(size: &str, w: f64, h: f64, variant: &str) -> Vec<Value> {
         pill["BorderStyle"][s] = json!(1);
     }
     let mode_js = format!(
-        "var m = {}; if (m == null || m === '') return ''; if (typeof m == 'number') return 'MODE ' + m; return String(m).toUpperCase();",
+        "var m = {}; if (m == null || String(m).trim() === '') m = {}; if (m == null || m === '') return ''; if (typeof m == 'number') return 'MODE ' + m; return String(m).trim().toUpperCase();",
+        e("performance_mode_name"),
         e("electronics.active_performance_mode")
     );
-    items.push(bind(pill, "Visible", format!("return (function() {{ {mode_js} }})() != '';")));
     let ms = mode["size"].as_f64().unwrap_or(11.0);
-    items.push(bind(
-        t("ModeText", mr, ms, "Bold", "#FFD9A6FF", 1),
-        "Text",
-        format!("var s = (function() {{ {mode_js} }})(); return s.split('').join('\\u200A');"),
-    ));
     let map = &a["map"];
     let mapr = rect4(&map["r"]);
-    items.push(bind(
-        t("Map", [mapr[0], mapr[1], mapr[2] + 30.0, mapr[3]], map["size"].as_f64().unwrap_or(10.0), "SemiBold", LABEL, 0),
-        "Text",
-        format!("var m = {}; return m == null ? '' : 'MAP ' + m;", first(&[e("electronics.engine_map_level"), core("EngineMap")])),
-    ));
+    let msz = map["size"].as_f64().unwrap_or(10.0);
+    let map_js = format!("var m = {}; return m == null || m === '' ? '' : 'MAP ' + m;", first(&[e("electronics.engine_map_level"), core("EngineMap")]));
+    // The mode pill sized to its name and the map beside it, the two centred over the speed.
+    let sr0 = rect4(&a["speed"]["r"]);
+    let cx = sr0[0] + sr0[2] / 2.0;
+    let pad = (mr[2] - 5.0 * ms).max(16.0);
+    let group = format!(
+        "var ms = (function() {{ {mode_js} }})(); var mp = (function() {{ {map_js} }})(); var pw = ms == '' ? 0 : ms.length * {ms:.2} + {pad:.2}; var mw = mp == '' ? 0 : mp.length * {:.2}; var gw = pw + mw + (pw > 0 && mw > 0 ? 8 : 0); var x0 = {cx:.2} - gw / 2;",
+        msz * 0.82
+    );
+    let pill = bind(pill, "Left", format!("{group} return x0;"));
+    let pill = bind(pill, "Width", format!("{group} return Math.max(1, pw);"));
+    items.push(bind(pill, "Visible", format!("return (function() {{ {mode_js} }})() != '';")));
+    let mt = t("ModeText", mr, ms, "Bold", "#FFD9A6FF", 1);
+    let mt = bind(mt, "Left", format!("{group} return x0;"));
+    let mt = bind(mt, "Width", format!("{group} return Math.max(1, pw);"));
+    items.push(bind(mt, "Text", format!("var s = (function() {{ {mode_js} }})(); return s.split('').join('\\u200A');")));
+    let mp = t("Map", [mapr[0], mapr[1], mapr[2] + 30.0, mapr[3]], msz, "SemiBold", LABEL, 0);
+    let mp = bind(mp, "Left", format!("{group} return x0 + (pw > 0 ? pw + 8 : 0);"));
+    items.push(bind(mp, "Text", map_js));
     let sp = &a["speed"];
     let sr = rect4(&sp["r"]);
     let speed = format!(
@@ -271,9 +297,11 @@ fn screen(size: &str, w: f64, h: f64, variant: &str) -> Vec<Value> {
         format!("return {} ? 'M\\u200AP\\u200AH' : 'K\\u200AM\\u200A/\\u200AH';", prop("Imperial")),
     ));
     let gb = rect4(&a["gear"]["box"]);
+    // AC EVO counts 0 reverse, 1 neutral, 2 first; SimHub's own gear is "R", "N", "1".
     let gear = format!(
-        "var g = {}; if (g == null || g === '') return '–'; if (typeof g == 'number') return g == 0 ? 'N' : g < 0 ? 'R' : String(g); return String(g);",
-        first(&[e("gear_int"), core("Gear")])
+        "var g = {}; if (g != null && g !== '') return g == 0 ? 'R' : g == 1 ? 'N' : String(g - 1); g = {}; if (g == null || g === '') return '–'; if (typeof g == 'number') return g == 0 ? 'N' : g < 0 ? 'R' : String(g); return String(g);",
+        e("gear_int"),
+        core("Gear")
     );
     items.push(bind(t("Gear", gb, a["gear"]["size"].as_f64().unwrap(), "SemiBold", TEXT, 1), "Text", gear));
     let cr = rect4(&p["chevron"]);
@@ -361,9 +389,18 @@ fn screen(size: &str, w: f64, h: f64, variant: &str) -> Vec<Value> {
     let core_corner = ["FrontLeft", "FrontRight", "RearLeft", "RearRight"];
     let tr = car["radius"].as_f64().unwrap_or(5.0);
     let temp = |c: usize| first(&[e(&format!("tyre_{}.tyre_temperature_c", corners[c])), core(&format!("TyreTemperature{}", core_corner[c]))]);
+    let norm = |c: usize| {
+        let f = |z: &str| e(&format!("tyre_{}.tyre_normalized_temperature_{z}", corners[c]));
+        format!(
+            "(function(a) {{ var s = 0, k = 0; for (var i = 0; i < a.length; i++) if (a[i] != null && a[i] > 0) {{ s += a[i]; k++; }} return k ? s / k : null; }})([{}, {}, {}])",
+            f("left"),
+            f("center"),
+            f("right")
+        )
+    };
     for (c, r) in car["tyres"].as_array().unwrap().iter().enumerate() {
         let v = radius(rc(&format!("Tyre{c}"), rect4(r), "#E62EE07F"), tr);
-        items.push(bind(v, "BackgroundColor", format!("var col = (function() {{ {} }})(); return '#E6' + col.slice(3);", tyre_color(&temp(c)))));
+        items.push(bind(v, "BackgroundColor", format!("var col = (function() {{ {} }})(); return '#E6' + col.slice(3);", tyre_color(&norm(c), &temp(c)))));
     }
     items.push(img("Car", "car", rect4(&p["car"])));
     for (k, tx_) in car["texts"].as_array().unwrap().iter().enumerate() {
@@ -393,7 +430,7 @@ fn screen(size: &str, w: f64, h: f64, variant: &str) -> Vec<Value> {
             ),
         };
         let v = bind(t(&format!("Tyre{c}T{}", k % 3), rr, size, weight, if color.is_empty() { GREEN } else { color }, if end { 2 } else { 0 }), "Text", val);
-        items.push(if color.is_empty() { bind(v, "TextColor", tyre_color(&temp(c))) } else { v });
+        items.push(if color.is_empty() { bind(v, "TextColor", tyre_color(&norm(c), &temp(c))) } else { v });
     }
     let fuel = &a["fuel"];
     let pct = format!(
@@ -448,7 +485,7 @@ fn screen(size: &str, w: f64, h: f64, variant: &str) -> Vec<Value> {
         format!("return ({} || 0) >= 1;", e("instrumentation.main_light_stage")),
         format!("return ({} || 0) >= 2;", e("instrumentation.main_light_stage")),
         format!("return {};", on(&e("instrumentation.rain_lights"))),
-        format!("return {haz};"),
+        format!("return {haz} && {blink};"),
         format!("return ({} || 0) > 0;", e("instrumentation.wiper_level")),
         format!("return ({} || {}) && Math.floor(Date.now() / 90) % 2 == 0;", on(&e("tc_active")), on(&core("TCActive"))),
         format!("return {} || {};", on(&e("abs_active")), on(&core("ABSActive"))),
@@ -543,7 +580,7 @@ fn screen(size: &str, w: f64, h: f64, variant: &str) -> Vec<Value> {
             let zones = ["front", "rear", "left", "right"];
             let lvl = |z: &str| {
                 format!(
-                    "(function(v) {{ if (v == null) return 0; if (v > 1) v = v / 100; return v > 0.25 ? 2 : v > 0.02 ? 1 : 0; }})({})",
+                    "(function(v) {{ if (v == null) return 0; if (v > 1) return v > 60 ? 2 : v > 5 ? 1 : 0; return v > 0.25 ? 2 : v > 0.02 ? 1 : 0; }})({})",
                     e(&format!("car_damage.damage_{z}"))
                 )
             };
