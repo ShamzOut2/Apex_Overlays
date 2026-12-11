@@ -1499,7 +1499,7 @@ fn race_sized(k: usize, id: &str, screen: &str, png: &'static [u8]) -> Dashboard
 }
 
 /// The race dashboard's other sizes, by name (as `racemain::SIZES`).
-pub const RACE_SIZED: [&str; 2] = ["Apex Overlays Race 800x480", "Apex Overlays Race 480x854"];
+pub const RACE_SIZED: [&str; 2] = ["Apex Overlays Race 800x480", "Apex Overlays Race 854x480"];
 
 /// Fields SimHub reads as whole numbers (Json.NET refuses "400.0" for them).
 const INT_KEYS: [&str; 20] = [
@@ -1588,7 +1588,7 @@ fn dashboards_raw() -> Vec<Dashboard> {
             Some(RACE_RESSOURCES),
         ),
         race_sized(0, "4c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f", "6d7e8f90-a1b2-4c3d-9e4f-5a6b7c8d9e0f", include_bytes!("../../../data/simhub/race-800x480.png")),
-        race_sized(1, "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d", "1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b", include_bytes!("../../../data/simhub/race-480x854.png")),
+        race_sized(1, "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d", "1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b", include_bytes!("../../../data/simhub/race-854x480.png")),
     ]
 }
 

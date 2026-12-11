@@ -330,7 +330,7 @@ pub fn install(data_dir: &Path, actions: &[(String, String)]) -> Result<String, 
     }
     log::info!("simhub: plugin installed in {}", simhub.display());
     Ok(format!(
-        "Installed, with the “{}” and “{}” dashboards (and the race one for 800 x 480 and 480 x 854 screens). {} SimHub: it asks to enable the new plugin, say yes. The dashboards are in Dash Studio.",
+        "Installed, with the “{}” and “{}” dashboards (and the race one for 800 x 480 and 854 x 480 screens). {} SimHub: it asks to enable the new plugin, say yes. The dashboards are in Dash Studio.",
         crate::simhubdash::PIT,
         crate::simhubdash::RACE,
         if simhub_running() { "Restart" } else { "Start" }

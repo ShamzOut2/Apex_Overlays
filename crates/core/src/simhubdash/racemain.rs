@@ -1232,7 +1232,7 @@ fn gaps(items: &mut Vec<Value>, b: [f64; 4]) {
 type Layout = ([f64; 4], f64, [f64; 4], [f64; 4], Option<[f64; 4]>, ([f64; 2], f64, f64, f64));
 
 /// The other sizes the race dashboard comes in: (width, height).
-pub const SIZES: [(f64, f64); 2] = [(800.0, 480.0), (480.0, 854.0)];
+pub const SIZES: [(f64, f64); 2] = [(800.0, 480.0), (854.0, 480.0)];
 
 /// Moves and resizes items drawn in `src` (the 1280 x 400 page) into `dst`; text and corners
 /// by `font`. Bound positions and sizes follow (a place off the screen stays off it).
@@ -1313,8 +1313,9 @@ pub fn compact(w: f64, h: f64) -> Vec<Value> {
             ([10.0, 783.0], 33.0, 0.75, 4.0),
         )
     } else {
-        // Revs; the left box beside the gear box; the chips in two rows.
-        ([0.0, 0.0, w, 64.0], 0.7, [427.0, 68.0, 363.0, 282.0], [10.0, 87.0, 410.0, 244.0], None, ([10.0, 356.0], 56.0, 1.1, 6.0))
+        // Revs; the left box beside the gear box (both centred); the chips in two rows.
+        let x = ((w - 780.0) / 2.0).max(10.0);
+        ([0.0, 0.0, w, 64.0], 0.7, [x + 417.0, 68.0, 363.0, 282.0], [x, 87.0, 410.0, 244.0], None, ([10.0, 356.0], 56.0, 1.1, 6.0))
     };
     let main = "true";
     let mut items = vec![];
