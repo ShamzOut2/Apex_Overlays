@@ -110,14 +110,17 @@ body.preview { background: #2a2f38 repeating-conic-gradient(#323843 0 25%, #2a2f
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 1em;
-  padding: 0.3em 0.6em;
+  gap: 1.2em;
+  padding: 0.45em 0.75em;
   background: var(--header);
   border-bottom: 2px solid var(--accent);
   white-space: nowrap;
 }
 .header .title { font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
-.header .info { color: var(--dim); font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; }
+/* The session details: clear to read, each with room round it. */
+.header .info { color: var(--text); font-size: 0.95em; font-weight: 600; letter-spacing: 0.02em; overflow: hidden; text-overflow: ellipsis; }
+.header .info .hd { white-space: nowrap; }
+.header .info .hd-sep { white-space: pre; color: var(--dim); opacity: 0.7; font-weight: 400; padding: 0 0.2em; }
 
 /* Tables */
 .table { display: flex; flex-direction: column; min-height: 0; }
@@ -189,7 +192,7 @@ body.preview { background: #2a2f38 repeating-conic-gradient(#323843 0 25%, #2a2f
 .class-logo { height: 1.15em; width: auto; display: block; }
 .class-badge { height: 1.05em; width: auto; max-width: 100%; object-fit: contain; display: block; margin: 0 auto; }
 .class-logo[hidden] { display: none; }
-.class-head .info { color: var(--dim); font-size: 0.85em; }
+.class-head .info { color: var(--text); opacity: 0.85; font-size: 0.9em; font-weight: 600; letter-spacing: 0.03em; white-space: pre; }
 
 /* Key/value grids (fuel, garage61) */
 .kv { display: grid; grid-template-columns: 1fr auto; gap: 0.18em 1em; padding: 0.45em 0.7em; }
@@ -1055,6 +1058,7 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .panel.modern .header { position: relative; align-items: center; border-bottom: 1px solid var(--subtle); }
 .panel.modern .header::after { content: ''; position: absolute; left: 0.6em; bottom: -1px; width: 4.5em; height: 2px; background: var(--accent); transform: skewX(-30deg); }
 .panel.modern .header .title { font-family: var(--fig); font-size: 1.12em; letter-spacing: 0.08em; }
+.panel.modern .header .info { font-family: var(--fig); font-size: 1.05em; letter-spacing: 0.05em; }
 .panel.modern .session-badge { border-radius: 0; padding: 0.12em 0.75em 0.08em; font-family: var(--fig); font-size: 0.82em; letter-spacing: 0.12em; clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
 .panel.modern .row.head .cell { font-family: var(--fig); font-size: 0.8em; font-weight: 600; letter-spacing: 0.14em; }
 .panel.modern .row:not(.head) { isolation: isolate; }
@@ -1098,7 +1102,7 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .panel.modern .class-head { justify-content: flex-start; align-items: center; gap: 0.65em; padding: 0.4em 0.6em 0.2em; border-left: none; background: none; }
 .panel.modern .class-head::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--class, var(--accent)) 60%, transparent), transparent); }
 .panel.modern .class-name { padding: 0.12em 0.85em 0.08em; background: var(--class, var(--accent)); color: var(--class-fg, var(--text)); font-family: var(--fig); font-size: 0.95em; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1.2; text-shadow: none; clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
-.panel.modern .class-head .info { font-size: 0.8em; }
+.panel.modern .class-head .info { font-size: 0.9em; font-family: var(--fig); letter-spacing: 0.05em; }
 
 /* Pit stop controls: what a hotkey or wheel button just changed, and the fuel set for the stop. */
 .pit-toast { margin-top: 0.35em; padding: 0.3em 0.6em; border-radius: 6px; font-weight: 700; text-align: center; background: color-mix(in srgb, #3ddc84 22%, rgba(0, 0, 0, 0.5)); color: #fff; }

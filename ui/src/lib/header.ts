@@ -93,15 +93,14 @@ export function sessionHeader(s: Values, fallbackTitle: string, units: () => Uni
       const parts = fields
         .map((id) => (id === 'incidents' ? incEl : fieldValue(id, d, units(), { compact: true, timedLaps: s.timedLaps as TimedLaps, estDecimals: s.estDecimals as number, lengthSeparator: s.raceLengthSeparator as string })))
         .filter((p) => p !== '');
-      if (!fields.includes('incidents')) text(info, (parts as string[]).join(sep));
-      else {
-        incidentField(incEl, d, s);
-        // Laid out again only when a text part changes; the count updates itself.
-        const key = parts.map((p) => (typeof p === 'string' ? p : '\u0000')).join(sep);
-        if (info.dataset.key !== key) {
-          info.dataset.key = key;
-          info.replaceChildren(...parts.flatMap((p, i) => (i ? [sep, p] : [p])));
-        }
+      if (fields.includes('incidents')) incidentField(incEl, d, s);
+      // Each detail its own piece, the separators between them; laid out again only when a
+      // text part changes (the incident count updates itself).
+      const key = parts.map((p) => (typeof p === 'string' ? p : '\u0000')).join(sep);
+      if (info.dataset.key !== key) {
+        info.dataset.key = key;
+        const piece = (p: string | HTMLElement) => (typeof p === 'string' ? h('span', 'hd', p) : p);
+        info.replaceChildren(...parts.flatMap((p, i) => (i ? [h('span', 'hd-sep', sep), piece(p)] : [piece(p)])));
       }
       info.dataset.flag = fields.includes('flags') ? flagKind(d) : '';
     },

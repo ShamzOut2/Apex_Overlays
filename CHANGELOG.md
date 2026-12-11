@@ -4,6 +4,19 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## 1.9.1
+
+### Improvements
+- SimHub: the plugin takes the app's numbers 60 times a second (was 5), so the dashboards' delta, gaps, track map cars and the rest move as smoothly as SimHub draws them; every item on the dashboards is drawn every frame. Install the SimHub plugin again to get it
+- Standings, Relative and the other overlays with a session header: the session details (time left, laps, cars, SOF, incidents...) are brighter, a little bigger and bolder, each with more room round its separator, and the header has a little more space. The class rows in the standings (SOF, cars, best lap) read more clearly too
+
+### Fixes
+- SimHub: the dashboards would not open (a flash of black, then back to the list): SimHub could not read some of their numbers ("400.0" where it wants 400). Install the SimHub plugin again to get the fixed dashboards
+
+### New features
+- SimHub: “Apex Evo”, a dashboard for Assetto Corsa EVO: a road-car cluster with a curved rev band in the car's range (lit to the revs, its redline zone, the limiter pulsing red), shift lights, indicators (and hazards), the drive mode and engine map, speed and gear with shift-up / shift-down chevrons, the boost gauge (greyed without a turbo), oil, water, oil pressure and exhaust with their warning colours, the car with each tyre in its temperature's colour and its pressure and brake temperature, fuel, and ten telltales (lights, rain light, hazards, wipers, TC, ABS, ESC, pit limiter, launch control). Two screens: timing (lap, delta, best, TC, ABS, BB, position, lap) and the car (engine brake, diff, battery, air, TC, ABS, ESC, BB, damage). In three sizes, each laid out for its screen: “Apex Evo” (1280 x 400), “Apex Evo 800x480” and “Apex Evo 854x480”. The plugin reads the game's own numbers from its shared memory; type: Inter Display (installed with it; restart SimHub after installing)
+- SimHub: the race dashboard for two more screen sizes, each its own dashboard to pick in Dash Studio: “Apex Overlays Race 800x480” and “Apex Overlays Race 854x480” (the revs along the top, a box beside the gear box, the chips in two rows). They follow the same settings; the other full pages stay on the 1280 x 400 one. Install the SimHub plugin again to get them
+
 ## 1.9.0
 
 ### New features
