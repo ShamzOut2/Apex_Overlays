@@ -442,55 +442,64 @@ pub fn install(data_dir: &Path, actions: &[(String, String)]) -> Result<String, 
     if !out.is_file() {
         return Err(format!("The plugin did not compile: {}", log.trim()));
     }
-    // The dashboards, made ready beside the plugin.
-    let mut files: Vec<(PathBuf, PathBuf)> = vec![(out.clone(), simhub.join(PLUGIN_DLL))];
-    let mut dirs: Vec<PathBuf> = vec![];
+    // Everything to copy, laid out as in SimHub's folder: the plugin, each dashboard (its
+    // .djson, sidecars, pictures and type) and the type in DashFonts (where SimHub loads type
+    // from when it starts).
+    let stage = work.join("stage");
+    let _ = std::fs::remove_dir_all(&stage);
+    let mut files: Vec<PathBuf> = vec![];
+    let mut put = |rel: PathBuf, bytes: &[u8]| -> Result<(), String> {
+        let at = stage.join(&rel);
+        if let Some(d) = at.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&at, bytes).map_err(|e| e.to_string())?;
+        files.push(rel);
+        Ok(())
+    };
+    put(PathBuf::from(PLUGIN_DLL), &std::fs::read(&out).map_err(|e| e.to_string())?)?;
     for (dash, d, meta, png, ressources) in crate::simhubdash::dashboards() {
-        let dash_work = work.join(dash);
-        std::fs::create_dir_all(&dash_work).map_err(|e| e.to_string())?;
-        std::fs::write(dash_work.join(format!("{dash}.djson")), d.to_string()).map_err(|e| e.to_string())?;
-        std::fs::write(dash_work.join(format!("{dash}.djson.metadata")), meta.to_string()).map_err(|e| e.to_string())?;
-        std::fs::write(dash_work.join(format!("{dash}.djson.png")), png).map_err(|e| e.to_string())?;
-        let dash_dest = simhub.join("DashTemplates").join(dash);
-        for f in [format!("{dash}.djson"), format!("{dash}.djson.metadata"), format!("{dash}.djson.png")] {
-            files.push((dash_work.join(&f), dash_dest.join(&f)));
-        }
-        // Its pictures, in the zip SimHub reads them from.
+        let dir = PathBuf::from("DashTemplates").join(dash);
+        put(dir.join(format!("{dash}.djson")), d.to_string().as_bytes())?;
+        put(dir.join(format!("{dash}.djson.metadata")), meta.to_string().as_bytes())?;
+        put(dir.join(format!("{dash}.djson.png")), png)?;
         if let Some(r) = ressources {
-            let f = format!("{dash}.djson.ressources");
-            std::fs::write(dash_work.join(&f), r).map_err(|e| e.to_string())?;
-            files.push((dash_work.join(&f), dash_dest.join(&f)));
+            put(dir.join(format!("{dash}.djson.ressources")), r)?;
         }
-        // Its type (Barlow and Barlow Condensed, with their licence): with the dashboard (as a
-        // package carries it) and in SimHub's DashFonts, where SimHub loads type from when it
-        // starts.
-        let fonts_work = dash_work.join("_SHFonts");
-        std::fs::create_dir_all(&fonts_work).map_err(|e| e.to_string())?;
         for (f, bytes) in crate::simhubdash::FONT_FILES {
-            std::fs::write(fonts_work.join(f), bytes).map_err(|e| e.to_string())?;
-            files.push((fonts_work.join(f), dash_dest.join("_SHFonts").join(f)));
-            if !files.iter().any(|(_, b)| b == &simhub.join("DashFonts").join(f)) {
-                files.push((fonts_work.join(f), simhub.join("DashFonts").join(f)));
-            }
+            put(dir.join("_SHFonts").join(f), bytes)?;
         }
-        dirs.push(dash_dest.clone());
-        dirs.push(dash_dest.join("_SHFonts"));
-        dirs.push(simhub.join("DashFonts"));
     }
-    let copied = |files: &[(PathBuf, PathBuf)]| files.iter().all(|(a, b)| std::fs::read(a).ok().is_some_and(|x| std::fs::read(b).ok() == Some(x)));
-    for d in &dirs {
-        let _ = std::fs::create_dir_all(d);
+    for (f, bytes) in crate::simhubdash::FONT_FILES {
+        put(PathBuf::from("DashFonts").join(f), bytes)?;
     }
-    let direct = files.iter().all(|(a, b)| std::fs::copy(a, b).is_ok());
-    if !direct {
-        // SimHub's folder is under Program Files: copied with Windows' permission prompt.
-        let mut script = dirs.iter().map(|d| format!("mkdir \"{}\" 2>nul", d.display())).collect::<Vec<_>>().join(" & ");
-        for (a, b) in &files {
-            script += &format!(" & copy /y \"{}\" \"{}\"", a.display(), b.display());
+    // Dashboards made by earlier versions and no longer made (renamed): taken away.
+    let gone = ["Apex Overlays Race 480x854"].map(|d| simhub.join("DashTemplates").join(d));
+    let copied = || files.iter().all(|f| std::fs::read(stage.join(f)).ok().is_some_and(|x| std::fs::read(simhub.join(f)).ok() == Some(x)));
+    let direct = files.iter().all(|f| {
+        let to = simhub.join(f);
+        to.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::copy(stage.join(f), &to).is_ok()
+    });
+    if direct {
+        for g in &gone {
+            let _ = std::fs::remove_dir_all(g);
         }
-        let ps = format!("Start-Process -FilePath cmd.exe -ArgumentList '/c {}' -Verb RunAs -Wait -WindowStyle Hidden", script.replace('\'', "''"));
+    } else {
+        // SimHub's folder is under Program Files: copied with Windows' permission prompt, by a
+        // script (one copy of the whole folder: no command too long, whatever there is to copy).
+        let mut script = String::from("@echo off\r\n");
+        for g in &gone {
+            script += &format!("if exist \"{}\" rmdir /s /q \"{}\"\r\n", g.display(), g.display());
+        }
+        script += &format!("xcopy \"{}\" \"{}\" /E /Y /I /Q /R\r\n", stage.display(), simhub.display());
+        let cmd = work.join("install.cmd");
+        std::fs::write(&cmd, script).map_err(|e| e.to_string())?;
+        let ps = format!(
+            "Start-Process -FilePath cmd.exe -ArgumentList '/c \"\"{}\"\"' -Verb RunAs -Wait -WindowStyle Hidden",
+            cmd.display().to_string().replace('\'', "''")
+        );
         let _ = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &ps]).creation_flags(NO_WINDOW).status();
-        if !copied(&files) {
+        if !copied() {
             if simhub_running() {
                 return Err("The plugin could not be copied: close SimHub (it keeps the plugin open), then install again.".into());
             }
