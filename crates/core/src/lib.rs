@@ -193,6 +193,8 @@ fn run(
     let mut log_context: (String, i32) = (String::new(), i32::MIN);
     // Pit stop control messages, numbered so each one is sent.
     let mut pit_seq = 0u64;
+    // When the numbers for other apps were last made without a game's telemetry.
+    let mut external_at = std::time::Instant::now();
     loop {
         if cfg_rx.has_changed().unwrap_or(false) {
             cfg_rx.mark_unchanged();
@@ -305,6 +307,17 @@ fn run(
             );
         }
         let polled = source.poll(&mut e.tel);
+        // With no game the app reads (Assetto Corsa EVO, say) SimHub still reads the dashboard's
+        // settings from here (its view, which dashboard): kept up to date without telemetry too.
+        if !e.connected && external_at.elapsed() >= std::time::Duration::from_millis(100) {
+            external_at = std::time::Instant::now();
+            let asked = hub.external.lock().unwrap().1.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(10));
+            if asked {
+                let mut v = topics::external(&e);
+                v["Pit.Message"] = hub.pit_message.lock().unwrap().clone().into();
+                hub.external.lock().unwrap().0 = v.to_string();
+            }
+        }
         // A different game (switched by hand, or found running): start from a clean slate.
         let game = source.active();
         if game != e.source {

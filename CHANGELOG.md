@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Fixes
+- SimHub: the dashboard hotkeys (Apex Evo timing / car, all-in-one pit stop / race / Evo) did nothing in games the app does not read itself, such as Assetto Corsa EVO: the dashboard's settings only reached SimHub while iRacing or Le Mans Ultimate was running. They now reach it with any game, or none
+
 ## 1.9.4
 
 ### Improvements
