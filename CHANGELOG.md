@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 1.9.2
 
 ### Fixes
 - SimHub: only the pit stop dashboard got installed (the race and Apex Evo dashboards showed in the list but would not open, “this dash does not exist anymore”): with all the dashboards and their type, the copy into SimHub's folder was too long a command for Windows and stopped part way. Everything is now copied in one go. The old “Apex Overlays Race 480x854” is taken away. Install the SimHub plugin again
