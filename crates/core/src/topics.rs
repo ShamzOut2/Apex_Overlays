@@ -3119,6 +3119,8 @@ fn external_race(e: &Engine) -> serde_json::Value {
         m.insert(format!("Dash.Chip{k}"), json!(c));
     }
     m.insert("Dash.RevStart".into(), json!(d.rev_start.min(90)));
+    m.insert("Dash.EvoView".into(), json!(d.evo_view));
+    m.insert("Dash.Which".into(), json!(d.which));
     m.insert("Dash.StandingsGap".into(), json!(d.standings_gap));
     m.insert("Dash.StandingsTime".into(), json!(d.standings_time));
     m.insert("Dash.ShowLicence".into(), json!(d.show_licence));

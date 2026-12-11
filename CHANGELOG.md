@@ -4,6 +4,12 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### New features
+- SimHub, Apex Evo: switch between its timing and car views with a hotkey or wheel button (Settings → Hotkeys → SimHub race dashboard → Apex Evo: timing / car), or a tap on its chips; it stays on the view last shown
+- SimHub: “Apex Overlays All” (and its 800x480 and 854x480 sizes), the pit stop, race and Apex Evo dashboards in one: set it on your screen once, then switch between them with a hotkey or wheel button (Settings → Hotkeys → SimHub race dashboard → All-in-one dashboard). The pit stop one is 1280 x 400 only; on the smaller sizes it steps between race and Evo. Install the SimHub plugin again to get them
+
 ## 1.9.3
 
 ### Fixes

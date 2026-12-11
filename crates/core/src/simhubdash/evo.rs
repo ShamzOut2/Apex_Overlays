@@ -585,13 +585,31 @@ fn screen(size: &str, w: f64, h: f64, variant: &str) -> Vec<Value> {
 /// An Evo dashboard: (name, width, height, screens: (name, items)).
 pub type EvoDash = (String, f64, f64, Vec<(&'static str, Vec<Value>)>);
 
-/// The Evo dashboards.
+/// The Evo dashboards: one screen each, the timing view and the car view a layer each (the one
+/// set in the app shows: its hotkey or wheel button, or a tap on the chips, swaps them).
 pub fn dashboards() -> Vec<EvoDash> {
     SIZES
         .iter()
         .map(|(size, w, h)| {
             let name = if *size == "1280x400" { "Apex Evo".to_string() } else { format!("Apex Evo {size}") };
-            (name, *w, *h, vec![("Timing", screen(size, *w, *h, "a-timing")), ("Car", screen(size, *w, *h, "b-car"))])
+            (name, *w, *h, vec![("Main", items(size, *w, *h))])
         })
         .collect()
+}
+
+/// The Evo dashboard at `size` (w x h): its timing and car views, a layer each (the one set in
+/// the app shows: its hotkey or wheel button, or a tap on the chips, swaps them).
+pub fn items(size: &str, w: f64, h: f64) -> Vec<Value> {
+    let view = prop("Dash.EvoView");
+    let all: Value = serde_json::from_str(LAYOUT).expect("evo layout");
+    let mut items = vec![];
+    for (id, variant, car) in [("Timing", "a-timing", false), ("Car", "b-car", true)] {
+        let mut layer = screen(size, w, h, variant);
+        // A tap on the chips along the bottom: the other view.
+        let top = all[size][variant]["chips"].as_array().unwrap().iter().map(|c| rect4(&c["r"])[1]).fold(f64::MAX, f64::min);
+        layer.push(super::tap("SwapView", [0.0, top - 4.0, w, h - top + 4.0], "dashEvoToggle"));
+        let shown = if car { format!("return {view} == 'CAR';") } else { format!("return {view} != 'CAR';") };
+        items.push(super::layer_when(id, layer, shown, !car));
+    }
+    items
 }

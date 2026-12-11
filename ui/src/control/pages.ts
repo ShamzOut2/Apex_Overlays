@@ -2112,7 +2112,7 @@ function simhubCard(): HTMLElement {
     h(
       'p',
       'dim small',
-      'With it come two dashboards for Dash Studio, 1280 × 400 for a wheel or dash screen: “Apex Overlays Pit Stop” (set up your stop with a button for each change, see what is set and what the last press did) and “Apex Overlays Race” (shift lights and a rev bar in each car’s own range, the gear in a box that shows the ignition and the pit limiter, two boxes you choose what to show in: standings, relative, fuel, track map, incidents, pit strategy, timing, tyres or gaps; the car’s settings and the conditions along the bottom; a background that lights up for flags; and full pages). The race dashboard also comes for 800 × 480 and 854 × 480 screens, as “Apex Overlays Race 800x480” and “… 854x480”: pick the one for your screen in Dash Studio. For Assetto Corsa EVO there is “Apex Evo”, a road-car cluster (1280 × 400, 800 × 480 and 854 × 480; a timing screen and a car screen), reading the game’s own numbers. Restart SimHub after installing so it loads the dashboard’s type.',
+      'With it come two dashboards for Dash Studio, 1280 × 400 for a wheel or dash screen: “Apex Overlays Pit Stop” (set up your stop with a button for each change, see what is set and what the last press did) and “Apex Overlays Race” (shift lights and a rev bar in each car’s own range, the gear in a box that shows the ignition and the pit limiter, two boxes you choose what to show in: standings, relative, fuel, track map, incidents, pit strategy, timing, tyres or gaps; the car’s settings and the conditions along the bottom; a background that lights up for flags; and full pages). The race dashboard also comes for 800 × 480 and 854 × 480 screens, as “Apex Overlays Race 800x480” and “… 854x480”: pick the one for your screen in Dash Studio. For Assetto Corsa EVO there is “Apex Evo”, a road-car cluster (1280 × 400, 800 × 480 and 854 × 480; a timing view and a car view: tap its chips or use its hotkey), reading the game’s own numbers. “Apex Overlays All” has the pit stop, race and Evo dashboards in one (in each size): set it on a screen once and switch between them with a hotkey or wheel button (Settings → Hotkeys → SimHub race dashboard). Restart SimHub after installing so it loads the dashboard’s type.',
     ),
     h('p', 'dim small', 'It is made on this PC for the SimHub you have. Windows asks once for permission to put it in SimHub’s folder; then start SimHub and say yes to the new plugin. Install it again after adding layouts or overlays, to give them actions too.'),
     st,
@@ -3053,6 +3053,8 @@ const generalPage: Page = {
           ['dashLeftPrevious', 'Left box: view before'],
           ['dashRightNext', 'Right box: next view'],
           ['dashRightPrevious', 'Right box: view before'],
+          ['dashEvoToggle', 'Apex Evo (Assetto Corsa EVO): timing / car'],
+          ['dashSwitch', 'All-in-one dashboard: pit stop / race / Evo'],
         ] as const
       ).map(([id, name]) =>
         hotRow(

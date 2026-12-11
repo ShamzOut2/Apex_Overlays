@@ -373,6 +373,10 @@ pub struct SimhubDash {
     pub delta_to: String,
     /// The key a tap on the gear box presses (the ignition): a letter, or "" for none.
     pub ignition_key: String,
+    /// The Evo dashboard's view: "TIMING" or "CAR".
+    pub evo_view: String,
+    /// The all-in-one dashboard's dashboard: "PIT", "RACE" or "EVO".
+    pub which: String,
 }
 
 impl SimhubDash {
@@ -401,6 +405,8 @@ impl Default for SimhubDash {
             show_ir_change: true,
             delta_to: "session".into(),
             ignition_key: "I".into(),
+            evo_view: "TIMING".into(),
+            which: "RACE".into(),
         }
     }
 }

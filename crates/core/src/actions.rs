@@ -18,6 +18,8 @@ pub const GENERAL: &[(&str, &str)] = &[
     ("dashLeftPrevious", "SimHub dashboard: left box, view before"),
     ("dashRightNext", "SimHub dashboard: right box, next view"),
     ("dashRightPrevious", "SimHub dashboard: right box, view before"),
+    ("dashEvoToggle", "SimHub Evo dashboard: timing / car"),
+    ("dashSwitch", "SimHub all-in-one dashboard: pit stop / race / Evo"),
 ];
 
 /// Actions that can have a hotkey beside the fixed ones (kept with the pit stop ones).
@@ -98,6 +100,25 @@ pub fn run(hub: &Hub, config: &ConfigStore, id: &str, from: &str) -> bool {
         }
         "rival" => {
             hub.command(Command::RivalAhead);
+            true
+        }
+        "dashSwitch" => {
+            config.update(|c| {
+                let v = &mut c.simhub_dash.which;
+                *v = match v.as_str() {
+                    "PIT" => "RACE",
+                    "RACE" => "EVO",
+                    _ => "PIT",
+                }
+                .into();
+            });
+            true
+        }
+        "dashEvoToggle" => {
+            config.update(|c| {
+                let v = &mut c.simhub_dash.evo_view;
+                *v = if v == "CAR" { "TIMING".into() } else { "CAR".into() };
+            });
             true
         }
         "dashLeftNext" | "dashLeftPrevious" | "dashRightNext" | "dashRightPrevious" => {
@@ -210,6 +231,20 @@ mod tests {
         assert_eq!(left(), "STANDINGS");
         assert!(run(&hub, &config, "dashLeftPrevious", "test"));
         assert_eq!(left(), "MAP");
+        // The Evo dashboard's view, back and forth.
+        let evo = || config.read(|c| c.simhub_dash.evo_view.clone());
+        assert_eq!(evo(), "TIMING");
+        assert!(run(&hub, &config, "dashEvoToggle", "test"));
+        assert_eq!(evo(), "CAR");
+        assert!(run(&hub, &config, "dashEvoToggle", "test"));
+        assert_eq!(evo(), "TIMING");
+        // The all-in-one dashboard: pit stop, race, Evo, round again.
+        let which = || config.read(|c| c.simhub_dash.which.clone());
+        assert_eq!(which(), "RACE");
+        for want in ["EVO", "PIT", "RACE"] {
+            assert!(run(&hub, &config, "dashSwitch", "test"));
+            assert_eq!(which(), want);
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 }
