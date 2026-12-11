@@ -1501,8 +1501,66 @@ fn race_sized(k: usize, id: &str, screen: &str, png: &'static [u8]) -> Dashboard
 /// The race dashboard's other sizes, by name (as `racemain::SIZES`).
 pub const RACE_SIZED: [&str; 2] = ["Apex Overlays Race 800x480", "Apex Overlays Race 480x854"];
 
+/// Fields SimHub reads as whole numbers (Json.NET refuses "400.0" for them).
+const INT_KEYS: [&str; 20] = [
+    "BaseWidth",
+    "BaseHeight",
+    "GridSize",
+    "BorderTop",
+    "BorderBottom",
+    "BorderLeft",
+    "BorderRight",
+    "ShadowBlur",
+    "ShadowDepth",
+    "ShadowDirection",
+    "RenderingSkip",
+    "HorizontalAlignment",
+    "VerticalAlignment",
+    "ButtonStyle",
+    "DisabledOpacity",
+    "PressedOpacity",
+    "SimulatedKey",
+    "Repetitions",
+    "OverlayMaxDuration",
+    "OverlayMinDuration",
+];
+
+/// Every whole number written as one ("400", not "400.0"), and the fields SimHub keeps as
+/// whole numbers rounded: SimHub's reader refuses a dashboard otherwise.
+fn whole_numbers(v: &mut Value) {
+    let whole = |x: &Value, int_key: bool| x.as_f64().filter(|f| x.is_f64() && (int_key || f.fract() == 0.0)).map(|f| json!(f.round() as i64));
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m.iter_mut() {
+                match whole(x, INT_KEYS.contains(&k.as_str())) {
+                    Some(n) => *x = n,
+                    None => whole_numbers(x),
+                }
+            }
+        }
+        Value::Array(a) => {
+            for x in a.iter_mut() {
+                match whole(x, false) {
+                    Some(n) => *x = n,
+                    None => whole_numbers(x),
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Every dashboard.
 pub fn dashboards() -> Vec<Dashboard> {
+    let mut all = dashboards_raw();
+    for (_, d, meta, _, _) in &mut all {
+        whole_numbers(d);
+        whole_numbers(meta);
+    }
+    all
+}
+
+fn dashboards_raw() -> Vec<Dashboard> {
     let pit_meta = meta(PIT, "Set up your next iRacing pit stop from a wheel or dash screen: fuel, tyres, pressures, compound, tear-off, fast repair and auto fuel, with the fuel calculator's numbers. Needs the Apex Overlays plugin.", 1);
     let race_meta = meta(
         RACE,
@@ -1580,6 +1638,15 @@ mod tests {
             let listed: Vec<&str> = d["Images"].as_array().unwrap().iter().map(|i| i["Name"].as_str().unwrap()).collect();
             for i in all.iter().filter(|v| v["$type"].as_str().is_some_and(|t| t.contains(".ImageItem,"))) {
                 assert!(listed.contains(&i["Image"].as_str().unwrap()), "{name}: {}", i["Image"]);
+            }
+            // SimHub's reader takes whole numbers only in these (and "400.0" is not one).
+            for v in &all {
+                if let Value::Object(m) = v {
+                    for (k, x) in m {
+                        assert!(!(INT_KEYS.contains(&k.as_str()) && x.is_f64()), "{name}: {k} = {x}");
+                        assert!(!(x.is_f64() && x.as_f64().unwrap().fract() == 0.0), "{name}: {k} = {x}");
+                    }
+                }
             }
             let text = d.to_string();
             for (_, picked) in text.match_indices("return '").filter_map(|(at, _)| text[at + 8..].split('\'').next().map(|n| (at, n))) {
