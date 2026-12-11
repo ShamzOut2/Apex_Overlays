@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 1.9.1
 
 ### Improvements
 - SimHub: the plugin takes the app's numbers 60 times a second (was 5), so the dashboards' delta, gaps, track map cars and the rest move as smoothly as SimHub draws them; every item on the dashboards is drawn every frame. Install the SimHub plugin again to get it
