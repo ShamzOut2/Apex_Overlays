@@ -6,6 +6,9 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ## Unreleased
 
+### Improvements
+- Apex Evo: the rev band fills smoothly with the revs (the slice at the revs grows with them) instead of in steps; the boost gauge follows the boost (from the game's own share of the maximum where it gives one, the boost in bar or kPa otherwise) in finer steps, where it was only ever empty or full
+
 ### New features
 - SimHub, Apex Evo: switch between its timing and car views with a hotkey or wheel button (Settings → Hotkeys → SimHub race dashboard → Apex Evo: timing / car), or a tap on its chips; it stays on the view last shown
 - SimHub: “Apex Overlays All” (and its 800x480 and 854x480 sizes), the pit stop, race and Apex Evo dashboards in one: set it on your screen once, then switch between them with a hotkey or wheel button (Settings → Hotkeys → SimHub race dashboard → All-in-one dashboard). The pit stop one is 1280 x 400 only; on the smaller sizes it steps between race and Evo. Install the SimHub plugin again to get them

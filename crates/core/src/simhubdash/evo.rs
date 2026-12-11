@@ -38,6 +38,7 @@ pub const EVO_FIELDS: &[&str] = &[
     "display_speed_mph",
     "gear_int",
     "turbo_boost",
+    "turbo_boost_perc",
     "max_turbo_boost",
     "oil_temperature_c",
     "water_temperature_c",
@@ -161,17 +162,20 @@ fn screen(size: &str, w: f64, h: f64, variant: &str) -> Vec<Value> {
     let mut prev = 0.0;
     for (k, s) in slices.iter().enumerate() {
         let f1 = s["f"].as_f64().unwrap();
-        let (mid, next_mid) = ((prev + f1) / 2.0, f1 + (f1 - prev) / 2.0);
+        let f0 = prev;
         prev = f1;
+        let r = rect4(&s["r"]);
+        // How much of this slice the revs fill (0-1): the one at the revs grows with them, so
+        // the band fills smoothly; its picture is the lit one with the bright leading edge.
+        let fill = format!("{rv} var w = Math.max(0, Math.min(1, (f - {f0:.5}) / {:.5}));", (f1 - f0).max(1e-6));
         let state = format!(
-            "{rv} var lim = {} && Math.floor(Date.now() / 150) % 2 == 0; if (f >= {mid:.4}) return lim ? 'bandr{k}' : (f >= {next_mid:.4} ? 'band{k}' : 'bande{k}'); return {f1:.4} > redf ? 'bandr{k}' : '';",
-            on(&e("is_rpm_limiter_on"))
+            "{fill} var lim = {} && Math.floor(Date.now() / 150) % 2 == 0; if (w > 0) return lim ? 'bandr{k}' : (w < 1 || f < {:.5} ? 'bande{k}' : 'band{k}'); return {f1:.5} > redf ? 'bandr{k}' : '';",
+            on(&e("is_rpm_limiter_on")),
+            f1 + (f1 - f0) * 0.6
         );
-        let v = bind(
-            img(&format!("Band{k}"), &format!("band{k}"), rect4(&s["r"])),
-            "Image",
-            format!("var s = (function() {{ {state} }})(); return s || 'band{k}';"),
-        );
+        let v = img(&format!("Band{k}"), &format!("band{k}"), r);
+        let v = bind(v, "Image", format!("var s = (function() {{ {state} }})(); return s || 'band{k}';"));
+        let v = bind(v, "Width", format!("{fill} return w > 0 ? Math.max(1, w * {}) : {};", r[2], r[2]));
         items.push(bind(v, "Visible", format!("return (function() {{ {state} }})() != '';")));
     }
     // Its dots (lit as the revs pass them) and the numbers in thousands, to the car's top.
@@ -279,21 +283,28 @@ fn screen(size: &str, w: f64, h: f64, variant: &str) -> Vec<Value> {
 
     // Left: the boost gauge (greyed for a car without a turbo) and the engine readouts.
     let b = &a["boost"];
-    let boost = format!("var b = {}; var bm = {} || 0;", first(&[e("turbo_boost"), core("Turbo")]), first(&[e("max_turbo_boost"), core("MaxTurbo")]));
+    // The boost in bar (a figure over 10 is kPa), and how far round the arc: the game's own share
+    // of the maximum where it gives one (0-1 or 0-100), else the boost over the maximum.
+    let boost = format!(
+        "var b = {}; var bmr = {}; var bm = bmr || 0; if (b != null && b > 10) b = b / 100; if (bm > 10) bm = bm / 100; var pc = {}; if (pc != null && pc > 1.0001) pc = pc / 100; var turbo = bm > 0 || (bmr == null && pc != null); var bf = pc != null ? pc : (bm > 0 && b != null ? b / bm : null);",
+        first(&[e("turbo_boost"), core("Turbo")]),
+        first(&[e("max_turbo_boost"), core("MaxTurbo")]),
+        e("turbo_boost_perc")
+    );
     let wedges = p["boost"].as_array().unwrap();
     let nw = wedges.len() as f64;
     for (i, r) in wedges.iter().enumerate() {
         items.push(bind(
             img(&format!("Boost{i}"), &format!("boost{i}"), rect4(r)),
             "Visible",
-            format!("{boost} return bm > 0 && b != null && b / bm >= {:.4};", (i as f64 + 0.5) / nw),
+            format!("{boost} return turbo && bf != null && bf >= {:.4};", (i as f64 + 0.5) / nw),
         ));
     }
     let bv = rect4(&b["value"]["r"]);
     items.push(bind(
         t("BoostValue", [bv[0] - 20.0, bv[1], bv[2] + 40.0, bv[3]], b["value"]["size"].as_f64().unwrap(), "SemiBold", TEXT, 1),
         "Text",
-        format!("{boost} if (!(bm > 0) || b == null) return '—'; return Math.max(0, b).toFixed(2);"),
+        format!("{boost} if (!turbo || b == null) return '—'; return Math.max(0, b).toFixed(2);"),
     ));
     let bmn = rect4(&b["min"]["r"]);
     items.push(bind(

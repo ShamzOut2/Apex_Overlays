@@ -19,7 +19,7 @@ HERE = os.path.dirname(__file__)
 LAYERS = os.path.join(HERE, "..", "..", "target", "evo-layers")
 OUT = os.path.join(HERE, "..", "..", "data", "simhub", "evo")
 K = 2  # the layers are at 2x
-BAND, BOOST, FUEL = 64, 40, 24
+BAND, BOOST, FUEL = 64, 60, 24
 
 
 def crop(im, r, pad=0):
