@@ -22,6 +22,39 @@ const VARIANTS = ['a-timing', 'b-car'];
 // In the page: find the parts and say where they are (page px).
 // In the page: the speed in the middle of the screen (the gear box moved along beside it), so
 // the mode and map above line up with it.
+// In the page: text a touch bigger (the speed and gear are big enough), the fuel gauge bigger, the
+// hazards' inner triangle in the middle of the outer one.
+function tweak() {
+  const K = 1.1;
+  // (Found first: restyling an element rewrites its colours as rgb().)
+  const fill = [...document.querySelectorAll('body *')].find((e) => /linear-gradient\((0deg|90deg),\s*#FFB21E/i.test(e.getAttribute('style') || ''));
+  fill.classList.add('fuelfill');
+  fill.dataset.vertical = /\(0deg/.test(fill.getAttribute('style')) ? '1' : '';
+  const els = [...document.querySelectorAll('body *')].filter((e) => !(e instanceof SVGElement));
+  const sizes = els.map((e) => parseFloat(getComputedStyle(e).fontSize));
+  els.forEach((e, i) => {
+    if (sizes[i] < 40) e.style.fontSize = sizes[i] * K + 'px';
+  });
+  document.querySelectorAll('svg text').forEach((t) => {
+    const f = parseFloat(t.getAttribute('font-size'));
+    if (f) t.setAttribute('font-size', f * K);
+  });
+  document.querySelectorAll('.tell path').forEach((p) => {
+    if (p.getAttribute('d') === 'M16 9.5 23 19H9Z') p.setAttribute('d', 'M16 8.3 23 17.8H9Z');
+  });
+  const track = fill.parentElement;
+  if (fill.dataset.vertical === '1') {
+    track.style.width = '20px';
+    track.style.borderRadius = '10px';
+    track.style.height = parseFloat(track.style.height) + 2 + 'px';
+    fill.style.borderRadius = '10px';
+  } else {
+    track.style.height = '12px';
+    track.style.borderRadius = '6px';
+    fill.style.borderRadius = '6px';
+  }
+}
+
 function recenter() {
   const all = [...document.querySelectorAll('body *')];
   const speed = all.find((e) => e.children.length === 0 && e.textContent.trim() === '214');
@@ -95,11 +128,11 @@ function probe() {
     texts: [...car.querySelectorAll('text')].map((e) => ({ r: R(e), anchor: e.getAttribute('text-anchor'), size: +e.getAttribute('font-size') * ck, weight: +e.getAttribute('font-weight') })),
   };
   // Fuel.
-  const fill = all.find((e) => /linear-gradient\((0deg|90deg),\s*#FFB21E/i.test(e.getAttribute('style') || ''));
+  const fill = document.querySelector('.fuelfill');
   const litres = leaf('41.6') || all.find((e) => e.firstChild && e.firstChild.nodeType === 3 && e.firstChild.textContent.trim() === '41.6');
   const laps = all.find((e) => e.children.length === 0 && /9\.4\s*laps/i.test(text(e)));
   out.fuel = {
-    vertical: /0deg/.test(fill.getAttribute('style')),
+    vertical: fill.dataset.vertical === '1',
     track: R(fill.parentElement),
     litres: { r: R(litres), size: parseFloat(getComputedStyle(litres).fontSize) },
     laps: { r: R(laps), size: parseFloat(getComputedStyle(laps).fontSize) },
@@ -163,7 +196,7 @@ function background() {
   });
   const car = document.querySelector('svg[viewBox="0 0 300 190"]');
   [...car.querySelectorAll('rect, text, path')].forEach((e) => e.setAttribute('visibility', 'hidden'));
-  const fill = all.find((e) => /linear-gradient\((0deg|90deg),\s*#FFB21E/i.test(e.getAttribute('style') || ''));
+  const fill = document.querySelector('.fuelfill');
   hide(fill);
   const litres = leaf('41.6') || all.find((e) => e.firstChild && e.firstChild.nodeType === 3 && e.firstChild.textContent.trim() === '41.6');
   hide(litres);
@@ -234,8 +267,8 @@ function only(which) {
     p[1].setAttribute('d', p[0].getAttribute('d'));
     show(p[1]);
   } else if (which === 'fuel') {
-    const fill = all.find((e) => /linear-gradient\((0deg|90deg),\s*#FFB21E/i.test(e.getAttribute('style') || ''));
-    if (/0deg/.test(fill.getAttribute('style'))) fill.style.height = '100%';
+    const fill = document.querySelector('.fuelfill');
+    if (fill.dataset.vertical === '1') fill.style.height = '100%';
     else fill.style.width = '100%';
     show(fill);
   } else if (which === 'tells') {
@@ -268,6 +301,7 @@ const LAYERS = ['band_lit', 'band_red', 'dots_lit', 'pills', 'pills_blue', 'indi
       const load = async () => {
         await page.goto('file://' + file);
         await page.evaluate(() => document.fonts.ready);
+        await page.evaluate(tweak);
         await page.evaluate(recenter);
       };
       await load();

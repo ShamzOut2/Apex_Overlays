@@ -10,7 +10,8 @@ Each version groups its changes under `### New features`, `### Improvements` and
 - Apex Evo: the rev band fills smoothly with the revs (the slice at the revs grows with them) instead of in steps; the boost gauge follows the boost (from the game's own share of the maximum where it gives one, the boost in bar or kPa otherwise) in finer steps, where it was only ever empty or full
 - Apex Evo: the drive mode shows the car's own preset name from the game (e.g. QUALIFYING, WET), the pill sized to it; the mode and map sit centred over the speed, and the speed is in the middle of the screen (the gear box beside it)
 - Apex Evo: tyre colours follow the game's own ideal for the tyre (how warm it is against its compound's window) instead of fixed temperatures, so a tyre the game shows as in its window is green here too
-- Apex Evo: the hazards telltale blinks with the indicators
+- Apex Evo: the hazards telltale blinks with the indicators, its inner triangle centred in the outer one
+- Apex Evo: text a touch bigger throughout for easier reading, and a bigger fuel gauge
 
 ### Fixes
 - Apex Evo: the gear was one too high (N showed as 1, 1st as 2)
