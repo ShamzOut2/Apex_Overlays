@@ -163,9 +163,14 @@ export const standings: OverlayDef = {
 
     /** Down the side: what each class's name was last fitted to (its name and the room). */
     const fitKey = new Map<string, string>();
-    /** Down the side: the class name as big as fits the bar's width and the length left beside
-     *  the class's rows (under the badge). */
-    const fitName = (sec: Section) => {
+    /** Down the side: the biggest each class's name could be (null: no name shown, or no room
+     *  to read it beside the badge). */
+    const fitted = new Map<string, number | null>();
+    /** Down the side: the size that fills the bar's width (the same for every class). */
+    const full = new Map<string, number>();
+    /** Down the side: how big the class name could be, from the bar's width and the length left
+     *  beside the class's rows (under the badge); the badge kept no longer than the bar. */
+    const measure = (sec: Section) => {
       const head = sec.head;
       const room = head.clientHeight;
       const key = `${sec.name.style.display}|${sec.name.textContent}|${room}|${head.clientWidth}|${sec.logo.hidden ? '' : sec.logo.src}`;
@@ -173,10 +178,8 @@ export const standings: OverlayDef = {
       fitKey.set(sec.id, key);
       const name = sec.name;
       name.style.fontSize = '';
-      name.style.visibility = '';
       const base = parseFloat(getComputedStyle(name).fontSize) || 12;
       const pad = base * 0.9;
-      // The badge no longer than the bar (a class of a row or two).
       const box = sec.logo.parentElement as HTMLElement;
       let logoH = 0;
       if (!sec.logo.hidden) {
@@ -185,18 +188,32 @@ export const standings: OverlayDef = {
         if (bh > room - pad) box.style.fontSize = `${Math.max(0.3, (room - pad) / bh)}em`;
         logoH = box.offsetHeight + base * 0.35;
       }
-      // The name (when it shows): its thickness up to most of the bar's width, its length within
-      // what is left.
-      if (name.style.display === 'none') return;
+      if (name.style.display === 'none') {
+        fitted.set(sec.id, null);
+        return;
+      }
       const length = name.scrollHeight || 1;
       const thick = name.scrollWidth || base;
-      const byLength = (base * Math.max(0, room - pad - logoH)) / length;
-      const byWidth = (base * head.clientWidth * 0.62) / thick;
-      const size = Math.min(byLength, byWidth);
+      const wide = (base * head.clientWidth * 0.62) / thick;
+      full.set(sec.id, wide);
+      const size = Math.min((base * Math.max(0, room - pad - logoH)) / length, wide);
       // Too little room to read it beside the badge: the badge alone (it names the class).
-      const tooSmall = size < 7 && !sec.logo.hidden;
-      name.style.visibility = tooSmall ? 'hidden' : '';
-      name.style.fontSize = `${Math.max(tooSmall ? 1 : 6, size)}px`;
+      fitted.set(sec.id, size < 7 && !sec.logo.hidden ? null : size);
+    };
+    /** Down the side: every class's name the same size (filling the bar's width), only one too
+     *  long for its class's rows made smaller to fit. */
+    const fitNames = (shown: Section[]) => {
+      shown.forEach(measure);
+      const widths = shown.map((x) => full.get(x.id)).filter((v): v is number => v != null);
+      const standard = widths.length ? Math.min(...widths) : 0;
+      for (const x of shown) {
+        const fit = fitted.get(x.id);
+        const ok = fit != null;
+        const want = ok ? `${Math.max(6, Math.min(standard, fit))}px` : '1px';
+        if (x.name.style.fontSize !== want) x.name.style.fontSize = want;
+        const vis = ok ? '' : 'hidden';
+        if (x.name.style.visibility !== vis) x.name.style.visibility = vis;
+      }
     };
 
     const section = (id: string, first: boolean): Section => {
@@ -325,7 +342,7 @@ export const standings: OverlayDef = {
             (row, r) => row.style.setProperty('--class', stripeColor(r, s)),
           );
         });
-        if (vertical) sections.forEach((x) => x.el.hidden || fitName(x));
+        if (vertical) fitNames(sections.filter((x) => x.el.style.display !== 'none'));
         if (s.autoWidth) fit(sections.map((x) => x.table));
       },
     };

@@ -7,7 +7,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### New features
-- Standings: class headers down the side (Header → Class headers): a bar in the class colour beside each class's rows, the badge and the name (as set in Class badge in class headers) turned to read upwards and sized to fit the bar (in a class of a row or two the name gives way to the badge). Hotkeys to swap them with the headers across, and to swap the standings between one overall list and by class (Settings → Hotkeys → Standings)
+- Standings: class headers down the side (Header → Class headers): a bar in the class colour beside each class's rows, the badge and the name (as set in Class badge in class headers) turned to read upwards. The names are all one size, filling the bar's width; only a class too short for it gets a smaller name (in a class of a row or two the name gives way to the badge). Hotkeys to swap them with the headers across, and to swap the standings between one overall list and by class (Settings → Hotkeys → Standings)
 - SimHub: the plugin has its own tab in SimHub (Apex Overlays, with its logo, in the left menu): switch the all-in-one dashboard and the Apex Evo view, pick the race dashboard's boxes and accent colour, and see what shows as your hotkeys change it
 - SimHub: an idle page over every Apex Overlays dashboard while no game is running: the logo, the time and date, your message and whether Apex Overlays is running, set up in the plugin's tab (message, clock, 24-hour, date, logo, accent and background colours, or off). Install the SimHub plugin again to get it
 
