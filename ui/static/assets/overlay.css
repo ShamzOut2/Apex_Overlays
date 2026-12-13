@@ -199,9 +199,11 @@ body.preview { background: #2a2f38 repeating-conic-gradient(#323843 0 25%, #2a2f
 .section.vhead { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: stretch; margin-top: 1px; }
 .panel .section.vhead > .class-head { flex-direction: column; justify-content: flex-start; align-items: center; gap: 0.35em; width: 2em; margin: 0; padding: 0.4em 0; border: none; background: var(--class, var(--accent)); color: var(--class-fg, #fff); overflow: hidden; }
 .panel .section.vhead > .class-head::after { display: none; }
-.panel .section.vhead > .class-head .class-left { flex: 1 1 0; flex-direction: column; gap: 0.35em; min-height: 0; }
-.panel .section.vhead > .class-head .class-logo { height: auto; width: 1.6em; max-height: 1.2em; object-fit: contain; }
-.panel .section.vhead > .class-head .class-name { writing-mode: vertical-rl; transform: rotate(180deg); padding: 0; background: none; clip-path: none; color: inherit; font-size: 0.82em; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 0; flex: 0 1 auto; line-height: 1; }
+.panel .section.vhead > .class-head .class-left { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 0.35em; min-height: 0; overflow: hidden; }
+.panel .section.vhead > .class-head .vlogo { --ar: 2.5; position: relative; flex: none; width: 1.45em; height: calc(1.45em * var(--ar)); max-height: 6em; }
+.panel .section.vhead > .class-head .vlogo .class-logo { position: absolute; left: 50%; top: 50%; width: calc(1.45em * var(--ar)); max-width: 6em; height: 1.45em; object-fit: contain; transform: translate(-50%, -50%) rotate(-90deg); }
+.panel .section.vhead > .class-head .vlogo:has(.class-logo[hidden]) { display: none; }
+.panel .section.vhead > .class-head .class-name { writing-mode: vertical-rl; transform: rotate(180deg); padding: 0; background: none; clip-path: none; color: inherit; font-size: 0.82em; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; flex: none; line-height: 1; }
 .panel .section.vhead > .class-head .info { display: none; }
 .section.vhead + .section.vhead { margin-top: 3px; }
 

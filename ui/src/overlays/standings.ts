@@ -161,6 +161,42 @@ export const standings: OverlayDef = {
     const fit = columnFitter();
     let key = '';
 
+    /** Down the side: what each class's name was last fitted to (its name and the room). */
+    const fitKey = new Map<string, string>();
+    /** Down the side: the class name as big as fits the bar's width and the length left beside
+     *  the class's rows (under the badge). */
+    const fitName = (sec: Section) => {
+      const head = sec.head;
+      const room = head.clientHeight;
+      const key = `${sec.name.textContent}|${room}|${head.clientWidth}|${sec.logo.hidden ? '' : sec.logo.src}`;
+      if (fitKey.get(sec.id) === key || !room) return;
+      fitKey.set(sec.id, key);
+      const name = sec.name;
+      name.style.fontSize = '';
+      name.style.visibility = '';
+      const base = parseFloat(getComputedStyle(name).fontSize) || 12;
+      const pad = base * 0.9;
+      // The badge no longer than the bar (a class of a row or two).
+      const box = sec.logo.parentElement as HTMLElement;
+      let logoH = 0;
+      if (!sec.logo.hidden) {
+        box.style.fontSize = '';
+        const bh = box.offsetHeight;
+        if (bh > room - pad) box.style.fontSize = `${Math.max(0.3, (room - pad) / bh)}em`;
+        logoH = box.offsetHeight + base * 0.35;
+      }
+      // The name: its thickness up to most of the bar's width, its length within what is left.
+      const length = name.scrollHeight || 1;
+      const thick = name.scrollWidth || base;
+      const byLength = (base * Math.max(0, room - pad - logoH)) / length;
+      const byWidth = (base * head.clientWidth * 0.62) / thick;
+      const size = Math.min(byLength, byWidth);
+      // Too little room to read it beside the badge: the badge alone (it names the class).
+      const tooSmall = size < 7 && !sec.logo.hidden;
+      name.style.visibility = tooSmall ? 'hidden' : '';
+      name.style.fontSize = `${Math.max(tooSmall ? 1 : 6, size)}px`;
+    };
+
     const section = (id: string, first: boolean): Section => {
       const el = h('div', 'section');
       const head = h('div', 'class-head');
@@ -171,7 +207,17 @@ export const standings: OverlayDef = {
       const logo = h('img', 'class-logo');
       logo.hidden = true;
       const left = h('span', 'class-left');
-      left.append(logo, name);
+      // Down the side the badge is turned to read upwards, like the name: it sits in a box the
+      // size it takes turned (its proportions, from the picture, set as --ar).
+      if (vertical) {
+        const box = h('span', 'vlogo');
+        box.append(logo);
+        logo.addEventListener('load', () => {
+          if (logo.naturalWidth && logo.naturalHeight) box.style.setProperty('--ar', String(logo.naturalWidth / logo.naturalHeight));
+          fitKey.delete(id);
+        });
+        left.append(box, name);
+      } else left.append(logo, name);
       head.append(left, meta);
       show(head, s.showClassHeader as boolean);
       const table = new Table<StandRow>(cols, order, (s.showColumnTitles as boolean) && (first || (s.columnTitlesEveryClass as boolean)));
@@ -278,6 +324,7 @@ export const standings: OverlayDef = {
             (row, r) => row.style.setProperty('--class', stripeColor(r, s)),
           );
         });
+        if (vertical) sections.forEach((x) => x.el.hidden || fitName(x));
         if (s.autoWidth) fit(sections.map((x) => x.table));
       },
     };
