@@ -15,6 +15,10 @@ const SAMPLES: usize = 15;
 /// The "pit exit" sign shows as soon as the car leaves its box, or this close to the line
 /// without stopping (a drive-through): a box can be close to the exit.
 const EXIT_SHOW_M: f32 = 60.0;
+/// The pit entry is shown only this close to the entry line (when the line is known): games can
+/// say the car is heading for the pits far from it (a stop asked for in Le Mans Ultimate, a long
+/// pit approach zone in iRacing).
+const ENTRY_SHOW_M: f32 = 700.0;
 /// irsdk_EngineWarnings: pit speed limiter on.
 const LIMITER: u32 = 0x10;
 
@@ -211,6 +215,15 @@ impl PitTracker {
         }
         // Held briefly so a tick between the entry road and pit road does not blank it.
         let approaching = self.approach_at.is_some_and(|at| (0.0..1.5).contains(&(now - at)));
+        // Near the entry line: before it, or just past it (pit road not counted yet).
+        let near_entry = match entry {
+            Some(line) if track_m > 0.0 => {
+                let past = (t.lap_dist_pct - line).rem_euclid(1.0) * track_m;
+                out.to_entry.is_some_and(|d| d <= ENTRY_SHOW_M) || past < 50.0
+            }
+            _ => true,
+        };
+        let approaching = approaching && near_entry;
         out.phase = if in_box {
             let waited = self.box_since.is_some_and(|s| now - s > 1.0);
             let busy = t.pitstop_active || t.pit_sv_status == 1 || t.pit_repair_left > 0.0;
@@ -243,6 +256,25 @@ mod tests {
         let mut tel = Telemetry { session_time: t, player_idx: 0, lap_dist_pct: pct, on_pit_road: pit, is_on_track: true, speed: 30.0, ..Default::default() };
         tel.cars[0] = CarTel { pct, on_pit_road: pit, surface: surf, ..Default::default() };
         tel
+    }
+
+    #[test]
+    fn entry_only_near_the_entry_line() {
+        let mut p = PitTracker::new(None);
+        let (entry, exit) = (Some(0.95), Some(0.05));
+        // Heading for the pits by the game's say-so, but half a lap away: nothing.
+        let o = p.player(&tel(1.0, 0.45, false, surface::APPROACHING_PITS), entry, exit, 4000.0, 60.0);
+        assert_eq!(o.phase, "");
+        // 1.2 km away (still within the 0.3 lap the distance is given for): nothing.
+        let o = p.player(&tel(2.0, 0.65, false, surface::APPROACHING_PITS), entry, exit, 4000.0, 60.0);
+        assert_eq!(o.phase, "");
+        // 400 m out: the entry.
+        let o = p.player(&tel(3.0, 0.85, false, surface::APPROACHING_PITS), entry, exit, 4000.0, 60.0);
+        assert_eq!(o.phase, "entry");
+        // Not knowing where the entry is: as the game says.
+        let mut q = PitTracker::new(None);
+        let o = q.player(&tel(1.0, 0.45, false, surface::APPROACHING_PITS), None, exit, 4000.0, 60.0);
+        assert_eq!(o.phase, "entry");
     }
 
     #[test]

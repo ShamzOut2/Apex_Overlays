@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Fixes
+- Pit lane: the pit entry sign could come up far from the pit entry (the game saying you were heading for the pits: a stop asked for in Le Mans Ultimate, a long pit approach in iRacing). It now shows only within 700 m of the pit entry line, once the app knows where that is
+
 ## 1.9.5
 
 ### Fixes
