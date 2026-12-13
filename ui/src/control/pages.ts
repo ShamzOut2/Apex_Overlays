@@ -2112,7 +2112,7 @@ function simhubCard(): HTMLElement {
     h(
       'p',
       'dim small',
-      'With it come two dashboards for Dash Studio, 1280 × 400 for a wheel or dash screen: “Apex Overlays Pit Stop” (set up your stop with a button for each change, see what is set and what the last press did) and “Apex Overlays Race” (shift lights and a rev bar in each car’s own range, the gear in a box that shows the ignition and the pit limiter, two boxes you choose what to show in: standings, relative, fuel, track map, incidents, pit strategy, timing, tyres or gaps; the car’s settings and the conditions along the bottom; a background that lights up for flags; and full pages). The race dashboard also comes for 800 × 480 and 854 × 480 screens, as “Apex Overlays Race 800x480” and “… 854x480”: pick the one for your screen in Dash Studio. For Assetto Corsa EVO there is “Apex Evo”, a road-car cluster (1280 × 400, 800 × 480 and 854 × 480; a timing view and a car view: tap its chips or use its hotkey), reading the game’s own numbers. “Apex Overlays All” has the pit stop, race and Evo dashboards in one (in each size): set it on a screen once and switch between them with a hotkey or wheel button (Settings → Hotkeys → SimHub race dashboard). Restart SimHub after installing so it loads the dashboard’s type.',
+      'With it come two dashboards for Dash Studio, 1280 × 400 for a wheel or dash screen: “Apex Overlays Pit Stop 1280x400” (set up your stop with a button for each change, see what is set and what the last press did) and “Apex Overlays Race 1280x400” (shift lights and a rev bar in each car’s own range, the gear in a box that shows the ignition and the pit limiter, two boxes you choose what to show in: standings, relative, fuel, track map, incidents, pit strategy, timing, tyres or gaps; the car’s settings and the conditions along the bottom; a background that lights up for flags; and full pages). The race dashboard also comes for 800 × 480 and 854 × 480 screens, as “Apex Overlays Race 800x480” and “… 854x480”: pick the one for your screen in Dash Studio. For Assetto Corsa EVO there is “Apex Evo” (one per size: “Apex Evo 1280x400”…), a road-car cluster (1280 × 400, 800 × 480 and 854 × 480; a timing view and a car view: tap its chips or use its hotkey), reading the game’s own numbers. “Apex Overlays All” (one per size) has the pit stop, race and Evo dashboards in one (in each size): set it on a screen once and switch between them with a hotkey or wheel button (Settings → Hotkeys → SimHub race dashboard). Restart SimHub after installing so it loads the dashboard’s type. In SimHub, the plugin has its own tab (Apex Overlays, in the left menu): switch dashboards and views, pick the race boxes and the accent, and set up the idle page every dashboard shows while no game is running.',
     ),
     h('p', 'dim small', 'It is made on this PC for the SimHub you have. Windows asks once for permission to put it in SimHub’s folder; then start SimHub and say yes to the new plugin. Install it again after adding layouts or overlays, to give them actions too.'),
     st,
@@ -2416,7 +2416,7 @@ function simhubDashCard(rerender: () => void): HTMLElement {
 
   return card(
     'SimHub race dashboard',
-    h('p', 'dim', 'How the “Apex Overlays Race” dashboard looks and works. Changes show on it as you make them: no need to install the plugin again.'),
+    h('p', 'dim', 'How the “Apex Overlays Race” dashboards look and works. Changes show on it as you make them: no need to install the plugin again.'),
 
     h('h3', '', 'Look'),
     setting('Accent colour', 'Lines, title marks, your row in the standings and relative, and the chips that are not car settings.', accent),
@@ -3074,6 +3074,29 @@ const generalPage: Page = {
           'The boxes either side of the main page of the “Apex Overlays Race” SimHub dashboard: standings, relative, fuel, track map, incidents, pit strategy, timing, tyres or gaps. A tap on a box changes it too.',
         ),
       ],
+    );
+    section(
+      'Hotkeys',
+      'hk-standings',
+      'Standings',
+      (
+        [
+          ['standingsMode', 'Overall / by class', 'Swaps every standings overlay between one overall list and the classes'],
+          ['standingsClassHeaders', 'Class headers: across / down the side', 'Swaps the class headers between a row above each class and a bar down its side'],
+        ] as const
+      ).map(([id, name, help]) =>
+        hotRow(
+          `pit-${id}`,
+          name,
+          () => hk.pit![id] ?? '',
+          (v) => {
+            if (v) hk.pit![id] = v;
+            else delete hk.pit![id];
+          },
+          '',
+          help,
+        ),
+      ),
     );
     section(
       'Hotkeys',

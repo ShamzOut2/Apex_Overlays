@@ -53,6 +53,19 @@ export const standings: OverlayDef = {
     ...headerSettings(['time', 'lap', 'cars']),
     { key: 'showClassHeader', label: 'Show class headers', type: 'bool', default: true, group: 'Header' },
     {
+      key: 'classHeaderStyle',
+      when: (v) => v.showClassHeader !== false && v.mode !== 'overall',
+      label: 'Class headers',
+      type: 'select',
+      default: 'horizontal',
+      options: [
+        ['horizontal', 'Across, above each class'],
+        ['vertical', 'Down the side of each class'],
+      ],
+      group: 'Header',
+      help: 'Down the side: a bar in the class colour beside the class’s rows, its name reading upwards. A hotkey swaps them (Settings → Hotkeys → Standings)',
+    },
+    {
       key: 'classLogo', when: (v) => v.showClassHeader !== false,
       label: 'Class badge in class headers',
       type: 'select',
@@ -144,12 +157,15 @@ export const standings: OverlayDef = {
     ];
     const order = [...enabledColumns(s.columns), ...(s.markersAt === 'end' || s.markersAt === 'row' ? ['markers'] : [])];
     let sections: Section[] = [];
+    const vertical = s.classHeaderStyle === 'vertical' && s.mode !== 'overall' && s.showClassHeader !== false;
     const fit = columnFitter();
     let key = '';
 
     const section = (id: string, first: boolean): Section => {
       const el = h('div', 'section');
       const head = h('div', 'class-head');
+      // Down the side of the class's rows (by class only: one overall list has no classes).
+      if (vertical) el.classList.add('vhead');
       const name = h('span', 'class-name');
       const meta = h('span', 'info');
       const logo = h('img', 'class-logo');
@@ -230,7 +246,8 @@ export const standings: OverlayDef = {
           const url = wanted ? (classLogo(c.name, redo) ?? classBadge(c.name, c.id, c.color, c.rows.map((r) => r.car), s.classBadgeColor as string, redo)) : null;
           if (url && sec.logo.getAttribute('src') !== url) sec.logo.src = url;
           if (sec.logo.hidden !== !url) sec.logo.hidden = !url;
-          show(sec.name, !(url && s.classLogo === 'only'));
+          // Down the side the badge is small: the name shows too.
+          show(sec.name, vertical || !(url && s.classLogo === 'only'));
           sec.logo.alt = c.name;
           sec.head.style.setProperty('--class', c.color);
           if (modern && /^#[0-9a-f]{6}$/i.test(c.color)) sec.head.style.setProperty('--class-fg', contrast(c.color));

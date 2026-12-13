@@ -194,6 +194,17 @@ body.preview { background: #2a2f38 repeating-conic-gradient(#323843 0 25%, #2a2f
 .class-logo[hidden] { display: none; }
 .class-head .info { color: var(--text); opacity: 0.85; font-size: 0.9em; font-weight: 600; letter-spacing: 0.03em; white-space: pre; }
 
+/* Class headers down the side: a bar in the class colour beside its rows, the name reading
+   upwards and the badge at the top. */
+.section.vhead { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: stretch; margin-top: 1px; }
+.panel .section.vhead > .class-head { flex-direction: column; justify-content: flex-start; align-items: center; gap: 0.35em; width: 2em; margin: 0; padding: 0.4em 0; border: none; background: var(--class, var(--accent)); color: var(--class-fg, #fff); overflow: hidden; }
+.panel .section.vhead > .class-head::after { display: none; }
+.panel .section.vhead > .class-head .class-left { flex: 1 1 0; flex-direction: column; gap: 0.35em; min-height: 0; }
+.panel .section.vhead > .class-head .class-logo { height: auto; width: 1.6em; max-height: 1.2em; object-fit: contain; }
+.panel .section.vhead > .class-head .class-name { writing-mode: vertical-rl; transform: rotate(180deg); padding: 0; background: none; clip-path: none; color: inherit; font-size: 0.82em; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 0; flex: 0 1 auto; line-height: 1; }
+.panel .section.vhead > .class-head .info { display: none; }
+.section.vhead + .section.vhead { margin-top: 3px; }
+
 /* Key/value grids (fuel, garage61) */
 .kv { display: grid; grid-template-columns: 1fr auto; gap: 0.18em 1em; padding: 0.45em 0.7em; }
 .kv .k { color: var(--dim); }

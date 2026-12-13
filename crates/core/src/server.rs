@@ -103,6 +103,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/actions", get(action_list))
         .route("/api/action/{id}", axum::routing::post(action))
         .route("/api/external", get(external))
+        .route("/api/simhub-dash", get(simhub_dash_get).put(simhub_dash_put))
         .route("/api/licence", get(licence_status).post(licence_set).delete(licence_remove))
         .route("/api/licence/check", axum::routing::post(licence_check))
         .route("/api/team-logo", axum::routing::post(upload_team_logo).layer(axum::extract::DefaultBodyLimit::max(TEAM_LOGO_MAX)))
@@ -162,6 +163,32 @@ async fn action(s: State<AppState>, headers: axum::http::HeaderMap, Path(id): Pa
         StatusCode::NO_CONTENT.into_response()
     } else {
         StatusCode::NOT_FOUND.into_response()
+    }
+}
+
+/// The SimHub dashboards' settings (Settings → App → SimHub race dashboard), for the SimHub
+/// plugin's own tab: `{"dash": {...}, "views": [[id, name]...]}`.
+async fn simhub_dash_get(s: State<AppState>) -> Json<serde_json::Value> {
+    let d = s.config.read(|c| c.simhub_dash.clone());
+    let names = ["Standings", "Relative", "Fuel calculator", "Track map", "Incidents", "Pit strategy", "Timing", "Tyres", "Gaps"];
+    let views: Vec<[&str; 2]> = crate::simhubdash::WIDGETS.iter().zip(names).map(|(id, n)| [*id, n]).collect();
+    Json(serde_json::json!({ "dash": d, "views": views }))
+}
+
+/// Changes some of the SimHub dashboards' settings: the fields given (as in the GET), the rest
+/// kept. A value the settings cannot take changes nothing.
+async fn simhub_dash_put(s: State<AppState>, Json(patch): Json<serde_json::Value>) -> StatusCode {
+    let Some(patch) = patch.as_object() else { return StatusCode::BAD_REQUEST };
+    let mut v = serde_json::to_value(s.config.read(|c| c.simhub_dash.clone())).unwrap_or_default();
+    for (k, x) in patch {
+        v[k] = x.clone();
+    }
+    match serde_json::from_value::<crate::config::SimhubDash>(v) {
+        Ok(d) => {
+            s.config.update(|c| c.simhub_dash = d);
+            StatusCode::NO_CONTENT
+        }
+        Err(_) => StatusCode::BAD_REQUEST,
     }
 }
 

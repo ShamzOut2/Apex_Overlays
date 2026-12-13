@@ -56,7 +56,7 @@ pub(super) fn img(name: &str, image: &str, r: [f64; 4]) -> Value {
 }
 
 /// A picture from a file (its path bound), fitted in `r` keeping its proportions.
-fn file_img(name: &str, r: [f64; 4]) -> Value {
+pub(super) fn file_img(name: &str, r: [f64; 4]) -> Value {
     json!({
         "$type": "SimHub.Plugins.OutputPlugins.GraphicalDash.Models.ImageFromFileItem, SimHub.Plugins",
         "ImagePath": "",
@@ -72,7 +72,7 @@ pub(super) fn radius(mut v: Value, r: f64) -> Value {
 }
 
 /// Blurred (a soft glow), `r` px.
-fn blur(mut v: Value, r: f64) -> Value {
+pub(super) fn blur(mut v: Value, r: f64) -> Value {
     v["EnableBlur"] = json!(true);
     v["BlurRadius"] = json!(r);
     v

@@ -20,11 +20,13 @@ pub const GENERAL: &[(&str, &str)] = &[
     ("dashRightPrevious", "SimHub dashboard: right box, view before"),
     ("dashEvoToggle", "SimHub Evo dashboard: timing / car"),
     ("dashSwitch", "SimHub all-in-one dashboard: pit stop / race / Evo"),
+    ("standingsMode", "Standings: overall / by class"),
+    ("standingsClassHeaders", "Standings: class headers across / down the side"),
 ];
 
 /// Actions that can have a hotkey beside the fixed ones (kept with the pit stop ones).
 pub fn takes_hotkey(id: &str) -> bool {
-    pitcontrol::is_pit_action(id) || id.starts_with("dash")
+    pitcontrol::is_pit_action(id) || id.starts_with("dash") || id.starts_with("standings")
 }
 
 /// Every action there is now (with this config's layouts and overlays): id and name.
@@ -111,6 +113,25 @@ pub fn run(hub: &Hub, config: &ConfigStore, id: &str, from: &str) -> bool {
                     _ => "PIT",
                 }
                 .into();
+            });
+            true
+        }
+        "standingsMode" | "standingsClassHeaders" => {
+            config.update(|c| {
+                for o in c.overlays.iter_mut().filter(|o| o.kind == "standings") {
+                    if !o.settings.is_object() {
+                        o.settings = serde_json::json!({});
+                    }
+                    let s = &mut o.settings;
+                    if id == "standingsMode" {
+                        // One overall list, or back to by class (all classes).
+                        let overall = s["mode"].as_str() == Some("overall");
+                        s["mode"] = (if overall { "multiclass" } else { "overall" }).into();
+                    } else {
+                        let vertical = s["classHeaderStyle"].as_str() == Some("vertical");
+                        s["classHeaderStyle"] = (if vertical { "horizontal" } else { "vertical" }).into();
+                    }
+                }
             });
             true
         }
@@ -239,6 +260,17 @@ mod tests {
         assert!(run(&hub, &config, "dashEvoToggle", "test"));
         assert_eq!(evo(), "TIMING");
         // The all-in-one dashboard: pit stop, race, Evo, round again.
+        // The standings: overall / by class, and their class headers.
+        config.update(|c| c.overlays.push(crate::config::OverlayInstance { id: "st".into(), kind: "standings".into(), ..Default::default() }));
+        let st = |k: &str| config.read(|c| c.overlays.iter().find(|o| o.id == "st").and_then(|o| o.settings[k].as_str().map(String::from)));
+        assert!(run(&hub, &config, "standingsMode", "test"));
+        assert_eq!(st("mode").as_deref(), Some("overall"));
+        assert!(run(&hub, &config, "standingsMode", "test"));
+        assert_eq!(st("mode").as_deref(), Some("multiclass"));
+        assert!(run(&hub, &config, "standingsClassHeaders", "test"));
+        assert_eq!(st("classHeaderStyle").as_deref(), Some("vertical"));
+        assert!(run(&hub, &config, "standingsClassHeaders", "test"));
+        assert_eq!(st("classHeaderStyle").as_deref(), Some("horizontal"));
         let which = || config.read(|c| c.simhub_dash.which.clone());
         assert_eq!(which(), "RACE");
         for want in ["EVO", "PIT", "RACE"] {
