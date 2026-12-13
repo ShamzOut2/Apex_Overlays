@@ -52,7 +52,9 @@ export type SettingDef =
   | (Base & { type: 'color'; default: string })
   | (Base & { type: 'select'; default: string; options: [string, string][] })
   | (Base & { type: 'text'; default: string; multiline?: boolean; placeholder?: string; /** Offer a list instead (see form.ts `CHOICES`). */ choices?: string })
-  | (Base & { type: 'columns'; default: ColumnSetting[]; columns: ColumnDef[] });
+  | (Base & { type: 'columns'; default: ColumnSetting[]; columns: ColumnDef[] })
+  /** A picture chosen from the PC: stored by the app, the value its file name ('' for none). */
+  | (Base & { type: 'image'; default: string });
 
 export type Values = Record<string, unknown>;
 

@@ -273,6 +273,65 @@ function columnsControl(s: Extract<SettingDef, { type: 'columns' }>, value: Colu
   return box;
 }
 
+/** A picture from the PC: chosen, shown small, taken off. Very large ones are made smaller
+ *  (up to 3840 px across) before they are stored, to keep them quick to show. */
+function imageControl(key: string, value: string, onChange: OnChange): HTMLElement {
+  const box = h('div', 'image-pick');
+  const thumb = h('img', 'image-thumb');
+  const none = h('span', 'dim small', 'No picture');
+  const pick = h('button', '', 'Choose a picture…');
+  const clear = h('button', 'subtle', 'Remove');
+  const status = h('span', 'dim small');
+  const file = h('input');
+  file.type = 'file';
+  file.accept = 'image/png,image/jpeg,image/webp,image/svg+xml';
+  file.hidden = true;
+  pick.type = 'button';
+  clear.type = 'button';
+  const draw = (v: string) => {
+    thumb.hidden = !v;
+    none.hidden = !!v;
+    clear.hidden = !v;
+    if (v) thumb.src = `/team-logos/${v}`;
+  };
+  pick.onclick = () => file.click();
+  clear.onclick = () => {
+    onChange(key, '');
+    draw('');
+  };
+  file.onchange = async () => {
+    const f = file.files?.[0];
+    file.value = '';
+    if (!f) return;
+    status.textContent = 'Saving…';
+    try {
+      let body: Blob = f;
+      if (f.type !== 'image/svg+xml') {
+        const img = await createImageBitmap(f);
+        const k = Math.min(1, 3840 / Math.max(img.width, img.height));
+        if (k < 1 || f.size > 7 * 1024 * 1024) {
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * k));
+          c.height = Math.max(1, Math.round(img.height * k));
+          c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+          body = await new Promise<Blob>((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error('Could not read the picture'))), 'image/webp', 0.92));
+        }
+      }
+      const r = await fetch('/api/team-logo', { method: 'POST', body });
+      if (!r.ok) throw new Error(await r.text());
+      const name = ((await r.json()) as { file: string }).file;
+      onChange(key, name);
+      draw(name);
+      status.textContent = '';
+    } catch (e) {
+      status.textContent = `Could not use that picture: ${(e as Error).message}`;
+    }
+  };
+  draw(value);
+  box.append(thumb, none, pick, clear, status, file);
+  return box;
+}
+
 function control(s: SettingDef, value: unknown, onChange: OnChange): HTMLElement {
   switch (s.type) {
     case 'bool': {
@@ -342,6 +401,8 @@ function control(s: SettingDef, value: unknown, onChange: OnChange): HTMLElement
       sel.onchange = () => onChange(s.key, sel.value);
       return sel;
     }
+    case 'image':
+      return imageControl(s.key, String(value ?? ''), onChange);
     case 'text': {
       const list = s.choices ? CHOICES[s.choices]?.() : undefined;
       if (list) {
