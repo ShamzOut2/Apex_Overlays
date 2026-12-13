@@ -179,14 +179,19 @@ export const standings: OverlayDef = {
       const name = sec.name;
       name.style.fontSize = '';
       const base = parseFloat(getComputedStyle(name).fontSize) || 12;
-      const pad = base * 0.9;
+      // The bar's own room taken: its padding, and (modern look) the gap to the fading line
+      // and the line's least length.
+      const hs = getComputedStyle(head);
+      const after = getComputedStyle(head, '::after');
+      const line = after.display === 'none' ? 0 : (parseFloat(hs.rowGap) || 0) + (parseFloat(after.minHeight) || 0);
+      const pad = (parseFloat(hs.paddingTop) || 0) + (parseFloat(hs.paddingBottom) || 0) + line + 2;
       const box = sec.logo.parentElement as HTMLElement;
       let logoH = 0;
       if (!sec.logo.hidden) {
         box.style.fontSize = '';
         const bh = box.offsetHeight;
         if (bh > room - pad) box.style.fontSize = `${Math.max(0.3, (room - pad) / bh)}em`;
-        logoH = box.offsetHeight + base * 0.35;
+        logoH = box.offsetHeight + (parseFloat(getComputedStyle(box.parentElement as HTMLElement).rowGap) || 0);
       }
       if (name.style.display === 'none') {
         fitted.set(sec.id, null);
@@ -213,6 +218,10 @@ export const standings: OverlayDef = {
         if (x.name.style.fontSize !== want) x.name.style.fontSize = want;
         const vis = ok ? '' : 'hidden';
         if (x.name.style.visibility !== vis) x.name.style.visibility = vis;
+        // Solid colour down to the end of the badge and name (modern look: it fades below).
+        const left = x.name.parentElement as HTMLElement;
+        const solid = `${Math.ceil(left.getBoundingClientRect().bottom - x.head.getBoundingClientRect().top + 6)}px`;
+        if (x.head.style.getPropertyValue('--solid') !== solid) x.head.style.setProperty('--solid', solid);
       }
     };
 
