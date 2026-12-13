@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 1.9.6
 
 ### New features
 - Standings: class headers down the side (Header → Class headers): a bar in the class colour beside each class's rows, the badge and the name (as set in Class badge in class headers) turned to read upwards. The names are all one size, filling the bar's width; only a class too short for it gets a smaller name (in a class of a row or two the name gives way to the badge). Hotkeys to swap them with the headers across, and to swap the standings between one overall list and by class (Settings → Hotkeys → Standings)
