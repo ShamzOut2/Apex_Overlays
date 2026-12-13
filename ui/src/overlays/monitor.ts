@@ -11,7 +11,7 @@ export const monitor: OverlayDef = {
   topics: ['monitor'],
   size: [200, 120],
   settings: [
-    { key: 'stats', label: 'Readings', type: 'columns', ...columns(STATS.map((s) => ({ id: s.id, label: s.label })), ['cpu', 'memory', 'sent', 'telemetry']), help: 'Hover a reading in the Monitoring section (General) for what it means', group: 'What to show' },
+    { key: 'stats', label: 'Readings', type: 'columns', ...columns(STATS.map((s) => ({ id: s.id, label: s.label, info: s.help })), ['cpu', 'memory', 'sent', 'telemetry']), group: 'What to show' },
     {
       key: 'layout',
       label: 'Layout',

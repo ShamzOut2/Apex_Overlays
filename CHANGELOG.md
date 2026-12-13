@@ -6,6 +6,9 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ## Unreleased
 
+### Improvements
+- Settings: a new look for picking and ordering columns and fields (standings, relative, the headers' session details, the session overlay, car settings, the monitor): the shown ones in one numbered list beside a searchable list of the rest, with the order as the overlay's header reads above them. Drag to reorder or to place one, + to add, ↑ ↓ ✕ on hover. Shorter names, with an ⓘ beside each for what it shows
+
 ### Fixes
 - Pit lane: the pit entry sign could come up far from the pit entry (the game saying you were heading for the pits: a stop asked for in Le Mans Ultimate, a long pit approach in iRacing). It now shows only within 700 m of the pit entry line, once the app knows where that is
 

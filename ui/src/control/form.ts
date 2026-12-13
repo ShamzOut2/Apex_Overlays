@@ -12,18 +12,78 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** Lists for text settings that name one (e.g. your Garage 61 teams), filled in by the pages. */
 export const CHOICES: Record<string, () => [string, string][]> = {};
 
-/** Shown columns in order (drag or ▲▼ to reorder, ✕ to remove), the rest as chips to add
- *  (click, or drag one to where it should go). */
+const ICONS = {
+  grip: '<svg viewBox="0 0 10 14" fill="currentColor" aria-hidden="true"><circle cx="2.5" cy="2.5" r="1.3"/><circle cx="7.5" cy="2.5" r="1.3"/><circle cx="2.5" cy="7" r="1.3"/><circle cx="7.5" cy="7" r="1.3"/><circle cx="2.5" cy="11.5" r="1.3"/><circle cx="7.5" cy="11.5" r="1.3"/></svg>',
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+  remove: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  add: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  info: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4" stroke-linecap="round"/><circle cx="8" cy="4.9" r="0.9" fill="currentColor" stroke="none"/></svg>',
+};
+
+/** The one pop-up for every ⓘ: kept on the page itself so a scrolling list cannot clip it. */
+let tipEl: HTMLElement | null = null;
+function showTip(at: HTMLElement, title: string, body: string) {
+  if (!tipEl) {
+    tipEl = h('div', 'col-tip');
+    tipEl.setAttribute('role', 'tooltip');
+    document.body.append(tipEl);
+  }
+  const t = tipEl;
+  t.replaceChildren(h('b', '', title), h('span', '', body));
+  t.classList.add('on');
+  const r = at.getBoundingClientRect();
+  const x = Math.min(Math.max(8, r.left + r.width / 2 - t.offsetWidth / 2), innerWidth - t.offsetWidth - 8);
+  let y = r.top - t.offsetHeight - 8;
+  if (y < 8) y = r.bottom + 8;
+  t.style.left = `${x}px`;
+  t.style.top = `${y}px`;
+}
+const hideTip = () => tipEl?.classList.remove('on');
+
+/** Shown columns in order (drag, or ↑↓ on a row, to reorder; ✕ to remove) beside the rest to
+ *  add (+ adds at the end; drag one across to put it in place; drag a shown one back to remove
+ *  it), with a search. Above them, the order as the overlay's header reads. */
 function columnsControl(s: Extract<SettingDef, { type: 'columns' }>, value: ColumnSetting[], onChange: OnChange): HTMLElement {
   const box = h('div', 'columns');
   const cols = value.map((c) => ({ ...c }));
-  const label = (id: string) => s.columns.find((c) => c.id === id)?.label ?? id;
-  const badge = (el: HTMLElement, id: string) => {
-    const lmu = s.columns.find((c) => c.id === id)?.lmu;
-    if (lmu) el.append(lmuBadge(typeof lmu === 'string' ? lmu : undefined));
+  const def = (id: string) => s.columns.find((c) => c.id === id);
+  // "Name — CODE": the name, and the code the overlay shows (an upper-case name without one).
+  const parts = (id: string) => {
+    const [name, code] = (def(id)?.label ?? id).split(' — ');
+    return { name, code: code ?? '' };
+  };
+  const nameEl = (id: string) => {
+    const { name } = parts(id);
+    const d = def(id);
+    const el = h('span', 'col-name');
+    el.append(h('span', 'col-text', name));
+    if (d?.lmu) el.append(lmuBadge(typeof d.lmu === 'string' ? d.lmu : undefined));
+    if (d?.info) {
+      const i = h('span', 'col-info');
+      i.innerHTML = ICONS.info;
+      i.tabIndex = 0;
+      i.setAttribute('aria-label', d.info);
+      const on = () => showTip(i, name, d.info!);
+      i.addEventListener('mouseenter', on);
+      i.addEventListener('focus', on);
+      i.addEventListener('mouseleave', hideTip);
+      i.addEventListener('blur', hideTip);
+      el.append(i);
+    }
     return el;
   };
+  const icon = (cls: string, svg: string, title: string) => {
+    const b = h('button', `col-icon ${cls}`);
+    b.type = 'button';
+    b.innerHTML = svg;
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    return b;
+  };
   const commit = () => {
+    hideTip();
     onChange(s.key, cols.map((x) => ({ ...x })));
     draw();
   };
@@ -44,6 +104,7 @@ function columnsControl(s: Extract<SettingDef, { type: 'columns' }>, value: Colu
     el.draggable = true;
     el.addEventListener('dragstart', (e) => {
       dragged = id;
+      hideTip();
       e.dataTransfer?.setData('text/plain', id);
       if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
       el.classList.add('dragging');
@@ -51,6 +112,7 @@ function columnsControl(s: Extract<SettingDef, { type: 'columns' }>, value: Colu
     el.addEventListener('dragend', () => {
       dragged = null;
       el.classList.remove('dragging');
+      clearMarks();
     });
   };
   const accept = (e: DragEvent) => {
@@ -59,27 +121,79 @@ function columnsControl(s: Extract<SettingDef, { type: 'columns' }>, value: Colu
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
     return true;
   };
+  const clearMarks = () => box.querySelectorAll('.drop-before, .drop-after, .drop-in').forEach((x) => x.classList.remove('drop-before', 'drop-after', 'drop-in'));
+
+  // What stays across redraws: the search, and where the list of others was scrolled.
+  let query = '';
+  let availScroll = 0;
+  const search = h('input', 'col-search-input');
+  search.type = 'search';
+  search.placeholder = 'Search';
+  search.setAttribute('aria-label', 'Search the columns to add');
+  search.addEventListener('input', () => {
+    query = search.value.trim().toLowerCase();
+    drawAvail();
+  });
+  const searchBox = h('label', 'col-search');
+  searchBox.innerHTML = ICONS.search;
+  searchBox.append(search);
+
+  const avail = h('div', 'col-avail');
+  avail.addEventListener('scroll', () => (availScroll = avail.scrollTop));
+  const drawAvail = () => {
+    const hidden = cols.filter((c) => !c.on).filter((c) => !query || (def(c.id)?.label ?? c.id).toLowerCase().includes(query));
+    avail.replaceChildren();
+    if (!hidden.length) avail.append(h('div', 'col-none', query ? 'Nothing matches' : 'Everything is shown'));
+    for (const c of hidden) {
+      const row = h('div', 'col-opt');
+      dragFrom(row, c.id);
+      row.title = 'Drag into the list to put it in place';
+      const add = icon('add', ICONS.add, 'Add at the end');
+      add.onclick = (e) => {
+        e.preventDefault();
+        place(c.id, null, true);
+      };
+      const { code } = parts(c.id);
+      row.append(nameEl(c.id), code ? h('span', 'col-code', code) : h('span'), add);
+      avail.append(row);
+    }
+    avail.scrollTop = availScroll;
+  };
+
   const draw = () => {
     const shown = cols.filter((c) => c.on);
+    const anyHidden = cols.some((c) => !c.on);
+
+    // The overlay's header, in this order.
+    const strip = h('div', 'col-strip');
+    for (const c of shown) {
+      const { name, code } = parts(c.id);
+      const tag = h('span', c.id === 'name' ? 'wide' : '', code || name.toUpperCase());
+      tag.dataset.id = c.id;
+      strip.append(tag);
+    }
+    const mark = (id: string, on: boolean) => strip.querySelector(`[data-id="${CSS.escape(id)}"]`)?.classList.toggle('hl', on);
+
     const list = h('div', 'col-list');
-    const clear = () => list.querySelectorAll('.drop-before, .drop-after').forEach((x) => x.classList.remove('drop-before', 'drop-after'));
     shown.forEach((c, i) => {
       const item = h('div', 'col-item');
       dragFrom(item, c.id);
-      const side = (e: DragEvent) => e.offsetX > item.clientWidth / 2;
+      const below = (e: DragEvent) => e.offsetY > item.clientHeight / 2;
       item.addEventListener('dragenter', (e) => accept(e));
       item.addEventListener('dragover', (e) => {
         if (!accept(e)) return;
-        clear();
-        item.classList.add(side(e) ? 'drop-after' : 'drop-before');
+        clearMarks();
+        item.classList.add(below(e) ? 'drop-after' : 'drop-before');
       });
-      item.addEventListener('dragleave', () => item.classList.remove('drop-before', 'drop-after'));
       item.addEventListener('drop', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        clear();
-        if (dragged != null) place(dragged, c.id, side(e));
+        const after = below(e);
+        clearMarks();
+        if (dragged != null) place(dragged, c.id, after);
       });
+      item.addEventListener('mouseenter', () => mark(c.id, true));
+      item.addEventListener('mouseleave', () => mark(c.id, false));
       const move = (d: number) => (e: Event) => {
         e.preventDefault();
         // Swap with the neighbouring shown column (hidden ones keep their place).
@@ -88,12 +202,9 @@ function columnsControl(s: Extract<SettingDef, { type: 'columns' }>, value: Colu
         [cols[a], cols[b]] = [cols[b], cols[a]];
         commit();
       };
-      const up = h('button', 'mini', '▲');
-      const down = h('button', 'mini', '▼');
-      const remove = h('button', 'mini subtle', '✕');
-      up.title = 'Move left';
-      down.title = 'Move right';
-      remove.title = 'Remove';
+      const up = icon('', ICONS.up, 'Move up');
+      const down = icon('', ICONS.down, 'Move down');
+      const remove = icon('remove', ICONS.remove, 'Remove');
       up.disabled = i === 0;
       down.disabled = i === shown.length - 1;
       up.onclick = move(-1);
@@ -103,42 +214,60 @@ function columnsControl(s: Extract<SettingDef, { type: 'columns' }>, value: Colu
         c.on = false;
         commit();
       };
-      // "Long name — CODE": the code as a tag that is always seen, the name shortened if need be.
-      const [long, code] = label(c.id).split(' — ');
-      const name = h('span', 'col-name');
-      name.append(h('span', 'col-text', long));
-      if (code) name.append(h('span', 'col-code', code));
-      badge(name, c.id);
-      name.title = `${label(c.id)} — drag to move`;
-      item.append(h('span', 'col-grip', '⠿'), h('span', 'col-pos', String(i + 1)), name, up, down, remove);
+      const grip = h('span', 'col-grip');
+      grip.innerHTML = ICONS.grip;
+      const acts = h('span', 'col-acts');
+      acts.append(up, down, remove);
+      const { code } = parts(c.id);
+      item.append(grip, h('span', 'col-pos', String(i + 1)), nameEl(c.id), code ? h('span', 'col-code', code) : h('span'), acts);
       list.append(item);
     });
-    // Dropping on the empty end of the list puts the column last.
-    list.addEventListener('dragenter', (e) => accept(e));
-    list.addEventListener('dragover', (e) => accept(e));
-    list.addEventListener('drop', (e) => {
+    if (!shown.length) list.append(h('div', 'col-empty', anyHidden ? 'Nothing shown — add some from the list' : 'Nothing shown'));
+
+    // Dropping on the shown side away from a row puts it last; a shown one dropped on the
+    // others' side is taken off.
+    const shownPane = h('section', 'col-pane');
+    const count = h('span', 'col-count', String(shown.length));
+    const title = h('span', 'col-title', 'Shown');
+    title.append(count);
+    const head = h('div', 'col-head');
+    head.append(title, h('span', 'col-hint', 'Drag to reorder'));
+    shownPane.append(head, list);
+    shownPane.addEventListener('dragover', (e) => {
+      if (accept(e)) shownPane.classList.add('drop-in');
+    });
+    shownPane.addEventListener('dragleave', (e) => {
+      if (!shownPane.contains(e.relatedTarget as Node)) shownPane.classList.remove('drop-in');
+    });
+    shownPane.addEventListener('drop', (e) => {
       e.preventDefault();
-      clear();
+      clearMarks();
       if (dragged != null) place(dragged, null, true);
     });
-    if (!shown.length) list.append(h('p', 'dim small', 'Nothing shown — add some below.'));
-    const hidden = cols.filter((c) => !c.on);
-    const chips = h('div', 'col-chips');
-    for (const c of hidden) {
-      const b = badge(h('button', 'chip', `+ ${label(c.id)}`), c.id);
-      b.title = 'Click to add at the end, or drag it to where it should go';
-      dragFrom(b, c.id);
-      b.onclick = (e) => {
+
+    const panes = h('div', 'col-panes');
+    panes.append(shownPane);
+    if (anyHidden || query) {
+      const addPane = h('section', 'col-pane');
+      const head2 = h('div', 'col-head');
+      head2.append(h('span', 'col-title', 'Add'), h('span', 'col-hint', 'Click + or drag across'));
+      addPane.append(head2, searchBox, avail);
+      addPane.addEventListener('dragover', (e) => {
+        if (dragged != null && cols.find((c) => c.id === dragged)?.on) accept(e);
+      });
+      addPane.addEventListener('drop', (e) => {
         e.preventDefault();
-        place(c.id, null, true);
-      };
-      chips.append(b);
+        clearMarks();
+        const c = cols.find((x) => x.id === dragged);
+        if (c?.on) {
+          c.on = false;
+          commit();
+        }
+      });
+      drawAvail();
+      panes.append(addPane);
     }
-    box.replaceChildren(
-      h('div', 'col-add dim small', 'Shown, in order — drag to rearrange'),
-      list,
-      ...(hidden.length ? [h('div', 'col-add dim small', 'Add more — click one, or drag it into place'), chips] : []),
-    );
+    box.replaceChildren(...(shown.length ? [strip] : []), panes);
   };
   draw();
   return box;

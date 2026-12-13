@@ -6,42 +6,10 @@ import { columns, enabledColumns, NAME_STYLES } from '../lib/settings';
 import { type Col, columnFitter, contrast, Table } from '../lib/table';
 import type { Session, StandClass, StandRow, Standings } from '../lib/types';
 import { classBadge } from '../lib/classBadges';
+import { driverColumns } from '../lib/driverColumns';
 import { applyLook, classLogo, COLUMN_STYLE_SETTINGS, lookSettings, driverCols, extraCols, markersCell, markerSettings, STRIPE_COLOR_SETTING, setTeamEvent, stripeColor, tireCell } from './common';
 
-const COLS = [
-  { id: 'pos', label: 'Class position — POS' },
-  { id: 'overall', label: 'Overall position — OVR' },
-  { id: 'number', label: 'Number — #' },
-  { id: 'flag', label: 'Country flag — NAT' },
-  { id: 'name', label: 'Driver' },
-  { id: 'team', label: 'Team' },
-  { id: 'teamLogo', label: 'Team logo (Team builder)' },
-  { id: 'class2', label: 'Secondary class (League builder) — 2ND' },
-  { id: 'make', label: 'Manufacturer — MAKE' },
-  { id: 'class', label: 'Class' },
-  { id: 'car', label: 'Car' },
-  { id: 'license', label: 'Licence — LIC' },
-  { id: 'irating', label: 'iRating — IR' },
-  { id: 'srDelta', label: 'Safety rating gain/loss (est.) — SR ±' },
-  { id: 'incidents', label: 'Incidents — INC' },
-  { id: 'gained', label: 'Positions gained — +/−' },
-  { id: 'gap', label: 'Gap to leader — GAP' },
-  { id: 'interval', label: 'Interval — INT' },
-  { id: 'lastLap', label: 'Last lap — LAST' },
-  { id: 'bestLap', label: 'Best lap — BEST' },
-  { id: 'laps', label: 'Laps completed — LAPS' },
-  { id: 'lap', label: 'Current lap — LAP' },
-  { id: 'stint', label: 'Stint lap / OUTLAP / PIT — STINT' },
-  { id: 'pits', label: 'Pit stops — STOPS' },
-  { id: 'tire', label: 'Tyre (wet/dry) — TYRE' },
-  { id: 'points', label: 'League points for position — PTS' },
-  { id: 'fuelLeft', label: 'Fuel / energy left — FUEL', lmu: 'Every car in Le Mans Ultimate; only you in iRacing' },
-  { id: 'fuelAdded', label: 'Fuel added at last stop — FUEL+', lmu: 'Every car in Le Mans Ultimate; only you in iRacing' },
-  { id: 'pitTime', label: 'Pit time: stood in the box at the last stop (S&G: a penalty) — PIT TIME' },
-  { id: 'pitLap', label: 'Lap of the last pit stop — PIT LAP' },
-  { id: 'fuelTotal', label: 'Fuel added this session — FUEL Σ', lmu: 'Every car in Le Mans Ultimate; only you in iRacing' },
-  { id: 'seasonPoints', label: 'Championship total (projected) — CHAMP' },
-];
+const COLS = driverColumns(['pos', 'overall', 'number', 'flag', 'name', 'team', 'teamLogo', 'class2', 'make', 'class', 'car', 'license', 'irating', 'srDelta', 'incidents', 'gained', 'gap', 'interval', 'lastLap', 'bestLap', 'laps', 'lap', 'stint', 'pits', 'tire', 'points', 'fuelLeft', 'fuelAdded', 'pitTime', 'pitLap', 'fuelTotal', 'seasonPoints']);
 
 interface Section {
   id: string;
