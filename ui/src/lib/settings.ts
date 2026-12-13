@@ -7,6 +7,8 @@ export interface ColumnDef {
   /** For Le Mans Ultimate: shown with an LMU badge (text: the badge's tooltip, when it is
    *  more than "Le Mans Ultimate only"). */
   lmu?: boolean | string;
+  /** What it shows: the ⓘ beside its name. */
+  info?: string;
 }
 
 export interface ColumnSetting {

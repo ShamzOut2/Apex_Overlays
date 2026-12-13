@@ -29,9 +29,42 @@ pub fn properties() -> Vec<String> {
     let mut v = app_properties();
     v.extend(crate::simhubdash::evo::EVO_FIELDS.iter().map(|f| format!("Evo.{f}")));
     v.push("Evo.Active".into());
+    v.extend(crate::simhubdash::idle::SETTINGS.iter().map(|s| format!("Idle.{s}")));
+    v.push("AppRunning".into());
     v.sort();
     v
 }
+
+/// The plugin's tab in SimHub's left menu: its title and icon (the logo), and what it shows.
+const TAB_MEMBERS: &str = r#"
+        public string LeftMenuTitle { get { return "Apex Overlays"; } }
+
+        public System.Windows.Media.ImageSource PictureIcon
+        {
+            get
+            {
+                try
+                {
+                    var path = LogoPath();
+                    if (!File.Exists(path)) return null;
+                    var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                    bmp.BeginInit();
+                    bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                    bmp.DecodePixelWidth = 64;
+                    bmp.UriSource = new Uri(path);
+                    bmp.EndInit();
+                    return bmp;
+                }
+                catch { return null; }
+            }
+        }
+
+        public System.Windows.Controls.Control GetWPFSettingsControl(PluginManager pluginManager)
+        {
+            return new ApexTab(this);
+        }
+"#;
+const TAB_CLASS: &str = include_str!("simhub_tab.cs");
 
 /// The file the app writes its web address's port to, for the plugin (it can change when the
 /// configured port is taken).
@@ -43,17 +76,24 @@ fn cs_string(s: &str) -> String {
 
 /// The plugin's C# source (C# 5: the compiler that comes with Windows).
 pub fn plugin_source(actions: &[(String, String)], data_dir: &Path) -> String {
+    plugin_source_with(actions, data_dir, true)
+}
+
+/// The plugin's C# source; `tab`: with its tab in SimHub (WPF), left out should that not compile.
+pub fn plugin_source_with(actions: &[(String, String)], data_dir: &Path, tab: bool) -> String {
+    let (tab_iface, tab_members, tab_class) = if tab { (", IWPFSettingsV2", TAB_MEMBERS, TAB_CLASS) } else { ("", "", "") };
     let props = app_properties().iter().map(|p| cs_string(p)).collect::<Vec<_>>().join(", ");
     let evo = crate::simhubdash::evo::EVO_FIELDS.iter().map(|p| cs_string(p)).collect::<Vec<_>>().join(", ");
     let acts = actions.iter().map(|(id, _)| cs_string(id)).collect::<Vec<_>>().join(", ");
     let port_file = cs_string(&data_dir.join(PORT_FILE).to_string_lossy());
     let pages = crate::simhubdash::PAGE_IDS.iter().map(|p| cs_string(p)).collect::<Vec<_>>().join(", ");
     format!(
-        r#"// Apex Overlays for SimHub. Made by Apex Overlays on this PC; made again from its settings.
+        r##"// Apex Overlays for SimHub. Made by Apex Overlays on this PC; made again from its settings.
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
+using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 using GameReaderCommon;
@@ -64,7 +104,7 @@ namespace ApexOverlaysSimHub
     [PluginDescription("Apex Overlays: its actions (hotkeys, pit stop controls) for your buttons, its fuel and pit stop numbers as properties")]
     [PluginAuthor("Apex Labs")]
     [PluginName("Apex Overlays")]
-    public class ApexOverlays : IPlugin, IDataPlugin
+    public class ApexOverlays : IPlugin, IDataPlugin{tab_iface}
     {{
         static readonly string[] Properties = new string[] {{ {props} }};
         static readonly string[] Actions = new string[] {{ {acts} }};
@@ -81,6 +121,76 @@ namespace ApexOverlaysSimHub
         volatile bool running;
 
         public PluginManager PluginManager {{ get; set; }}
+
+        public static string AddressNow() {{ return Address(); }}
+
+        // A call to the app's web address: the answer's text.
+        public static string Http(string method, string path, string body)
+        {{
+            var req = (HttpWebRequest)WebRequest.Create(Address() + path);
+            req.Method = method;
+            req.Timeout = 2000;
+            if (body != null)
+            {{
+                var b = Encoding.UTF8.GetBytes(body);
+                req.ContentType = "application/json";
+                req.ContentLength = b.Length;
+                using (var w = req.GetRequestStream()) w.Write(b, 0, b.Length);
+            }}
+            else if (method != "GET") req.ContentLength = 0;
+            using (var res = req.GetResponse())
+            using (var r = new StreamReader(res.GetResponseStream())) return r.ReadToEnd();
+        }}
+
+        // The Apex Overlays logo, beside the plugin in SimHub's folder.
+        public static string LogoPath()
+        {{
+            try {{ return Path.Combine(Path.GetDirectoryName(typeof(ApexOverlays).Assembly.Location), "ApexOverlays.logo.png"); }}
+            catch {{ return ""; }}
+        }}
+
+        // The idle page's settings (the tab changes them), kept beside the app's port file.
+        public class IdleSettings
+        {{
+            public bool Enabled {{ get; set; }}
+            public string Message {{ get; set; }}
+            public bool Clock {{ get; set; }}
+            public bool Clock24 {{ get; set; }}
+            public bool Date {{ get; set; }}
+            public bool Logo {{ get; set; }}
+            public bool Status {{ get; set; }}
+            public string Accent {{ get; set; }}
+            public string Background {{ get; set; }}
+            public IdleSettings()
+            {{
+                Enabled = true; Message = "Ready when you are"; Clock = true; Clock24 = true; Date = true; Logo = true; Status = true;
+                Accent = "#A855F7"; Background = "#0B0D12";
+            }}
+        }}
+        public IdleSettings Idle = new IdleSettings();
+        static string IdleFile() {{ return Path.Combine(Path.GetDirectoryName(PortFile), "simhub-idle.json"); }}
+
+        void LoadIdle()
+        {{
+            try {{ Idle = new JavaScriptSerializer().Deserialize<IdleSettings>(File.ReadAllText(IdleFile())) ?? new IdleSettings(); }}
+            catch {{ Idle = new IdleSettings(); }}
+        }}
+
+        public void SaveIdle()
+        {{
+            try {{ File.WriteAllText(IdleFile(), new JavaScriptSerializer().Serialize(Idle)); }} catch {{ }}
+        }}
+
+        // "#RRGGBB" as SimHub's "#AARRGGBB".
+        static string Argb(string c, string def)
+        {{
+            c = (c ?? "").Trim().TrimStart('#');
+            return c.Length == 6 ? "#FF" + c.ToUpperInvariant() : def;
+        }}
+
+        volatile bool appUp;
+        public bool AppUp {{ get {{ return appUp; }} }}
+        public object Value(string name) {{ return Get(name); }}
 
         static string Address()
         {{
@@ -134,9 +244,11 @@ namespace ApexOverlaysSimHub
                         var v = json.DeserializeObject(r.ReadToEnd()) as Dictionary<string, object>;
                         if (v != null) lock (gate) values = v;
                     }}
+                    appUp = true;
                 }}
                 catch
                 {{
+                    appUp = false;
                     lock (gate) values = new Dictionary<string, object>();
                     Thread.Sleep(2000);
                 }}
@@ -158,6 +270,20 @@ namespace ApexOverlaysSimHub
                 this.AddAction(id, (m, b) => Run(id));
             }}
             this.AttachDelegate("Dash.Page", () => page);
+            // The idle page (its settings, the logo) and whether the app is running.
+            LoadIdle();
+            this.AttachDelegate("AppRunning", () => appUp);
+            this.AttachDelegate("Idle.Enabled", () => Idle.Enabled);
+            this.AttachDelegate("Idle.Message", () => Idle.Message ?? "");
+            this.AttachDelegate("Idle.Clock", () => Idle.Clock);
+            this.AttachDelegate("Idle.Clock24", () => Idle.Clock24);
+            this.AttachDelegate("Idle.Date", () => Idle.Date);
+            this.AttachDelegate("Idle.Logo", () => Idle.Logo);
+            this.AttachDelegate("Idle.Status", () => Idle.Status);
+            this.AttachDelegate("Idle.Accent", () => Argb(Idle.Accent, "#FFA855F7"));
+            this.AttachDelegate("Idle.Background", () => Argb(Idle.Background, "#FF0B0D12"));
+            var logo = LogoPath();
+            this.AttachDelegate("Idle.LogoPath", () => File.Exists(logo) ? logo : "");
             foreach (var f in EvoFields)
             {{
                 var name = f;
@@ -325,10 +451,13 @@ namespace ApexOverlaysSimHub
         public void End(PluginManager pluginManager)
         {{
             running = false;
+            SaveIdle();
         }}
+{tab_members}
     }}
+{tab_class}
 }}
-"#
+"##
     )
 }
 
@@ -400,7 +529,6 @@ pub fn install(data_dir: &Path, actions: &[(String, String)]) -> Result<String, 
     let work = data_dir.join("simhub");
     std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
     let src = work.join("ApexOverlays.SimHub.cs");
-    std::fs::write(&src, plugin_source(actions, data_dir)).map_err(|e| e.to_string())?;
     let out = work.join(PLUGIN_DLL);
     let mut refs: Vec<PathBuf> = vec![
         simhub.join("SimHub.Plugins.dll"),
@@ -411,36 +539,50 @@ pub fn install(data_dir: &Path, actions: &[(String, String)]) -> Result<String, 
         fw.join("WPF").join("WindowsBase.dll"),
         fw.join("System.Xaml.dll"),
     ];
-    let mut log = String::new();
-    // Compiled; when the compiler asks for another of SimHub's (or Windows') libraries, again with it.
-    for _ in 0..12 {
-        let mut cmd = std::process::Command::new(&csc);
-        cmd.arg("/nologo").arg("/target:library").arg("/optimize+").arg(format!("/out:{}", out.display()));
-        for r in refs.iter().filter(|r| r.is_file()) {
-            cmd.arg(format!("/reference:{}", r.display()));
+    // With its tab in SimHub; should that not compile against this SimHub, without it (the rest
+    // of the plugin works the same).
+    let mut failed = String::new();
+    for tab in [true, false] {
+        std::fs::write(&src, plugin_source_with(actions, data_dir, tab)).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(&out);
+        let mut log = String::new();
+        // Compiled; when the compiler asks for another of SimHub's (or Windows') libraries, again with it.
+        for _ in 0..12 {
+            let mut cmd = std::process::Command::new(&csc);
+            cmd.arg("/nologo").arg("/target:library").arg("/optimize+").arg(format!("/out:{}", out.display()));
+            for r in refs.iter().filter(|r| r.is_file()) {
+                cmd.arg(format!("/reference:{}", r.display()));
+            }
+            cmd.arg(&src).creation_flags(NO_WINDOW);
+            let res = cmd.output().map_err(|e| format!("Could not run the C# compiler: {e}"))?;
+            log = String::from_utf8_lossy(&res.stdout).into_owned() + &String::from_utf8_lossy(&res.stderr);
+            if res.status.success() {
+                break;
+            }
+            let more: Vec<PathBuf> = missing_reference(&log)
+                .into_iter()
+                .flat_map(|name| [simhub.join(format!("{name}.dll")), fw.join(format!("{name}.dll")), fw.join("WPF").join(format!("{name}.dll"))])
+                .filter(|p| p.is_file() && !refs.contains(p))
+                .collect();
+            if more.is_empty() {
+                break;
+            }
+            refs.extend(more);
         }
-        cmd.arg(&src).creation_flags(NO_WINDOW);
-        let res = cmd.output().map_err(|e| format!("Could not run the C# compiler: {e}"))?;
-        log = String::from_utf8_lossy(&res.stdout).into_owned() + &String::from_utf8_lossy(&res.stderr);
-        if res.status.success() {
+        if out.is_file() {
+            if !tab {
+                log::warn!("simhub: the plugin's tab did not compile, installed without it:\n{failed}");
+            }
             break;
         }
-        let more: Vec<PathBuf> = missing_reference(&log)
-            .into_iter()
-            .flat_map(|name| [simhub.join(format!("{name}.dll")), fw.join(format!("{name}.dll")), fw.join("WPF").join(format!("{name}.dll"))])
-            .filter(|p| p.is_file() && !refs.contains(p))
-            .collect();
-        if more.is_empty() {
-            log::warn!("simhub: the plugin did not compile:\n{log}");
-            return Err(format!(
-                "The plugin did not compile against this SimHub (the log has the details): {}",
-                log.lines().find(|l| l.contains("error")).unwrap_or("").trim()
-            ));
-        }
-        refs.extend(more);
+        log::warn!("simhub: the plugin did not compile{}:\n{log}", if tab { " (with its tab)" } else { "" });
+        failed = log;
     }
     if !out.is_file() {
-        return Err(format!("The plugin did not compile: {}", log.trim()));
+        return Err(format!(
+            "The plugin did not compile against this SimHub (the log has the details): {}",
+            failed.lines().find(|l| l.contains("error")).unwrap_or("").trim()
+        ));
     }
     // Everything to copy, laid out as in SimHub's folder: the plugin, each dashboard (its
     // .djson, sidecars, pictures and type) and the type in DashFonts (where SimHub loads type
@@ -458,6 +600,8 @@ pub fn install(data_dir: &Path, actions: &[(String, String)]) -> Result<String, 
         Ok(())
     };
     put(PathBuf::from(PLUGIN_DLL), &std::fs::read(&out).map_err(|e| e.to_string())?)?;
+    // The logo, beside it: its tab's icon and the idle page's.
+    put(PathBuf::from("ApexOverlays.logo.png"), include_bytes!("../../../ui/static/assets/brand/apex-overlays-icon-256.png"))?;
     for (dash, d, meta, png, ressources) in crate::simhubdash::dashboards() {
         let dir = PathBuf::from("DashTemplates").join(dash);
         put(dir.join(format!("{dash}.djson")), d.to_string().as_bytes())?;
@@ -474,7 +618,9 @@ pub fn install(data_dir: &Path, actions: &[(String, String)]) -> Result<String, 
         put(PathBuf::from("DashFonts").join(f), bytes)?;
     }
     // Dashboards made by earlier versions and no longer made (renamed): taken away.
-    let gone = ["Apex Overlays Race 480x854"].map(|d| simhub.join("DashTemplates").join(d));
+    // Renamed or gone: the old ones taken away (the 1280 x 400 ones now say so in their name).
+    let gone = ["Apex Overlays Race 480x854", "Apex Overlays Pit Stop", "Apex Overlays Race", "Apex Evo", "Apex Overlays All"]
+        .map(|d| simhub.join("DashTemplates").join(d));
     let copied = || files.iter().all(|f| std::fs::read(stage.join(f)).ok().is_some_and(|x| std::fs::read(simhub.join(f)).ok() == Some(x)));
     let direct = files.iter().all(|f| {
         let to = simhub.join(f);
@@ -536,6 +682,11 @@ mod tests {
         // C# 5 (the compiler that comes with Windows): no string interpolation or `=>` members.
         assert!(!src.contains("$\"") && !src.contains("?."));
         assert_eq!(src.matches('{').count(), src.matches('}').count());
+        // Its tab in SimHub, and without it (should that not compile).
+        assert!(src.contains("IWPFSettingsV2") && src.contains("class ApexTab"));
+        let bare = plugin_source_with(&[], Path::new("C:/x"), false);
+        assert!(!bare.contains("IWPFSettingsV2") && !bare.contains("ApexTab") && bare.contains("Idle.Message"));
+        assert_eq!(bare.matches('{').count(), bare.matches('}').count());
     }
 
     #[test]

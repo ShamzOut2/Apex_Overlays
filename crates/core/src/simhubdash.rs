@@ -2,10 +2,10 @@
 //! installed with the SimHub plugin (`simhub::install`): their buttons run the plugin's
 //! actions, their text reads its properties (and SimHub's own for the flag).
 //!
-//! - "Apex Overlays Pit Stop": set up the next iRacing stop. What is set (fuel, each tyre,
+//! - "Apex Overlays Pit Stop 1280x400": set up the next iRacing stop. What is set (fuel, each tyre,
 //!   pressures, compound, tear-off, fast repair, auto fuel) with a button for each change,
 //!   the fuel calculator's numbers and what the last press did.
-//! - "Apex Overlays Race": four pages (Drive, Car, Tyres, Strategy), a tap on the page tile
+//! - "Apex Overlays Race 1280x400": four pages (Drive, Car, Tyres, Strategy), a tap on the page tile
 //!   for the next.
 //!
 //! The look is a motorsport dash: a black screen tiled with dark cells, a small grey label at
@@ -17,8 +17,8 @@
 
 use serde_json::{json, Value};
 
-pub const PIT: &str = "Apex Overlays Pit Stop";
-pub const RACE: &str = "Apex Overlays Race";
+pub const PIT: &str = "Apex Overlays Pit Stop 1280x400";
+pub const RACE: &str = "Apex Overlays Race 1280x400";
 const W: f64 = 1280.0;
 const H: f64 = 400.0;
 
@@ -519,6 +519,7 @@ fn race_drive() -> Vec<Value> {
 }
 
 pub mod evo;
+pub mod idle;
 pub(crate) mod racemain;
 pub use racemain::WIDGETS;
 
@@ -1591,7 +1592,7 @@ fn all_in_one() -> Vec<Dashboard> {
         .map(|((size, w, h), (images, zip, png))| {
             let (w, h) = (*w, *h);
             let wide = *size == "1280x400";
-            let name: &'static str = Box::leak(if wide { "Apex Overlays All".to_string() } else { format!("Apex Overlays All {size}") }.into_boxed_str());
+            let name: &'static str = Box::leak(format!("Apex Overlays All {size}").into_boxed_str());
             let which = prop("Dash.Which");
             let mut items = vec![rect("Background", 0.0, 0.0, w, h, 0.0, racemain::BG, None)];
             if wide {
@@ -1683,6 +1684,13 @@ fn whole_numbers(v: &mut Value) {
 pub fn dashboards() -> Vec<Dashboard> {
     let mut all = dashboards_raw();
     for (_, d, meta, _, _) in &mut all {
+        // The idle page over each screen, while no game runs.
+        let (w, h) = (d["BaseWidth"].as_f64().unwrap_or(1280.0), d["BaseHeight"].as_f64().unwrap_or(400.0));
+        for s in d["Screens"].as_array_mut().into_iter().flatten() {
+            if let Some(items) = s["Items"].as_array_mut() {
+                items.push(idle::layer(w, h));
+            }
+        }
         whole_numbers(d);
         whole_numbers(meta);
     }

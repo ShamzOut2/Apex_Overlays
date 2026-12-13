@@ -4,6 +4,20 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## 1.9.6
+
+### New features
+- Standings: class headers down the side (Header → Class headers): a bar in the class colour beside each class's rows, the badge and the name (as set in Class badge in class headers) turned to read upwards. The names are all one size, filling the bar's width; only a class too short for it gets a smaller name (in a class of a row or two the name gives way to the badge). Hotkeys to swap them with the headers across, and to swap the standings between one overall list and by class (Settings → Hotkeys → Standings)
+- SimHub: the plugin has its own tab in SimHub (Apex Overlays, with its logo, in the left menu): switch the all-in-one dashboard and the Apex Evo view, pick the race dashboard's boxes and accent colour, and see what shows as your hotkeys change it
+- SimHub: an idle page over every Apex Overlays dashboard while no game is running: the logo, the time and date, your message and whether Apex Overlays is running, set up in the plugin's tab (message, clock, 24-hour, date, logo, accent and background colours, or off). Install the SimHub plugin again to get it
+
+### Improvements
+- SimHub: the 1280 x 400 dashboards now say so in their name, like the other sizes (“Apex Overlays Race 1280x400”, “Apex Evo 1280x400”…); installing the plugin again replaces the old ones, so pick them again for your screen in SimHub
+- Settings: a new look for picking and ordering columns and fields (standings, relative, the headers' session details, the session overlay, car settings, the monitor): the shown ones in one numbered list beside a searchable list of the rest, with the order as the overlay's header reads above them. Drag to reorder or to place one, + to add, ↑ ↓ ✕ on hover. Shorter names, with an ⓘ beside each for what it shows
+
+### Fixes
+- Pit lane: the pit entry sign could come up far from the pit entry (the game saying you were heading for the pits: a stop asked for in Le Mans Ultimate, a long pit approach in iRacing). It now shows only within 700 m of the pit entry line, once the app knows where that is
+
 ## 1.9.5
 
 ### Fixes

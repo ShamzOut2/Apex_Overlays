@@ -639,7 +639,7 @@ pub fn dashboards() -> Vec<EvoDash> {
     SIZES
         .iter()
         .map(|(size, w, h)| {
-            let name = if *size == "1280x400" { "Apex Evo".to_string() } else { format!("Apex Evo {size}") };
+            let name = format!("Apex Evo {size}");
             (name, *w, *h, vec![("Main", items(size, *w, *h))])
         })
         .collect()

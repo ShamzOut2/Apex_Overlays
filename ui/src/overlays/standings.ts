@@ -6,42 +6,10 @@ import { columns, enabledColumns, NAME_STYLES } from '../lib/settings';
 import { type Col, columnFitter, contrast, Table } from '../lib/table';
 import type { Session, StandClass, StandRow, Standings } from '../lib/types';
 import { classBadge } from '../lib/classBadges';
+import { driverColumns } from '../lib/driverColumns';
 import { applyLook, classLogo, COLUMN_STYLE_SETTINGS, lookSettings, driverCols, extraCols, markersCell, markerSettings, STRIPE_COLOR_SETTING, setTeamEvent, stripeColor, tireCell } from './common';
 
-const COLS = [
-  { id: 'pos', label: 'Class position — POS' },
-  { id: 'overall', label: 'Overall position — OVR' },
-  { id: 'number', label: 'Number — #' },
-  { id: 'flag', label: 'Country flag — NAT' },
-  { id: 'name', label: 'Driver' },
-  { id: 'team', label: 'Team' },
-  { id: 'teamLogo', label: 'Team logo (Team builder)' },
-  { id: 'class2', label: 'Secondary class (League builder) — 2ND' },
-  { id: 'make', label: 'Manufacturer — MAKE' },
-  { id: 'class', label: 'Class' },
-  { id: 'car', label: 'Car' },
-  { id: 'license', label: 'Licence — LIC' },
-  { id: 'irating', label: 'iRating — IR' },
-  { id: 'srDelta', label: 'Safety rating gain/loss (est.) — SR ±' },
-  { id: 'incidents', label: 'Incidents — INC' },
-  { id: 'gained', label: 'Positions gained — +/−' },
-  { id: 'gap', label: 'Gap to leader — GAP' },
-  { id: 'interval', label: 'Interval — INT' },
-  { id: 'lastLap', label: 'Last lap — LAST' },
-  { id: 'bestLap', label: 'Best lap — BEST' },
-  { id: 'laps', label: 'Laps completed — LAPS' },
-  { id: 'lap', label: 'Current lap — LAP' },
-  { id: 'stint', label: 'Stint lap / OUTLAP / PIT — STINT' },
-  { id: 'pits', label: 'Pit stops — STOPS' },
-  { id: 'tire', label: 'Tyre (wet/dry) — TYRE' },
-  { id: 'points', label: 'League points for position — PTS' },
-  { id: 'fuelLeft', label: 'Fuel / energy left — FUEL', lmu: 'Every car in Le Mans Ultimate; only you in iRacing' },
-  { id: 'fuelAdded', label: 'Fuel added at last stop — FUEL+', lmu: 'Every car in Le Mans Ultimate; only you in iRacing' },
-  { id: 'pitTime', label: 'Pit time: stood in the box at the last stop (S&G: a penalty) — PIT TIME' },
-  { id: 'pitLap', label: 'Lap of the last pit stop — PIT LAP' },
-  { id: 'fuelTotal', label: 'Fuel added this session — FUEL Σ', lmu: 'Every car in Le Mans Ultimate; only you in iRacing' },
-  { id: 'seasonPoints', label: 'Championship total (projected) — CHAMP' },
-];
+const COLS = driverColumns(['pos', 'overall', 'number', 'flag', 'name', 'team', 'teamLogo', 'class2', 'make', 'class', 'car', 'license', 'irating', 'srDelta', 'incidents', 'gained', 'gap', 'interval', 'lastLap', 'bestLap', 'laps', 'lap', 'stint', 'pits', 'tire', 'points', 'fuelLeft', 'fuelAdded', 'pitTime', 'pitLap', 'fuelTotal', 'seasonPoints']);
 
 interface Section {
   id: string;
@@ -84,6 +52,19 @@ export const standings: OverlayDef = {
     ...COLUMN_STYLE_SETTINGS,
     ...headerSettings(['time', 'lap', 'cars']),
     { key: 'showClassHeader', label: 'Show class headers', type: 'bool', default: true, group: 'Header' },
+    {
+      key: 'classHeaderStyle',
+      when: (v) => v.showClassHeader !== false && v.mode !== 'overall',
+      label: 'Class headers',
+      type: 'select',
+      default: 'horizontal',
+      options: [
+        ['horizontal', 'Across, above each class'],
+        ['vertical', 'Down the side of each class'],
+      ],
+      group: 'Header',
+      help: 'Down the side: a bar in the class colour beside the class’s rows, its name reading upwards. A hotkey swaps them (Settings → Hotkeys → Standings)',
+    },
     {
       key: 'classLogo', when: (v) => v.showClassHeader !== false,
       label: 'Class badge in class headers',
@@ -176,18 +157,95 @@ export const standings: OverlayDef = {
     ];
     const order = [...enabledColumns(s.columns), ...(s.markersAt === 'end' || s.markersAt === 'row' ? ['markers'] : [])];
     let sections: Section[] = [];
+    const vertical = s.classHeaderStyle === 'vertical' && s.mode !== 'overall' && s.showClassHeader !== false;
     const fit = columnFitter();
     let key = '';
+
+    /** Down the side: what each class's name was last fitted to (its name and the room). */
+    const fitKey = new Map<string, string>();
+    /** Down the side: the biggest each class's name could be (null: no name shown, or no room
+     *  to read it beside the badge). */
+    const fitted = new Map<string, number | null>();
+    /** Down the side: the size that fills the bar's width (the same for every class). */
+    const full = new Map<string, number>();
+    /** Down the side: how big the class name could be, from the bar's width and the length left
+     *  beside the class's rows (under the badge); the badge kept no longer than the bar. */
+    const measure = (sec: Section) => {
+      const head = sec.head;
+      const room = head.clientHeight;
+      const key = `${sec.name.style.display}|${sec.name.textContent}|${room}|${head.clientWidth}|${sec.logo.hidden ? '' : sec.logo.src}`;
+      if (fitKey.get(sec.id) === key || !room) return;
+      fitKey.set(sec.id, key);
+      const name = sec.name;
+      name.style.fontSize = '';
+      const base = parseFloat(getComputedStyle(name).fontSize) || 12;
+      // The bar's own room taken: its padding, and (modern look) the gap to the fading line
+      // and the line's least length.
+      const hs = getComputedStyle(head);
+      const after = getComputedStyle(head, '::after');
+      const line = after.display === 'none' ? 0 : (parseFloat(hs.rowGap) || 0) + (parseFloat(after.minHeight) || 0);
+      const pad = (parseFloat(hs.paddingTop) || 0) + (parseFloat(hs.paddingBottom) || 0) + line + 2;
+      const box = sec.logo.parentElement as HTMLElement;
+      let logoH = 0;
+      if (!sec.logo.hidden) {
+        box.style.fontSize = '';
+        const bh = box.offsetHeight;
+        if (bh > room - pad) box.style.fontSize = `${Math.max(0.3, (room - pad) / bh)}em`;
+        logoH = box.offsetHeight + (parseFloat(getComputedStyle(box.parentElement as HTMLElement).rowGap) || 0);
+      }
+      if (name.style.display === 'none') {
+        fitted.set(sec.id, null);
+        return;
+      }
+      const length = name.scrollHeight || 1;
+      const thick = name.scrollWidth || base;
+      const wide = (base * head.clientWidth * 0.62) / thick;
+      full.set(sec.id, wide);
+      const size = Math.min((base * Math.max(0, room - pad - logoH)) / length, wide);
+      // Too little room to read it beside the badge: the badge alone (it names the class).
+      fitted.set(sec.id, size < 7 && !sec.logo.hidden ? null : size);
+    };
+    /** Down the side: every class's name the same size (filling the bar's width), only one too
+     *  long for its class's rows made smaller to fit. */
+    const fitNames = (shown: Section[]) => {
+      shown.forEach(measure);
+      const widths = shown.map((x) => full.get(x.id)).filter((v): v is number => v != null);
+      const standard = widths.length ? Math.min(...widths) : 0;
+      for (const x of shown) {
+        const fit = fitted.get(x.id);
+        const ok = fit != null;
+        const want = ok ? `${Math.max(6, Math.min(standard, fit))}px` : '1px';
+        if (x.name.style.fontSize !== want) x.name.style.fontSize = want;
+        const vis = ok ? '' : 'hidden';
+        if (x.name.style.visibility !== vis) x.name.style.visibility = vis;
+        // Solid colour down to the end of the badge and name (modern look: it fades below).
+        const left = x.name.parentElement as HTMLElement;
+        const solid = `${Math.ceil(left.getBoundingClientRect().bottom - x.head.getBoundingClientRect().top + 6)}px`;
+        if (x.head.style.getPropertyValue('--solid') !== solid) x.head.style.setProperty('--solid', solid);
+      }
+    };
 
     const section = (id: string, first: boolean): Section => {
       const el = h('div', 'section');
       const head = h('div', 'class-head');
+      // Down the side of the class's rows (by class only: one overall list has no classes).
+      if (vertical) el.classList.add('vhead');
       const name = h('span', 'class-name');
       const meta = h('span', 'info');
       const logo = h('img', 'class-logo');
       logo.hidden = true;
       const left = h('span', 'class-left');
-      left.append(logo, name);
+      // Down the side the badge is turned to read upwards, like the name: it sits in a box the
+      // size it takes turned (its proportions, from the picture, set as --ar).
+      if (vertical) {
+        const box = h('span', 'vlogo');
+        box.append(logo);
+        logo.addEventListener('load', () => {
+          if (logo.naturalWidth && logo.naturalHeight) box.style.setProperty('--ar', String(logo.naturalWidth / logo.naturalHeight));
+          fitKey.delete(id);
+        });
+        left.append(box, name);
+      } else left.append(logo, name);
       head.append(left, meta);
       show(head, s.showClassHeader as boolean);
       const table = new Table<StandRow>(cols, order, (s.showColumnTitles as boolean) && (first || (s.columnTitlesEveryClass as boolean)));
@@ -293,6 +351,7 @@ export const standings: OverlayDef = {
             (row, r) => row.style.setProperty('--class', stripeColor(r, s)),
           );
         });
+        if (vertical) fitNames(sections.filter((x) => x.el.style.display !== 'none'));
         if (s.autoWidth) fit(sections.map((x) => x.table));
       },
     };

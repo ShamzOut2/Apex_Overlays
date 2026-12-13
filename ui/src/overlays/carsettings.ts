@@ -38,6 +38,32 @@ const ITEMS: { id: string; short: string; long: string; kind: Kind; lmu?: string
 ];
 const byId = new Map(ITEMS.map((i) => [i.id, i]));
 
+/** What each setting is (the ⓘ beside it in the list). */
+const INFO: Record<string, string> = {
+  brakeBias: 'Share of braking on the front axle, as set now.',
+  peakBias: 'Brake bias at peak braking, for cars that move it as you brake.',
+  migration: 'How much the brake bias moves rearward as the pressure comes off.',
+  abs: 'ABS level.',
+  tc: 'Traction control level.',
+  tc2: 'The second traction control setting, on cars with two.',
+  tcSlip: 'How much wheel slip traction control allows.',
+  tcCut: 'How much power traction control cuts.',
+  engineMap: 'Engine map.',
+  fuelMix: 'Fuel mixture (leaner saves fuel).',
+  throttleMap: 'Throttle response map.',
+  enginePower: 'Engine power setting.',
+  engineBraking: 'Engine braking level.',
+  boost: 'Turbo boost setting.',
+  deployMode: 'How the hybrid deploys its energy.',
+  regenGain: 'How much energy the hybrid recovers.',
+  arbFront: 'Front anti-roll bar setting.',
+  arbRear: 'Rear anti-roll bar setting.',
+  weightJacker: 'Weight jacker setting (ovals).',
+  diffEntry: 'Differential locking on corner entry.',
+  diffMiddle: 'Differential locking mid-corner.',
+  diffExit: 'Differential locking on corner exit.',
+};
+
 const KINDS: [Kind, string, string][] = [
   ['brakes', 'Brake bias and migration', '#ff6b4a'],
   ['abs', 'ABS', '#ffc23d'],
@@ -113,7 +139,7 @@ export const carsettings: OverlayDef = {
       label: 'Settings shown, in order',
       type: 'columns',
       ...columns(
-        ITEMS.map((i) => ({ id: i.id, label: `${i.long} — ${i.short}`, lmu: i.lmu })),
+        ITEMS.map((i) => ({ id: i.id, label: `${i.long} — ${i.short}`, lmu: i.lmu, info: INFO[i.id] })),
         ['brakeBias', 'abs', 'tc', 'tc2', 'tcSlip', 'tcCut', 'engineMap', 'fuelMix', 'deployMode'],
       ),
       group: 'What to show',
