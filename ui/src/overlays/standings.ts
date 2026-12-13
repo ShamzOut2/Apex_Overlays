@@ -168,7 +168,7 @@ export const standings: OverlayDef = {
     const fitName = (sec: Section) => {
       const head = sec.head;
       const room = head.clientHeight;
-      const key = `${sec.name.textContent}|${room}|${head.clientWidth}|${sec.logo.hidden ? '' : sec.logo.src}`;
+      const key = `${sec.name.style.display}|${sec.name.textContent}|${room}|${head.clientWidth}|${sec.logo.hidden ? '' : sec.logo.src}`;
       if (fitKey.get(sec.id) === key || !room) return;
       fitKey.set(sec.id, key);
       const name = sec.name;
@@ -185,7 +185,9 @@ export const standings: OverlayDef = {
         if (bh > room - pad) box.style.fontSize = `${Math.max(0.3, (room - pad) / bh)}em`;
         logoH = box.offsetHeight + base * 0.35;
       }
-      // The name: its thickness up to most of the bar's width, its length within what is left.
+      // The name (when it shows): its thickness up to most of the bar's width, its length within
+      // what is left.
+      if (name.style.display === 'none') return;
       const length = name.scrollHeight || 1;
       const thick = name.scrollWidth || base;
       const byLength = (base * Math.max(0, room - pad - logoH)) / length;
@@ -292,8 +294,7 @@ export const standings: OverlayDef = {
           const url = wanted ? (classLogo(c.name, redo) ?? classBadge(c.name, c.id, c.color, c.rows.map((r) => r.car), s.classBadgeColor as string, redo)) : null;
           if (url && sec.logo.getAttribute('src') !== url) sec.logo.src = url;
           if (sec.logo.hidden !== !url) sec.logo.hidden = !url;
-          // Down the side the badge is small: the name shows too.
-          show(sec.name, vertical || !(url && s.classLogo === 'only'));
+          show(sec.name, !(url && s.classLogo === 'only'));
           sec.logo.alt = c.name;
           sec.head.style.setProperty('--class', c.color);
           if (modern && /^#[0-9a-f]{6}$/i.test(c.color)) sec.head.style.setProperty('--class-fg', contrast(c.color));
