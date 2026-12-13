@@ -1135,3 +1135,14 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .fl-box-val { font-weight: 700; font-variant-numeric: tabular-nums; }
 .fl-box.enough .fl-box-val { color: var(--fl-ok, #3dd6f5); }
 .fl-box.short .fl-box-val { color: var(--fl-short, #ff5a3c); }
+
+/* Garage cover: over the game while the setup screen is up. */
+.panel.gcover { padding: 0; border: none; border-radius: 0; box-shadow: none; background: transparent; }
+.gc-card { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6em; overflow: hidden; background: radial-gradient(ellipse 60% 50% at 50% 50%, color-mix(in srgb, var(--gc-accent) 18%, var(--gc-bg)), var(--gc-bg) 70%); opacity: var(--gc-opacity, 1); color: #f4f1ea; text-align: center; }
+.gc-card::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--gc-accent); }
+.gc-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gc-logo { width: clamp(40px, 8vmin, 96px); height: auto; margin-bottom: 0.4em; }
+.gc-lock { width: clamp(28px, 6vmin, 64px); color: var(--gc-accent); }
+.gc-lock svg { width: 100%; height: auto; display: block; }
+.gc-title { font-size: clamp(22px, 7vmin, 84px); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.05; }
+.gc-sub { font-size: clamp(13px, 2.8vmin, 30px); color: #a9afbb; font-weight: 500; }

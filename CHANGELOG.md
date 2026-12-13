@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### New features
+- Garage cover (new overlay): hides your setup on stream. It covers the screen while the garage (setup) screen is up, in iRacing and Le Mans Ultimate, with your message and the logo, or a picture of yours; it stays a moment after the garage closes so no frame of the setup shows. Size it over the game, on screen or as a browser source in OBS
+
 ## 1.9.6
 
 ### New features

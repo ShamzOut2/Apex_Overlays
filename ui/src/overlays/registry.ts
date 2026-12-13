@@ -8,6 +8,7 @@ import { delta } from './delta';
 import { flags } from './flags';
 import { fuel } from './fuel';
 import { garage61 } from './garage61';
+import { garageCover } from './garageCover';
 import { incidents } from './incidents';
 import { inputGraph } from './inputGraph';
 import { inputs } from './inputs';
@@ -36,7 +37,7 @@ import { rival } from './rival';
 import { sectorCompare } from './sectorCompare';
 import { stint } from './stint';
 
-const ALL: OverlayDef[] = [relative, standings, trackmap, inputs, shiftlights, inputGraph, laptimes, cornerTimes, sectorCompare, fuel, pitRejoin, pitStrategy, stint, energy, rival, battle, session, flags, startLights, weather, forecast, tyres, tyredata, carsettings, databox, spotter, radar, safety, delta, pit, incidents, garage61, monitor];
+const ALL: OverlayDef[] = [relative, standings, trackmap, inputs, shiftlights, inputGraph, laptimes, cornerTimes, sectorCompare, fuel, pitRejoin, pitStrategy, stint, energy, rival, battle, session, flags, startLights, weather, forecast, tyres, tyredata, carsettings, databox, spotter, radar, safety, delta, pit, incidents, garage61, garageCover, monitor];
 
 /** Overlays held back for now: Garage 61 comes back once the integration is ready. They are
  *  not offered, listed or opened; their code stays. */
