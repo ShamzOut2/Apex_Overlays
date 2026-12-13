@@ -801,6 +801,8 @@ export interface Pit {
   optRepair: number;
   /** Seconds since crossing the pit exit line. */
   sinceExit: number | null;
+  /** The garage (setup) screen is up. */
+  garage?: boolean;
 }
 
 /** What Apex Overlays itself uses (the `monitor` topic, once a second). */

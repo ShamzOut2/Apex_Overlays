@@ -256,6 +256,8 @@ pub struct Telemetry {
     /// irsdk_EngineWarnings bits (0x10 = pit speed limiter on).
     pub engine_warnings: u32,
     pub in_pit_stall: bool,
+    /// The garage (setup) screen is up: iRacing's garage shown, Le Mans Ultimate's car in its garage.
+    pub in_garage: bool,
     /// The pit crew is servicing the car.
     pub pitstop_active: bool,
     /// irsdk_PitSvStatus: 0 none, 1 in progress, 2 complete, 100+ problems.
@@ -346,6 +348,7 @@ impl Default for Telemetry {
             car_left_right: 0,
             engine_warnings: 0,
             in_pit_stall: false,
+            in_garage: false,
             pitstop_active: false,
             pit_sv_status: 0,
             pit_repair_left: 0.0,

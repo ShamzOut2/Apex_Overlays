@@ -65,6 +65,8 @@ pub struct PitOut {
     pub opt_repair: f32,
     /// Seconds since the car crossed the pit exit line.
     pub since_exit: Option<f32>,
+    /// The garage (setup) screen is up (for the garage cover on streams).
+    pub garage: bool,
 }
 
 #[derive(Debug, Default)]
@@ -204,6 +206,7 @@ impl PitTracker {
             repair: t.pit_repair_left.max(0.0),
             opt_repair: t.pit_opt_repair_left.max(0.0),
             since_exit: self.exit_at.map(|at| (now - at) as f32).filter(|s| (0.0..60.0).contains(s)),
+            garage: t.in_garage,
             ..Default::default()
         };
         if !t.driving() {
@@ -256,6 +259,17 @@ mod tests {
         let mut tel = Telemetry { session_time: t, player_idx: 0, lap_dist_pct: pct, on_pit_road: pit, is_on_track: true, speed: 30.0, ..Default::default() };
         tel.cars[0] = CarTel { pct, on_pit_road: pit, surface: surf, ..Default::default() };
         tel
+    }
+
+    #[test]
+    fn says_when_the_garage_is_up() {
+        let mut p = PitTracker::new(None);
+        let mut t = tel(1.0, 0.5, false, surface::NOT_IN_WORLD);
+        t.in_garage = true;
+        t.is_on_track = false;
+        assert!(p.player(&t, None, None, 4000.0, 60.0).garage);
+        t.in_garage = false;
+        assert!(!p.player(&t, None, None, 4000.0, 60.0).garage);
     }
 
     #[test]

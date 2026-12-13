@@ -815,3 +815,8 @@ button.primary.lb-save.done, button.primary.lb-save.done:hover { background: #2f
 .dash-signals td .btn, .dash-signals td button { margin-right: 2px; }
 .dash-signals input[type='range'] { width: 90px; }
 .dash-signals td, .dash-signals th { padding-left: 4px; padding-right: 4px; }
+
+/* A picture setting: a small preview, choose, remove. */
+.image-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.image-thumb { width: 96px; height: 54px; object-fit: contain; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel-2); }
+.image-thumb[hidden] { display: none; }

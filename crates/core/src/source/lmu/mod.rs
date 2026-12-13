@@ -429,6 +429,7 @@ pub fn apply(st: &mut State, snap: &Snapshot, tel: &mut Telemetry) -> Option<Str
             tel.delta_best_ok = p.mBestLapTime > 0.0;
             tel.on_pit_road = p.mInPits != 0;
             tel.is_on_track = p.mInGarageStall == 0;
+            tel.in_garage = p.mInGarageStall != 0;
             tel.in_pit_stall = p.mPitState == 3;
             tel.pitstop_active = p.mPitState == 3;
             tel.engine_warnings = if t.mSpeedLimiterActive != 0 { 0x10 } else { 0 };

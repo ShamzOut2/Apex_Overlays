@@ -32,7 +32,7 @@ vars! {
     track_temp = "TrackTempCrew", air_temp = "AirTemp", track_wetness = "TrackWetness", precipitation = "Precipitation",
     declared_wet = "WeatherDeclaredWet", wind_vel = "WindVel", wind_dir = "WindDir", humidity = "RelativeHumidity",
     fog = "FogLevel", skies = "Skies", air_pressure = "AirPressure", display_units = "DisplayUnits", car_left_right = "CarLeftRight",
-    engine_warnings = "EngineWarnings", in_pit_stall = "PlayerCarInPitStall", pitstop_active = "PitstopActive",
+    engine_warnings = "EngineWarnings", in_pit_stall = "PlayerCarInPitStall", garage_visible = "IsGarageVisible", pitstop_active = "PitstopActive",
     pit_sv_status = "PlayerCarPitSvStatus", pit_repair_left = "PitRepairLeft", pit_opt_repair_left = "PitOptRepairLeft",
     pit_sv_flags = "PitSvFlags", pit_sv_fuel = "PitSvFuel", pit_sv_lfp = "PitSvLFP", pit_sv_rfp = "PitSvRFP",
     pit_sv_lrp = "PitSvLRP", pit_sv_rrp = "PitSvRRP", pit_sv_compound = "PitSvTireCompound", fast_repairs_used = "PlayerFastRepairsUsed", auto_fuel = "dpFuelAutoFillActive",
@@ -137,6 +137,7 @@ pub fn fill(v: &Vars, r: Row, t: &mut Telemetry) {
     t.delta_best_ok = r.bool(v.delta_best_ok);
     t.on_pit_road = r.bool(v.on_pit_road);
     t.is_on_track = r.bool(v.is_on_track);
+    t.in_garage = r.bool(v.garage_visible);
     t.incidents = r.i32(v.incidents);
     t.yaw_north = r.f32(v.yaw_north);
     t.lat_accel = r.f32(v.lat_accel);
