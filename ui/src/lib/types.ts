@@ -435,6 +435,10 @@ export interface Corner {
 }
 
 export interface G61Lap {
+  /** Garage 61's lap id. */
+  id?: string;
+  /** Its telemetry may be downloaded (only such a lap can be compared with). */
+  telemetry?: boolean;
   driver: string;
   lapTime: number;
   date: string;
@@ -751,6 +755,8 @@ export interface Config {
     reference: 'personal' | 'team' | 'analysis' | 'off';
     matchConditions: boolean;
     tempRange: number;
+    /** The analysis lap to compare with (Garage 61 lap id); empty: the fastest in the latest analysis. */
+    analysisLap?: string;
   };
   savedThemes: SavedTheme[];
   trackCorners: Record<string, Corner[]>;

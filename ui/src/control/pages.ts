@@ -1434,7 +1434,7 @@ function g61Summary(g: Garage61): HTMLElement[] {
   return out;
 }
 
-/** Your Garage 61 analyses with laps in this car here. */
+/** Your Garage 61 analyses with laps in this car here: pick the lap to drive against. */
 function g61AnalysesCard(g: Garage61): HTMLElement {
   const c = card('Analyses (Garage 61)');
   const list = g.analyses ?? [];
@@ -1442,11 +1442,48 @@ function g61AnalysesCard(g: Garage61): HTMLElement {
     c.append(h('p', 'dim small', g.analysesNote || 'None of your Garage 61 analyses has a lap in this car here.'));
     return c;
   }
+  const cfg = state.config!.garage61;
+  const using = cfg.reference === 'analysis';
+  const picked = cfg.analysisLap ?? '';
+  const pickedHere = !!picked && list.some((a) => a.laps.some((l) => l.id === picked));
+  c.append(
+    h(
+      'p',
+      'dim small',
+      'Pick the lap to drive against: it becomes the live delta, the ghost car, the braking points, the reference pedals and the Garage 61 corner times and sector colours. Laps without shared telemetry cannot be compared with.',
+    ),
+  );
+  const choose = (id: string) => {
+    cfg.analysisLap = id;
+    cfg.reference = 'analysis';
+    save(true);
+  };
+  const row = (title: string, sub: string, on: boolean, id: string | null, disabled = false) => {
+    const r = h('div', `g61-pick${on ? ' on' : ''}`);
+    const what = h('div', '');
+    what.append(h('b', '', title));
+    if (sub) what.append(h('span', 'dim small', ` · ${sub}`));
+    const b = button(on ? 'Driving against ✓' : disabled ? 'No telemetry' : 'Drive against', () => {
+      if (id != null) choose(id);
+    });
+    b.disabled = on || disabled;
+    r.append(what, b);
+    return r;
+  };
+  const picker = h('div', 'g61-picks');
+  // Automatic: the fastest lap of the latest analysis (also what a pick here falls back to).
+  const fastest = list[0].laps.find((l) => l.telemetry !== false);
+  picker.append(row('Automatic', fastest ? `the fastest in your latest analysis (${fastest.driver} ${f.lapTime(fastest.lapTime)})` : 'the fastest in your latest analysis', using && !pickedHere, ''));
   list.forEach((a, i) => {
-    const laps = a.laps.map((l) => `${l.driver} ${f.lapTime(l.lapTime)}`).join(' · ');
-    c.append(h('p', 'small', `${i === 0 ? 'Latest' : `#${i + 1}`}: ${laps}`));
+    picker.append(h('div', 'g61-pick-head small dim', i === 0 ? 'Latest analysis' : `Analysis ${i + 1}`));
+    for (const l of a.laps) {
+      const id = l.id ?? '';
+      picker.append(row(`${l.driver}${l.isMe ? ' (you)' : ''}`, `${f.lapTime(l.lapTime)}${l.date ? ` · ${l.date}` : ''}`, using && pickedHere && id === picked, id, !id || l.telemetry === false));
+    }
   });
-  c.append(h('p', 'dim small', 'Choose “The fastest lap in my latest Garage 61 analysis” above to drive against it.'));
+  c.append(picker);
+  if (!using) c.append(h('p', 'dim small', 'Live delta compares with something else now: picking a lap here switches it to the analysis lap.'));
+  else if (picked && !pickedHere) c.append(h('p', 'dim small', 'The lap you picked is for another car or track: the fastest in your latest analysis is used here.'));
   return c;
 }
 

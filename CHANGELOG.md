@@ -6,6 +6,9 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ## Unreleased
 
+### New features
+- Garage 61 analyses: pick the lap to drive against (Settings → Garage 61 → Analyses): every lap of your recent analyses in the car and track you drive, each with Drive against, or Automatic (the fastest in your latest analysis). The lap picked becomes the live delta, the ghost car, the braking points, the reference pedals and the Garage 61 corner times and sector colours; at another car or track the automatic choice is used. Laps whose telemetry is not shared are marked and cannot be picked
+
 ### Removed
 - Garage 61 team setups (data packs): the app no longer asks Garage 61 for your teams' data packs, and the setups list, its Install buttons and the automatic install are gone. Setups already installed stay in iRacing's setups folder. Connecting Garage 61 now asks for your driving data and your analyses only
 

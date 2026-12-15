@@ -861,6 +861,9 @@ pub struct Garage61Config {
     /// the same dry / wet track.
     pub match_conditions: bool,
     pub temp_range: f32,
+    /// The analysis lap to compare with (Garage 61 lap id) when `reference` is "analysis"; empty:
+    /// the fastest lap in your latest analysis with laps in the car and track.
+    pub analysis_lap: String,
 }
 
 impl Default for Garage61Config {
@@ -878,6 +881,7 @@ impl Default for Garage61Config {
             reference: "personal".into(),
             match_conditions: false,
             temp_range: 6.0,
+            analysis_lap: String::new(),
         }
     }
 }

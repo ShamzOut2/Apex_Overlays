@@ -49,10 +49,9 @@ pub struct Combo {
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LapInfo {
-    #[serde(skip)]
+    /// Garage 61's lap id (to pick an analysis lap by).
     pub id: String,
-    /// Its telemetry may be downloaded.
-    #[serde(skip)]
+    /// Its telemetry may be downloaded (only such a lap can be compared with).
     pub telemetry: bool,
     pub driver: String,
     pub lap_time: f64,
@@ -866,14 +865,22 @@ fn fetch(client: &mut Client, combo: &Combo, cfg: &Garage61Config, refs: &BTreeS
 
     // Reference lap for the live delta: the team's best (or an analysis lap) falls back to
     // yours when its telemetry is not shared.
-    let analysis_lap = st.analyses.first().and_then(|a| a.laps.iter().find(|l| l.telemetry)).cloned();
+    // The analysis lap picked in Settings → Garage 61, else the fastest in your latest analysis.
+    let picked = (!cfg.analysis_lap.is_empty())
+        .then(|| st.analyses.iter().flat_map(|a| a.laps.iter()).find(|l| l.id == cfg.analysis_lap && l.telemetry))
+        .flatten()
+        .cloned();
+    let picked_note = (cfg.reference == "analysis" && !cfg.analysis_lap.is_empty() && picked.is_none()).then(|| {
+        "the analysis lap you picked is not for this car and track (or its telemetry is not shared): using the fastest in your latest analysis".to_string()
+    });
+    let analysis_lap = picked.or_else(|| st.analyses.first().and_then(|a| a.laps.iter().find(|l| l.telemetry)).cloned());
     let wanted: Vec<(&LapInfo, &str)> = match cfg.reference.as_str() {
         "off" => vec![],
         "analysis" => analysis_lap.iter().map(|l| (l, "analysis")).chain(st.personal_best.iter().map(|l| (l, "personal"))).collect(),
         "team" => st.team_best.iter().map(|l| (l, "team")).chain(st.personal_best.iter().map(|l| (l, "personal"))).collect(),
         _ => st.personal_best.iter().map(|l| (l, "personal")).collect(),
     };
-    let mut notes = vec![];
+    let mut notes: Vec<String> = picked_note.into_iter().collect();
     let mut tried = vec![];
     for (lap, source) in wanted {
         if tried.contains(&lap.id) {
@@ -887,6 +894,9 @@ fn fetch(client: &mut Client, combo: &Combo, cfg: &Garage61Config, refs: &BTreeS
             }
             Err(e) => notes.push(format!("{}’s lap: {e}", lap.driver)),
         }
+    }
+    if cfg.reference == "analysis" && analysis_lap.is_none() {
+        notes.push(if st.analyses_note.is_empty() { "none of your Garage 61 analyses has a lap in this car here".into() } else { st.analyses_note.clone() });
     }
     if cfg.reference != "off" && st.reference.is_none() && notes.is_empty() {
         notes.push("No lap to compare with yet".into());
@@ -1077,6 +1087,7 @@ pub fn spawn(hub: Arc<Hub>, config: ConfigStore, combo: Arc<Mutex<Combo>>, data_
                         || k.reference != cfg.reference
                         || k.match_conditions != cfg.match_conditions
                         || k.temp_range != cfg.temp_range
+                        || k.analysis_lap != cfg.analysis_lap
                         || c.car_path != cur.car_path
                         || (cfg.match_conditions || wanted.contains("conditions"))
                             && (c.wet != cur.wet
