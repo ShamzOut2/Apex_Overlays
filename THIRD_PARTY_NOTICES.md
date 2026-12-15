@@ -33,6 +33,8 @@ The logos themselves are trademarks of their respective owners and are shown onl
 `ui/static/assets/classes/badges.json` holds the iRacing class badges designed for Apex Overlays by the project owner,
 stored as one SVG template per class plus the badge colour palette.
 
+Badges made for other class names (`ui/static/assets/classes/glyphs.json`, from `tools/class_badge_glyphs.py`) are drawn with the letters of Poppins Bold, © 2020 The Poppins Project Authors, under the SIL Open Font License 1.1 (`ui/static/assets/classes/Poppins-OFL.txt`).
+
 ## OpenVR (SteamVR overlays)
 
 `apps/desktop/vr/openvr_api.dll` is Valve's OpenVR API library from

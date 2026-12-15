@@ -1,6 +1,7 @@
 // Shift lights and the RPM readout, shared by the Driver inputs overlay and the Shift lights
 // overlay: the lights run from iRacing's own shift-light points for the car (first light,
-// shift, last light, blink).
+// shift, last light, blink), or flash at the best change-up point for the gear the app has
+// learned from your driving (the car's pattern moved to it).
 
 import { h, show, text, toggle } from '../lib/dom';
 import type { SettingDef, Values } from '../lib/settings';
@@ -9,6 +10,18 @@ import type { CarInfo, Player } from '../lib/types';
 /** The lights' settings, under `group`; `when` limits them (e.g. to the lights being on). */
 export function shiftLightSettings(group: string, when: (v: Values) => boolean = () => true): SettingDef[] {
   return [
+    {
+      key: 'shiftPoint', when,
+      label: 'Shift point',
+      type: 'select',
+      default: 'learned',
+      options: [
+        ['learned', 'Best for each gear, learned from your driving'],
+        ['car', 'The car’s own (the game’s)'],
+      ],
+      group,
+      help: 'Learned: at full throttle on the straights the app measures how hard the car pulls at each rpm in each gear, and flashes where the next gear would pull harder. Until a gear is learned (a few laps), the car’s own point',
+    },
     {
       key: 'shiftLayout', when,
       label: 'Light pattern',
@@ -96,6 +109,30 @@ export function shiftLights(s: Values, showLights: () => boolean, showRpm: () =>
     return p;
   };
 
+  /** The plan for the gear, its flash moved to the learned best change-up point (when on and
+   *  known for the gear), the car's lights spread the same way below it. */
+  const learnedPlans = new Map<string, Plan>();
+  const planFor = (p: Player): Plan | null => {
+    const base = plan(p.gear);
+    const at = s.shiftPoint !== 'car' ? (p.shiftLearned ?? 0) : 0;
+    if (!(at > 0) || p.gear < 1) return base;
+    const key = `${p.gear}@${Math.round(at / 10)}`;
+    let pl = learnedPlans.get(key);
+    if (!pl) {
+      if (base && base.flashAt > 0) {
+        const k = at / base.flashAt;
+        pl = { ...base, on: base.on.map((r) => r * k), flashAt: at };
+      } else {
+        const n = s.shiftLightCount as number;
+        const on = Array.from({ length: n }, (_, i) => at * 0.85 + ((at - at * 0.85) * i) / Math.max(1, n - 1));
+        pl = arrange({ on, colors: on.map((_, i) => ramp(i, n)), flashAt: at, flashColor: s.shiftFlashColor as string });
+      }
+      if (learnedPlans.size > 64) learnedPlans.clear();
+      learnedPlans.set(key, pl);
+    }
+    return pl;
+  };
+
   return {
     lights,
     rpm,
@@ -103,12 +140,13 @@ export function shiftLights(s: Values, showLights: () => boolean, showRpm: () =>
     setCar(c: CarInfo) {
       car = c;
       plans = new Map();
+      learnedPlans.clear();
       shown = null;
     },
     /** Whether there is a light pattern for this car (none until the car is known). */
     hasPlan: (gear: number) => !!plan(gear),
     draw(p: Player) {
-      const pl = showLights() ? plan(p.gear) : null;
+      const pl = showLights() ? planFor(p) : null;
       show(lights, !!pl);
       if (pl) {
         if (pl !== shown) {
@@ -129,7 +167,7 @@ export function shiftLights(s: Values, showLights: () => boolean, showRpm: () =>
       if (showRpm()) {
         text(rpm, String(Math.max(0, Math.round(p.rpm))));
         // At the shift point: the shift lights' "shift now" point when known, else iRacing's.
-        const at = plan(p.gear)?.flashAt || p.shiftRpm;
+        const at = planFor(p)?.flashAt || p.shiftRpm;
         toggle(rpm, 'shift', at > 0 && p.rpm >= at);
       }
     },

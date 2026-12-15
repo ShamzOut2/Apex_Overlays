@@ -149,13 +149,34 @@ impl Topic {
     /// The "fast" update rate, the lightest on CPU and frame rate: inputs, spotter and pit
     /// 30/s, track map 20/s, relative and safety alert 10/s, standings and battle 5/s.
     /// Telemetry is still read at 60/s, so nothing is missed, only shown less often.
+    /// Light (least CPU): the driving aids at 30 a second, the tables and the slow numbers
+    /// (fuel, tyres, the session, car settings) a few times a second.
     pub fn every_fast(self) -> u64 {
         match self {
-            Topic::Player | Topic::Spotter | Topic::Pit => 2,
-            Topic::Cars => 3,
-            Topic::Relative | Topic::Safety => 6,
-            Topic::Standings | Topic::Battle => 12,
+            Topic::Player | Topic::Spotter => 2,
+            Topic::Cars | Topic::Radar => 3,
+            Topic::Pit | Topic::Relative | Topic::Safety => 6,
+            Topic::Standings | Topic::Battle | Topic::CarSettings | Topic::PitPlan => 12,
+            Topic::Session
+            | Topic::Fuel
+            | Topic::Tyres
+            | Topic::Incidents
+            | Topic::Laptimes
+            | Topic::Energy
+            | Topic::TyreData
+            | Topic::PitRejoin
+            | Topic::Rival => 30,
+            Topic::Stint => 60,
             t => t.every(),
+        }
+    }
+
+    /// Every tick: everything 60 a second, but the tables (standings, relative, battle,
+    /// safety) 30: redrawing a whole table faster costs a lot and shows nothing more.
+    pub fn every_full(self) -> u64 {
+        match self {
+            Topic::Standings | Topic::Relative | Topic::Battle | Topic::Safety => 2,
+            _ => 1,
         }
     }
 
@@ -588,6 +609,8 @@ pub struct PlayerOut {
     pub steering_max: f32,
     pub abs: bool,
     pub shift_rpm: f32,
+    /// The best rpm to change up in this gear, learned from your driving (None until it is).
+    pub shift_learned: Option<f32>,
     pub redline: f32,
     pub lap: i32,
     pub lap_pct: f32,
@@ -635,6 +658,7 @@ pub fn player(e: &Engine) -> PlayerOut {
         steering_max: r3(t.steering_max),
         abs: t.abs_active,
         shift_rpm: e.info.shift_rpm,
+        shift_learned: usize::try_from(t.gear - 1).ok().and_then(|g| e.shift.table().get(g).copied().flatten()),
         redline: e.info.redline_rpm,
         lap: t.lap,
         lap_pct: round(t.lap_dist_pct, 4),
@@ -762,6 +786,12 @@ pub struct SectorTimesOut<'a> {
     pub lap: u32,
     /// Seconds since the focus car last crossed the line.
     pub lap_end_ago: Option<f64>,
+    /// What a sector can be coloured against, per sector: your best this session, your best
+    /// ever (this car and track), and the fastest anyone in the focus car's class has driven it
+    /// this session.
+    pub session_best: Vec<Option<f64>>,
+    pub all_time_best: Vec<Option<f64>>,
+    pub fastest: Vec<Option<f32>>,
 }
 
 pub fn cars(e: &Engine) -> CarsOut<'_> {
@@ -778,6 +808,25 @@ pub fn cars(e: &Engine) -> CarsOut<'_> {
             last: &e.sectors.last,
             lap: e.sectors.lap,
             lap_end_ago: e.sectors.lap_end_at.map(|at| round((t.session_time - at) as f32, 1) as f64),
+            session_best: e.laps.best_sectors.iter().map(|v| v.map(|x| round(x as f32, 3) as f64)).collect(),
+            all_time_best: e.laps.best_sectors_ever.iter().map(|v| v.map(|x| round(x as f32, 3) as f64)).collect(),
+            fastest: {
+                // The class of the car the map follows.
+                let class = me.and_then(|i| e.static_of(i)).map(|s| s.class.id.as_str());
+                let n = e.sectors.starts.len();
+                (0..n)
+                    .map(|k| {
+                        e.sector_times
+                            .cars
+                            .iter()
+                            .enumerate()
+                            .filter(|(i, _)| class.is_none_or(|c| e.static_of(*i).is_some_and(|s| s.class.id == c)))
+                            .filter_map(|(_, c)| c.best.get(k).copied().flatten())
+                            .min_by(f32::total_cmp)
+                            .map(r3)
+                    })
+                    .collect()
+            },
         },
         cars: e
             .order
@@ -1501,6 +1550,8 @@ pub struct BattleOut {
     pub my_last_lap: Option<f32>,
     pub my_best_lap: Option<f32>,
     pub max_gap: f32,
+    /// A team event (drivers share cars).
+    pub team_racing: bool,
 }
 
 pub fn battle_out(e: &Engine) -> BattleOut {
@@ -1512,6 +1563,7 @@ pub fn battle_out(e: &Engine) -> BattleOut {
         my_last_lap: None,
         my_best_lap: None,
         max_gap: e.cfg.battle.max_gap,
+        team_racing: e.info.team_racing,
     };
     let Some(focus) = t.focus_idx() else { return out };
     out.my_last_lap = e.last_lap(focus).map(r3);
@@ -2244,6 +2296,9 @@ pub struct RejoinCar {
     pub idx: usize,
     pub number: String,
     pub name: String,
+    /// Its team (team events), and the team's short name (Team builder), "" for none.
+    pub team: String,
+    pub team_short: String,
     pub class_color: String,
     pub same_class: bool,
     /// Seconds from you on track after the stop (ahead positive).
@@ -2282,6 +2337,8 @@ pub struct PitRejoinOut {
     pub behind: Option<RejoinCar>,
     /// Lap fraction you would rejoin at (where you will be when the stop is done).
     pub ghost_pct: Option<f32>,
+    /// A team event (drivers share cars).
+    pub team_racing: bool,
 }
 
 /// Seconds into the lap at lap fraction `x` on a reference lap.
@@ -2337,6 +2394,7 @@ pub fn pit_rejoin(e: &Engine) -> PitRejoinOut {
     let after = now - shift;
     let race = e.is_race();
     let mut out = PitRejoinOut {
+        team_racing: e.info.team_racing,
         ready: true,
         in_pits: e.tel.cars[me].on_pit_road,
         race,
@@ -2391,6 +2449,8 @@ pub fn pit_rejoin(e: &Engine) -> PitRejoinOut {
             idx: i,
             number: s.number.clone(),
             name: s.abbrev.clone(),
+            team: s.team.clone(),
+            team_short: s.team_short.clone(),
             class_color: hex(s.class.color),
             same_class: s.class.id == my.class.id,
             gap: round((w * reference as f64) as f32, 1),
@@ -2820,7 +2880,10 @@ fn external_car(e: &Engine) -> serde_json::Value {
         "Car.SpeedMph": round(t.speed * 2.236_94, 1),
         "Car.Gear": t.gear,
         "Car.Rpm": t.rpm.round(),
-        "Car.ShiftRpm": e.info.shift_rpm.round(),
+        // The best change-up point for the gear: learned from your driving where it is (the
+        // dashboards' shift lights flash at it), else the car's own.
+        "Car.ShiftRpm": usize::try_from(t.gear - 1).ok().and_then(|g| e.shift.table().get(g).copied().flatten()).unwrap_or(e.info.shift_rpm).round(),
+        "Car.ShiftRpmGame": e.info.shift_rpm.round(),
         "Car.RedlineRpm": e.info.redline_rpm.round(),
         "Car.Throttle": r3(t.throttle),
         "Car.Brake": r3(t.brake),
@@ -3217,6 +3280,9 @@ pub struct RivalCar {
     pub idx: usize,
     pub number: String,
     pub name: String,
+    /// Its team (team events), and the team's short name (Team builder), "" for none.
+    pub team: String,
+    pub team_short: String,
     pub class_color: String,
     pub pos: i32,
     pub class_pos: i32,
@@ -3242,6 +3308,8 @@ pub struct RivalOut {
     pub behind: Option<RivalCar>,
     /// The rival you picked, when in the session.
     pub rival: Option<RivalCar>,
+    /// A team event (drivers share cars).
+    pub team_racing: bool,
 }
 
 pub fn rival(e: &Engine) -> RivalOut {
@@ -3263,6 +3331,8 @@ pub fn rival(e: &Engine) -> RivalOut {
             idx: i,
             number: s.number.clone(),
             name: s.abbrev.clone(),
+            team: s.team.clone(),
+            team_short: s.team_short.clone(),
             class_color: hex(s.class.color),
             pos: row.map_or(0, |r| r.pos),
             class_pos: row.map_or(0, |r| r.class_pos),
@@ -3282,6 +3352,7 @@ pub fn rival(e: &Engine) -> RivalOut {
         ahead: e.class_neighbour(-1).and_then(car),
         behind: e.class_neighbour(1).and_then(car),
         rival: pinned.filter(|&i| i != me).and_then(car),
+        team_racing: e.info.team_racing,
     }
 }
 

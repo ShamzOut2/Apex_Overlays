@@ -507,6 +507,46 @@ fn fetch(client: &mut Client, combo: &Combo, cfg: &Garage61Config, refs: &BTreeS
 }
 
 /// Background worker: refetches when the combo, settings or refresh interval change.
+/// The name of the account a token belongs to (for "Connected as …"), from GET /me.
+pub fn account_name(token: &str) -> Option<String> {
+    let me: Value = Client::new(token).get("/me", &[]).ok()?;
+    let pick = |k: &str| me.get(k).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+    match (pick("firstName"), pick("lastName")) {
+        (Some(f), Some(l)) => Some(format!("{f} {l}")),
+        (Some(f), None) => Some(f),
+        _ => pick("nickName").or_else(|| pick("name")).or_else(|| pick("slug")),
+    }
+}
+
+/// The token to call Garage 61 with: the sign-in's (renewed when it runs out, the renewal kept
+/// in the settings), else the personal access token; "" for none. Err: the sign-in could not
+/// be renewed (connect again).
+fn token_now(config: &ConfigStore, cfg: &Garage61Config) -> Result<String, String> {
+    if cfg.oauth_refresh.is_empty() && cfg.oauth_access.is_empty() {
+        return Ok(cfg.token.trim().to_string());
+    }
+    if !crate::g61auth::due(cfg.oauth_expires) || cfg.oauth_refresh.is_empty() {
+        return Ok(cfg.oauth_access.clone());
+    }
+    match crate::g61auth::refresh(&cfg.oauth_refresh) {
+        Ok(t) => {
+            config.update(|c| {
+                let g = &mut c.garage61;
+                g.oauth_access = t.access.clone();
+                if !t.refresh.is_empty() {
+                    g.oauth_refresh = t.refresh.clone();
+                }
+                g.oauth_expires = t.expires_at;
+            });
+            Ok(t.access)
+        }
+        Err(e) => {
+            log::warn!("Garage 61: could not renew the sign-in ({e})");
+            Err("Garage 61 sign-in has run out: connect again in Settings → Garage 61".into())
+        }
+    }
+}
+
 pub fn spawn(hub: Arc<Hub>, config: ConfigStore, combo: Arc<Mutex<Combo>>, data_dir: PathBuf) {
     std::thread::Builder::new()
         .name("garage61".into())
@@ -520,6 +560,9 @@ pub fn spawn(hub: Arc<Hub>, config: ConfigStore, combo: Arc<Mutex<Combo>>, data_
             };
             loop {
                 let (cfg, wanted) = config.read(|c| (c.garage61.clone(), wanted_refs(c)));
+                // The sign-in's token (renewed as needed) or the personal access token.
+                let token = if cfg.enabled { token_now(&config, &cfg) } else { Ok(String::new()) };
+                let cfg = Garage61Config { token: token.clone().unwrap_or_default(), ..cfg };
                 let cur = combo.lock().unwrap().clone();
                 // What changes the search. Conditions only count when filtering on them, and a
                 // small drift in temperature is not worth a new search.
@@ -538,8 +581,16 @@ pub fn spawn(hub: Arc<Hub>, config: ConfigStore, combo: Arc<Mutex<Combo>>, data_
                 if !cfg.enabled {
                     publish(&G61State { status: "disabled".into(), message: "Enable Garage 61 in Settings → Garage 61".into(), ..Default::default() });
                     last = None;
+                } else if let Err(e) = token {
+                    publish(&G61State { status: "noToken".into(), message: e, ..Default::default() });
+                    last = None;
+                    std::thread::sleep(Duration::from_secs(30));
                 } else if cfg.token.trim().is_empty() {
-                    publish(&G61State { status: "noToken".into(), message: "Add your Garage 61 token in Settings".into(), ..Default::default() });
+                    publish(&G61State {
+                        status: "noToken".into(),
+                        message: "Connect Garage 61 (or add a token) in Settings → Garage 61".into(),
+                        ..Default::default()
+                    });
                     last = None;
                 } else if cur.car_id == 0 || cur.track_id == 0 {
                     publish(&G61State { status: "waiting".into(), message: "Waiting for a car and track".into(), ..Default::default() });

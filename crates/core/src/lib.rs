@@ -9,6 +9,7 @@ pub mod controllers;
 pub mod corners;
 pub mod countries;
 pub mod engine;
+pub mod g61auth;
 pub mod garage61;
 pub mod hub;
 pub mod iracing_api;
@@ -25,6 +26,7 @@ pub mod net;
 pub mod pitshare;
 pub mod safety;
 pub mod server;
+pub mod shiftshare;
 pub mod simhub;
 pub mod simhubdash;
 pub mod source;
@@ -136,6 +138,8 @@ pub fn start(opts: Options) -> std::io::Result<App> {
     }
     // The shared pool of pit stop times (sending only with the opt-in on).
     let pit_link = Arc::new(Mutex::new(pitshare::Link::default()));
+    // The shared engine pull curves (the best change-up point), iRacing's and LMU's apart.
+    let shift_link = Arc::new(Mutex::new(shiftshare::Link::default()));
     // Your iRacing best lap for the car and track (delta bar), with the iRacing login set up.
     let ir_combo = Arc::new(Mutex::new((0i64, 0i64)));
     // Your best and optimal laps from iRacing's lap files (on this PC).
@@ -143,6 +147,7 @@ pub fn start(opts: Options) -> std::io::Result<App> {
     if !opts.mock {
         lapfiles::spawn(hub.clone(), lap_files.clone());
         pitshare::spawn(config.clone(), opts.data_dir.clone(), pit_link.clone());
+        shiftshare::spawn(config.clone(), opts.data_dir.clone(), shift_link.clone());
         irbest::spawn(hub.clone(), config.clone(), opts.data_dir.clone(), ir_combo.clone());
     }
     let mut source: Box<dyn Source> = if opts.mock { Box::new(source::mock::Mock::new()) } else { Box::new(source::games::Games::new()) };
@@ -154,7 +159,7 @@ pub fn start(opts: Options) -> std::io::Result<App> {
     let mock = opts.mock;
     std::thread::Builder::new()
         .name("telemetry".into())
-        .spawn(move || run(source, h, c, combo, track, lmu_track, wanted, cmd_rx, d, mock, pit_link, ir_combo, lap_files))?;
+        .spawn(move || run(source, h, c, combo, track, lmu_track, wanted, cmd_rx, d, mock, (pit_link, shift_link), ir_combo, lap_files))?;
 
     Ok(App { hub, config, addr, data_dir: opts.data_dir })
 }
@@ -171,7 +176,7 @@ fn run(
     cmds: mpsc::Receiver<Command>,
     data_dir: PathBuf,
     mock: bool,
-    pit_link: Arc<Mutex<pitshare::Link>>,
+    (pit_link, shift_link): (Arc<Mutex<pitshare::Link>>, Arc<Mutex<shiftshare::Link>>),
     ir_combo: Arc<Mutex<(i64, i64)>>,
     lap_files: lapfiles::Wanted,
 ) {
@@ -226,6 +231,28 @@ fn run(
             }
             if !use_shared {
                 e.pit_service.community.clear();
+            }
+        }
+        // The engine's pull curve: what you measured out (with sharing on), everyone's in.
+        {
+            let sp = e.cfg.shift_points.clone();
+            let (game, car) = e.shift.car_now();
+            let car = (game.to_string(), car.to_string());
+            let readings = e.shift.take_unsent();
+            let mut l = shift_link.lock().unwrap();
+            if sp.share && (car.0 == "iracing" || car.0 == "lmu") {
+                l.add(&car, readings);
+            }
+            l.car = if car.0 == "iracing" || car.0 == "lmu" { car } else { Default::default() };
+            for (g, c, bins) in l.inbox.drain(..) {
+                if sp.use_shared {
+                    e.shift.set_shared(&g, &c, &bins);
+                }
+            }
+            if !sp.use_shared && e.shift.has_shared() {
+                let (g, c) = e.shift.car_now();
+                let (g, c) = (g.to_string(), c.to_string());
+                e.shift.set_shared(&g, &c, &[]);
             }
         }
         while let Ok(cmd) = cmds.try_recv() {
@@ -561,7 +588,7 @@ fn publish(e: &Engine, hub: &Hub, keys: &mut Keys, force: bool) {
         }
         // Spread the slower topics over different ticks.
         let every = match rate {
-            "full" => 1,
+            "full" => t.every_full(),
             "fast" => t.every_fast(),
             _ => t.every(),
         };

@@ -9,6 +9,7 @@ type Pt = [number, number];
 
 export const trackmap: OverlayDef = {
   kind: 'trackmap',
+  cpu: 'moderate',
   fill: true,
   name: 'Track map',
   description: 'Every car on track. Three styles: the real circuit outline (recorded automatically from your first clean lap), a flat line and a round map.',
@@ -37,7 +38,21 @@ export const trackmap: OverlayDef = {
       type: 'bool',
       default: true,
       group: 'Sectors',
-      help: 'Purple: faster than your best. Green: close to it. Yellow: slower',
+      help: 'Purple: faster than the time it is measured against (below). Green: close to it. Yellow: slower',
+    },
+    {
+      key: 'sectorRef',
+      when: (v) => v.sectorPerformance !== false,
+      label: 'Sectors measured against',
+      type: 'select',
+      default: 'session',
+      options: [
+        ['session', 'Your best this session'],
+        ['allTime', 'Your best ever (this car and track)'],
+        ['fastest', 'The fastest this session, anyone in your class'],
+      ],
+      group: 'Sectors',
+      help: 'Each sector’s best time on its own. Purple when you match or beat it: your best, or the fastest anyone has driven it',
     },
     { key: 'sectorMargin', when: (v) => v.sectorPerformance !== false, label: 'Green within', type: 'number', default: 0.25, min: 0, max: 2, step: 0.05, unit: 's', group: 'Sectors', help: 'Slower than your best by up to this much is still green' },
     { key: 'sectorHold', when: (v) => v.sectorPerformance !== false, label: 'Keep colours after the lap', type: 'number', default: 5, min: 0, max: 60, unit: 's', group: 'Sectors' },
@@ -276,11 +291,15 @@ export const trackmap: OverlayDef = {
     /** Colour for each sector of the focus car's lap, or null while it has no time to show. */
     const sectorColors = (st: SectorTimes): (string | null)[] => {
       const holding = st.lapEndAgo != null && st.lapEndAgo < (s.sectorHold as number);
-      return st.last.map((x) => {
+      return st.last.map((x, k) => {
         if (!x) return null;
         if (x.lap !== st.lap && !(holding && x.lap === st.lap - 1)) return null;
-        if (x.delta == null || x.delta < 0) return s.sectorBestColor as string;
-        return x.delta <= (s.sectorMargin as number) ? (s.sectorGoodColor as string) : (s.sectorSlowColor as string);
+        // Against what was chosen: your session best (the delta the app keeps: against your best
+        // before this one), your best ever, or the fastest anyone has driven the sector.
+        const ref = s.sectorRef === 'allTime' ? st.allTimeBest?.[k] : s.sectorRef === 'fastest' ? st.fastest?.[k] : undefined;
+        const delta = s.sectorRef === 'allTime' || s.sectorRef === 'fastest' ? (ref != null ? x.time - ref : null) : x.delta;
+        if (delta == null || delta < 0.001) return s.sectorBestColor as string;
+        return delta <= (s.sectorMargin as number) ? (s.sectorGoodColor as string) : (s.sectorSlowColor as string);
       });
     };
 

@@ -97,6 +97,7 @@ const SAMPLE: Forecast = {
 
 export const forecast: OverlayDef = {
   kind: 'forecast',
+  cpu: 'low',
   name: 'Weather forecast',
   description:
     'The weather now and to come: sky, temperature and chance of rain, every 15 or 30 minutes or every hour. A full forecast in LMU; iRacing shares only the weather now.',

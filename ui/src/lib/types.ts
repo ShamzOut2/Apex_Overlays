@@ -78,6 +78,8 @@ export interface Player {
   steeringMax: number;
   abs: boolean;
   shiftRpm: number;
+  /** The best rpm to change up in this gear, learned from your driving (null until it is). */
+  shiftLearned?: number | null;
   redline: number;
   lap: number;
   lapPct: number;
@@ -146,6 +148,10 @@ export interface SectorTimes {
   last: (SectorTime | null)[];
   lap: number;
   lapEndAgo: number | null;
+  /** Per sector: your best this session, your best ever, the fastest in your class this session. */
+  sessionBest?: (number | null)[];
+  allTimeBest?: (number | null)[];
+  fastest?: (number | null)[];
 }
 
 export interface Driver {
@@ -352,6 +358,8 @@ export interface Battle {
   myLastLap: number | null;
   myBestLap: number | null;
   maxGap: number;
+  /** A team event (drivers share cars). */
+  teamRacing?: boolean;
 }
 
 export type TyreRecommendation = 'stayOut' | 'considerWets' | 'boxForWets' | 'considerSlicks' | 'boxForSlicks' | 'noWets';
@@ -685,6 +693,7 @@ export interface Config {
   fuel: { avgLaps: number; marginLaps: number; includeCautionLaps: boolean; includePitLaps: boolean; anyLaps: boolean; raceMinutes: number; raceLaps: number };
   /** Pit rejoin: your stop (0 = from the stops seen) and the pit lane time until measured. */
   pitRejoin?: { stopSeconds: number; laneSeconds: number; share: boolean; useShared: boolean };
+  shiftPoints?: { share: boolean; useShared: boolean };
   tyres: { wetThreshold: number; dryThreshold: number; useField: boolean; useCrossover: boolean; crossoverMargin: number };
   battle: { maxGap: number };
   leagues: League[];
@@ -694,6 +703,11 @@ export interface Config {
   garage61: {
     enabled: boolean;
     token: string;
+    /** Connected with a Garage 61 sign-in: the tokens (masked as "__keep__") and whose account. */
+    oauthAccess?: string;
+    oauthRefresh?: string;
+    oauthExpires?: number;
+    oauthName?: string;
     includeTeam: boolean;
     refreshMinutes: number;
     period: string;
@@ -1030,6 +1044,8 @@ export interface RejoinCar {
   idx: number;
   number: string;
   name: string;
+  team?: string;
+  teamShort?: string;
   classColor: string;
   sameClass: boolean;
   /** Seconds from you on track after the stop (ahead positive). */
@@ -1040,6 +1056,8 @@ export interface RejoinCar {
 
 /** Where you would rejoin if you pitted now. */
 export interface PitRejoin {
+  /** A team event (drivers share cars). */
+  teamRacing?: boolean;
   ready: boolean;
   inPits: boolean;
   race: boolean;
@@ -1101,6 +1119,8 @@ export interface RivalCar {
   idx: number;
   number: string;
   name: string;
+  team?: string;
+  teamShort?: string;
   classColor: string;
   pos: number;
   classPos: number;
@@ -1117,6 +1137,8 @@ export interface RivalCar {
 }
 
 export interface RivalData {
+  /** A team event (drivers share cars). */
+  teamRacing?: boolean;
   sectors: number;
   me: RivalCar | null;
   ahead: RivalCar | null;

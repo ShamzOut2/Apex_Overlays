@@ -36,6 +36,7 @@ const SAMPLE: Incidents = {
 
 export const incidents: OverlayDef = {
   kind: 'incidents',
+  cpu: 'low',
   name: 'Incident tracker',
   description:
     'Every incident you pick up: what it probably was, the points, who you touched, and a button that jumps the iRacing replay to that moment.',

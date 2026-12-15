@@ -4,10 +4,11 @@ import type { OverlayDef } from '../lib/overlay';
 import { NAME_STYLES } from '../lib/settings';
 import { chip } from '../lib/table';
 import type { Battle, BattleCar } from '../lib/types';
-import { NUMBER_COLOR_SETTING, numberChip, privateQualifyingSetting } from './common';
+import { nameWithTeam, NUMBER_COLOR_SETTING, numberChip, privateQualifyingSetting, teamNameSettings } from './common';
 
 export const battle: OverlayDef = {
   kind: 'battle',
+  cpu: 'low',
   name: 'Battle box',
   description: 'The car ahead and behind in your class: gap, whether it is closing and how fast, laps until contact and lap time comparison.',
   topics: ['battle'],
@@ -37,6 +38,7 @@ export const battle: OverlayDef = {
     { key: 'showGapBar', label: 'Gap bar', type: 'bool', default: true, group: 'Elements' },
     { key: 'onlyInBattle', label: 'Only show cars within battle range', type: 'bool', default: false, group: 'Elements', help: 'Battle range is set under Settings → Strategy' },
     { key: 'nameStyle', label: 'Name format', type: 'select', default: 'full', options: NAME_STYLES, group: 'Format' },
+    ...teamNameSettings('Format'),
     { key: 'gapDecimals', label: 'Gap decimals', type: 'number', default: 2, min: 0, max: 3, group: 'Format' },
   ],
   create(root, ctx) {
@@ -89,7 +91,7 @@ export const battle: OverlayDef = {
       }
       numberChip(c.num, b.number, b, s);
       if (s.showClass) chip(c.cls, b.className, b.classColor);
-      text(c.name, f.name(b.name, s.nameStyle as string));
+      text(c.name, nameWithTeam(b.name, b.team, b.teamShort, s, s.nameStyle as string, d.teamRacing));
       text(c.ir, b.irating ? f.iRating(b.irating) : '');
       text(c.gap, b.gapLaps ? `${b.gapLaps}L` : (b.gap ?? 0).toFixed(s.gapDecimals as number));
       toggle(c.el, 'close', b.inBattle);

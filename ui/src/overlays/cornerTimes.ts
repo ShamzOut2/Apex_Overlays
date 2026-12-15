@@ -34,6 +34,7 @@ const SAMPLE: CornerTimes = {
 
 export const cornerTimes: OverlayDef = {
   kind: 'cornerTimes',
+  cpu: 'low',
   name: 'Corner times',
   description:
     'After each lap: where you gained and lost time against your best, corner by corner (each corner with the straight after it), green and red. Turn numbers as on iRacing’s map.',

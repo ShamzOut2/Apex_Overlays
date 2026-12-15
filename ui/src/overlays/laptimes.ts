@@ -24,6 +24,7 @@ const sector = (v: number | null | undefined) => (v == null ? '–' : v >= 60 ? 
 
 export const laptimes: OverlayDef = {
   kind: 'laptimes',
+  cpu: 'low',
   name: 'Lap times',
   description:
     'Your last laps with sector times: personal bests in green, class best in purple, the gap to your best and your best possible lap. In LMU, laps lost to track limits are struck out.',

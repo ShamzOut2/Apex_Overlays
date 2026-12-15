@@ -6,6 +6,7 @@ import type { Monitor } from '../lib/types';
 
 export const monitor: OverlayDef = {
   kind: 'monitor',
+  cpu: 'low',
   name: 'Performance monitor',
   description: 'A small widget showing what Apex Overlays itself uses: CPU, memory, data sent to the overlays, telemetry rate and more. Pick and order the readings.',
   topics: ['monitor'],

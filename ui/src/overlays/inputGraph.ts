@@ -6,6 +6,7 @@ import { inputTrace, TRACE_SETTINGS } from './inputTrace';
 /** The input trace on its own, to place apart from the pedal bars and wheel. */
 export const inputGraph: OverlayDef = {
   kind: 'inputGraph',
+  cpu: 'high',
   fill: true,
   name: 'Input graph',
   description:

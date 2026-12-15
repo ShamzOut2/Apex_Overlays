@@ -3,6 +3,31 @@
 The section for each version is shown in the in-app update pop-up and on the GitHub release.
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
+- Overlay update rate (Settings → General → Performance), each mode tuned by measuring it: Light now also slows the pit lane, radar, car settings, tyres, fuel, session and other slow numbers, and halves again the overlays' own slower rates (data box, weather, delta, Garage 61); Every tick keeps driving aids and the map at 60 a second but the standings, relative, battle and safety tables at 30, where a full table redraw 60 times a second cost about three times as much and showed nothing more
+
+## 1.9.8
+
+### New features
+- Garage 61: Connect Garage 61 (Settings → Garage 61): sign in on garage61.net and allow Apex Overlays, no token to make; the app renews the sign-in itself. Your password never reaches the app. A personal access token still works
+- Track map: sector colours measured against your best this session, your best ever in the car and track, or the fastest anyone in your class has driven each sector this session (Sectors → Sectors measured against)
+- Short team names: without one from the Team builder, one is made from the full name (Team, Racing, Esports and the like left out: "Williams Esports" → Williams, "Mercedes-AMG Team Petronas Esports" → Mercedes-AMG)
+- Team names with driver names: the relative, standings, battle box, rival, pit rejoin and safety overlays can show the team then the driver (Team Redline · Max Verstappen), or the team alone, always or only in team races (Driver column shows / Names show), with full or short team names (Team builder) and your own separator
+- Shift lights: the best rpm to change up in each gear, learned for each car from driving: at full throttle on the straights the app measures how hard the car pulls at each rpm in each gear, and the lights flash where the next gear would pull harder (Shift point: Best for each gear, learned). The engine's curve is shared between everyone (Settings → General → Racing data → Shift points: the game, the car and the curve's numbers, nothing about you), so with your own gearing the lights know the best point in a car you have not driven much yet; your own laps take over once they say it gear by gear. iRacing's and Le Mans Ultimate's cars are kept apart. Until there is either, the car's own point. The SimHub dashboards' shift lights use it too
+- Icons for the session details: in the relative and standings headers (Header → Icons beside the session details) and in the session info overlay (Layout → Show icons), a small icon for each (a clock for the time of day, thermometers for the temperatures, a drop for the wetness…), each on or off
+- SimHub: the Apex Overlays entry in SimHub's left menu shows the Apex mark (it showed as a white square). Install the SimHub plugin again
+- Each overlay says how much of your PC it takes (Low, Moderate or High CPU, beside its name when adding one and in its settings), measured overlay by overlay on live race data; the theme's frosted glass, blur and text shadow say so too
+- Theme: a frosted glass background for every overlay (Theme → Transparency → Frosted glass background): a milky veil with a light grain, a light edge and a sheen along the top; the rows all one colour. Frost sets how milky, the background opacity how see-through
+- Theme: Blur the game behind the overlays (Theme → Transparency), on its own or with the frosted glass: Windows blurs what is behind each overlay on your screen (not in OBS, where nothing is behind a browser source)
+- Class badges for every class: a class with no badge of its own (a league's Rookie, Silver Cup, Division 1…) gets one made from its name, in the same style and colours as the built-in ones, on the standings' class headers and in the class column. A league class uses a built-in badge only when its name is that badge (GT3, Pro-Am); otherwise its whole name, so Silver Cup reads SILVER CUP, not CUP. The League builder shows each class's badge as you name it
+
+### Performance
+- Delta: its readout and bar update 30 times a second instead of 60 (the bar still eases smoothly), about a third less work
+- Driver inputs, delta, weather, spotter and Garage 61: their moving bars, steering wheel and compass turn and slide on the graphics card instead of being redrawn
+- Pulsing glows (a new best lap on the delta, a hazard on the safety overlay) and the start lights' blink fade on the graphics card instead of being redrawn every frame
+- Frosted glass no longer blurs inside the overlay (nothing there to blur): it now costs no more than a plain background
+
+### Fixes
+- The log now records the track's rubber state as the game gives it for each session (and when that changes), to check the track state shown against the game's
 
 ## 1.9.7
 

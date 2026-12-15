@@ -12,6 +12,7 @@ const EXIT_SVG = `<svg viewBox="0 0 130 70" aria-hidden="true"><rect x="3" y="3"
 
 export const pit: OverlayDef = {
   kind: 'pit',
+  cpu: 'moderate',
   name: 'Pit lane',
   description:
     'Shows when you head for the pits: when to brake for the pit lane, your speed and limiter, WAIT then GO in your box, and a reminder to switch the limiter off.',

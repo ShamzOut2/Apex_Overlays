@@ -13,6 +13,7 @@ pub mod race;
 pub mod radar;
 pub mod ratings;
 pub mod sectors;
+pub mod shiftpoints;
 pub mod trackmap;
 pub mod tyres;
 pub mod weather;
@@ -438,6 +439,8 @@ pub struct Engine {
     /// Fuel use per car/track combination from earlier sessions.
     pub fuel_history: fuel::History,
     fuel_combo: String,
+    /// The best rpm to change up in each gear, learned per car from the player's driving.
+    pub shift: shiftpoints::ShiftPoints,
     pub weather: weather::WeatherTracker,
     pub battle: battle::BattleTracker,
     pub map: trackmap::Recorder,
@@ -521,6 +524,7 @@ impl Engine {
             fuel: Default::default(),
             energy: Default::default(),
             fuel_history: fuel::History::load(data_dir.as_ref().map(|d| d.join("fuel-history.json"))),
+            shift: shiftpoints::ShiftPoints::load(data_dir.as_ref().map(|d| d.join("shift-points.json"))),
             fuel_combo: String::new(),
             weather: Default::default(),
             battle: Default::default(),
@@ -850,6 +854,19 @@ impl Engine {
     pub fn set_session(&mut self, info: SessionInfo) {
         let track_changed = info.track_id != self.info.track_id;
         let league_changed = info.league_id != self.info.league_id;
+        // The track's rubber as the game gives it for each session, in the log whenever it
+        // changes: what the track state field shows, checked against the game.
+        let rubber = |i: &SessionInfo| {
+            i.sessions
+                .iter()
+                .map(|s| format!("{} {}: {}", s.num, s.kind, if s.rubber.trim().is_empty() { "-" } else { s.rubber.trim() }))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let now = rubber(&info);
+        if !info.sessions.is_empty() && now != rubber(&self.info) {
+            log::info!("track rubber by session (as the game gives it): {now}");
+        }
         self.info = info;
         if league_changed {
             self.resolver = Resolver::new(self.pick_league());
@@ -1250,6 +1267,9 @@ impl Engine {
             }
         }
         self.weather.update(&self.tel);
+        // The player's own car (its path names it), learning where to change up.
+        let car = self.info.driver(self.info.player_car_idx.max(0) as usize).map(|d| d.car_path.clone()).unwrap_or_default();
+        self.shift.update(&self.tel, self.source, &car);
         // Le Mans Ultimate publishes where the cars are: its source builds the outline from that
         // (see source::lmu::map) instead of reckoning it from the player's heading.
         if self.source != "lmu" {

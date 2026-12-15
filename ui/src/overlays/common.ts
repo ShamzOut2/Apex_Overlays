@@ -196,10 +196,69 @@ export const setTeamEvent = (on: boolean | undefined) => {
 };
 
 /** The name the driver column shows: the driver's, or their team's (Driver column shows). */
+/** Words that say a team races, not which team it is. */
+const FILLER = new Set(['team', 'teams', 'racing', 'race', 'motorsport', 'motorsports', 'motor', 'sport', 'sports', 'esport', 'esports', 'e-sport', 'e-sports', 'simracing', 'sim', 'sims', 'simsport', 'simsports', 'gaming', 'club', 'the', 'by', 'and', '&', 'of', 'gmbh', 'ltd', 'llc', 'inc', 'srl', 'bv', 'rt']);
+
+/**
+ * A short team name made from its full one when the Team builder gives none: the words that
+ * name the team (Team, Racing, Esports and the like left out), as they are while short enough,
+ * else the first one that tells the team apart. "Team Redline" → "Redline", "Williams Esports" →
+ * "Williams", "Porsche Coanda Esports Racing" → "Porsche Coanda", "Mercedes-AMG Team Petronas
+ * Esports" → "Mercedes-AMG".
+ */
+export function shortTeamName(team: string): string {
+  const words = team.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '';
+  const kept = words.filter((w) => !FILLER.has(w.toLowerCase().replace(/[.,]/g, '')));
+  const use = kept.length ? kept : words;
+  const joined = use.join(' ');
+  if (joined.length <= 14) return joined;
+  // Too long: the first word that names the team (an initialism of three letters or fewer
+  // takes the next word with it, "VRS Coanda").
+  const first = use[0].length <= 3 && use.length > 1 ? `${use[0]} ${use[1]}` : use[0];
+  return first.length <= 14 ? first : `${first.slice(0, 12)}…`;
+}
+
+/** A team's short name: the Team builder's, else one made from the full name. */
+export const teamShortOf = (team: string | undefined, teamShort: string | undefined) => teamShort || shortTeamName(team ?? '');
+
+/** What a name shows (setting nameAs): the driver; the team, then the driver; or the team
+ *  alone; the team ones always or only in team races. */
+export const NAME_AS: [string, string][] = [
+  ['driver', 'Driver names'],
+  ['teamPrefixEvents', 'Team name, then the driver, in team races'],
+  ['teamPrefix', 'Team name, then the driver, always'],
+  ['teamEvents', 'Team names only, in team races'],
+  ['team', 'Team names only, always'],
+];
+
+/** The name settings for overlays without a driver column (battle, rival, pit rejoin, safety). */
+export function teamNameSettings(group: string): SettingDef[] {
+  return [
+    { key: 'nameAs', label: 'Names show', type: 'select', default: 'driver', options: NAME_AS, group, help: 'Team races: iRacing’s team events, where drivers share a car. A car with no team name keeps its driver’s' },
+    { key: 'teamStyle', when: (v) => v.nameAs !== 'driver', label: 'Team name', type: 'select', default: 'full', options: [['full', 'Full name'], ['short', 'Short name']], group, help: 'Short: the Team builder’s short name, else one made from the full name (“Williams Esports” → Williams)' },
+    { key: 'teamSep', when: (v) => typeof v.nameAs === 'string' && v.nameAs.startsWith('teamPrefix'), label: 'Between the team and the driver', type: 'text', default: ' · ', group },
+  ];
+}
+
+/**
+ * A driver's name as the settings want it: the driver (in the name format given), the team then
+ * the driver, or the team alone. `teamRace`: whether this is a team race (the "in team races"
+ * choices); without it known, a car whose team is named other than its driver counts as one.
+ */
+export function nameWithTeam(name: string, team: string | undefined, teamShort: string | undefined, s: Values, nameStyle: string, teamRace?: boolean): string {
+  const driver = f.name(name, nameStyle);
+  const mode = (s.nameAs as string) || 'driver';
+  const t = ((s.teamStyle === 'short' ? teamShortOf(team, teamShort) : team) || '').trim();
+  if (mode === 'driver' || !t || t === name) return driver;
+  const race = teamRace ?? (!!team && team !== name);
+  if (mode.endsWith('Events') && !race) return driver;
+  if (mode.startsWith('teamPrefix')) return `${t}${(s.teamSep as string) ?? ' · '}${driver}`;
+  return t;
+}
+
 function shownName<R extends Driver>(r: R, s: Values, nameStyle: string): string {
-  const team = s.nameAs === 'team' || (s.nameAs === 'teamEvents' && teamEvent);
-  const t = (s.teamStyle === 'short' && (r as R & { teamShort?: string }).teamShort) || r.team;
-  return team && t ? t : f.name(r.name, nameStyle);
+  return nameWithTeam(r.name, r.team, (r as R & { teamShort?: string }).teamShort, s, nameStyle, teamEvent);
 }
 
 export function driverCols<R extends Driver & Partial<Extras>>(s: Values): Col<R>[] {
@@ -209,8 +268,8 @@ export function driverCols<R extends Driver & Partial<Extras>>(s: Values): Col<R
   return [
     { id: 'number', label: '#', width: '2.9em', align: 'center', render: (c, r) => numberChip(c, r.number, r, s) },
     { id: 'flag', label: 'Nat', width: '2em', align: 'center', render: (c, r) => text(c, s.flagStyle === 'code' && r.country !== 'GLOBE' ? r.country.replace(/^GB-/, '') : flagEmoji(r.country)) },
-    { id: 'name', label: s.nameAs === 'team' ? 'Team' : 'Driver', width: nameWidth(s), render: (c, r) => nameCell(c, shownName(r, s, nameStyle), r as NameRow, s) },
-    { id: 'team', label: 'Team', width: 'minmax(3em, 0.8fr)', render: (c, r) => text(c, r.team === r.name ? '' : s.teamStyle === 'short' && r.teamShort ? r.teamShort : r.team) },
+    { id: 'name', label: s.nameAs === 'team' ? 'Team' : String(s.nameAs ?? '').startsWith('teamPrefix') ? 'Team · Driver' : 'Driver', width: nameWidth(s), render: (c, r) => nameCell(c, shownName(r, s, nameStyle), r as NameRow, s) },
+    { id: 'team', label: 'Team', width: 'minmax(3em, 0.8fr)', render: (c, r) => text(c, r.team === r.name ? '' : s.teamStyle === 'short' ? teamShortOf(r.team, r.teamShort) : r.team) },
     { id: 'class2', label: '2nd', width: 'minmax(3em, auto)', align: 'center', render: (c, r) => (r.class2Name ? chip(c, r.class2Name, r.class2Color) : c.firstChild && c.replaceChildren()) },
     { id: 'teamLogo', label: '', width: '2.6em', align: 'center', render: (c, r) => teamLogoCell(c, r, s.teamLogoKind === 'small') },
     { id: 'make', label: 'Make', width: s.makeStyle === 'full' ? '5.5em' : '3em', align: 'center', render: (c, r) => makeCell(c, r.make, s.makeStyle as string, s.makePlate === true) },
@@ -494,17 +553,14 @@ export const COLUMN_STYLE_SETTINGS = [
     label: 'Driver column shows',
     type: 'select' as const,
     default: 'driver',
-    options: [
-      ['driver', 'Driver names'],
-      ['teamEvents', 'Team names in team races (endurance)'],
-      ['team', 'Team names always'],
-    ] as [string, string][],
+    options: NAME_AS,
     group: 'Column style',
     help: 'Team races: iRacing’s team events, where drivers share a car. A car with no team name keeps its driver’s. Short or full team names as set below (Team name)',
   },
+  { key: 'teamSep', when: (v: Values) => columnOn(v, 'name') && typeof v.nameAs === 'string' && v.nameAs.startsWith('teamPrefix'), label: 'Between the team and the driver', type: 'text' as const, default: ' · ', group: 'Column style' },
   { key: 'nameFixed', when: (v: Values) => columnOn(v, 'name'), label: 'Set the driver column width', type: 'bool' as const, default: false, group: 'Column style', help: 'Off: the driver column takes the room the overlay leaves (with Auto width, the longest name)' },
   { key: 'nameWidth', when: (v: Values) => columnOn(v, 'name') && v.nameFixed === true, label: 'Driver column width', type: 'number' as const, default: 10, min: 3, max: 40, step: 0.5, unit: 'em', group: 'Column style', help: 'Longer names are cut short with …' },
-  { key: 'teamStyle', when: (v: Values) => columnOn(v, 'team'), label: 'Team name', type: 'select' as const, default: 'full', options: [['full', 'Full name'], ['short', 'Short name (Team builder), when set']] as [string, string][], group: 'Column style' },
+  { key: 'teamStyle', when: (v: Values) => columnOn(v, 'team') || (v.nameAs ?? 'driver') !== 'driver', label: 'Team name', type: 'select' as const, default: 'full', options: [['full', 'Full name'], ['short', 'Short name']] as [string, string][], group: 'Column style', help: 'Short: the Team builder’s short name, else one made from the full name (Team, Racing, Esports and the like left out: “Williams Esports” → Williams)' },
   { key: 'teamLogoKind', when: (v: Values) => columnOn(v, 'teamLogo'), label: 'Team logo', type: 'select' as const, default: 'full', options: [['full', 'Full logo'], ['small', 'Small logo']] as [string, string][], help: 'From the Team builder. A team with only one of the two shows that one', group: 'Column style' },
   { key: 'flagStyle', when: (v: Values) => columnOn(v, 'flag'), label: 'Flag style', type: 'select' as const, default: 'emoji', options: [['emoji', 'Flag'], ['code', 'Country code']] as [string, string][], group: 'Column style' },
   {

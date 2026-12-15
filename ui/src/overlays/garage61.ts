@@ -13,6 +13,7 @@ function refAt(ref: G61Reference, pct: number): number {
 
 export const garage61: OverlayDef = {
   kind: 'garage61',
+  cpu: 'moderate',
   name: 'Garage 61',
   description:
     'Live delta to your Garage 61 personal best (or your team’s best lap), sector by sector, plus your personal best and your teams’ leaderboard for the current car and track.',

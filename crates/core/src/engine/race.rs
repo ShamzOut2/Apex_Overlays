@@ -14,6 +14,8 @@ pub struct CarSectors {
     clean: bool,
     pub current: Vec<Option<f32>>,
     pub last: Vec<Option<f32>>,
+    /// Its best time in each sector this session (clean sectors only).
+    pub best: Vec<Option<f32>>,
 }
 
 /// Every car's sector times, from where they are on the lap.
@@ -37,6 +39,7 @@ impl SectorTimes {
             if c.current.len() != n {
                 c.current = vec![None; n];
                 c.last = vec![None; n];
+                c.best = vec![None; n];
             }
             if !running || !(0.0..1.0).contains(&pct) {
                 c.k = None;
@@ -55,7 +58,11 @@ impl SectorTimes {
                     let next = (was + 1) % n;
                     if k == next && step > 0.0 {
                         if c.clean {
-                            c.current[was] = Some((now - c.entered) as f32);
+                            let time = (now - c.entered) as f32;
+                            c.current[was] = Some(time);
+                            if c.best[was].is_none_or(|b| time < b) {
+                                c.best[was] = Some(time);
+                            }
                         }
                         if k == 0 {
                             // Over the line: the lap is done.

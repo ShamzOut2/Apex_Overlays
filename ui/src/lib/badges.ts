@@ -26,8 +26,21 @@ export function withLmuBadge<T extends HTMLElement>(el: T): T {
 /** The badges for an overlay: LMU, or iRacing for one only that game has. */
 export function overlayBadges(def: OverlayDef | undefined): HTMLElement[] {
   if (!def) return [];
-  if (def.game === 'iracing') return [iracingBadge()];
-  return def.lmu || def.game === 'lmu' ? [lmuBadge()] : [];
+  const game = def.game === 'iracing' ? [iracingBadge()] : def.lmu || def.game === 'lmu' ? [lmuBadge()] : [];
+  return def.cpu ? [...game, cpuBadge(def.cpu)] : game;
+}
+
+const CPU_NOTE: Record<string, string> = {
+  low: 'Low CPU use: hardly any load on your PC',
+  moderate: 'Moderate CPU use: it updates often; fine on most PCs, but it adds up with several like it',
+  high: 'High CPU use: it redraws many times a second (inputs, delta, graphs); turn it off first if your PC struggles',
+};
+
+/** How much of the PC an overlay (or a setting) takes: low, moderate or high. */
+export function cpuBadge(level: 'low' | 'moderate' | 'high'): HTMLElement {
+  const b = h('span', `cpu-badge cpu-${level}`, `${level === 'moderate' ? 'Moderate' : level === 'high' ? 'High' : 'Low'} CPU`);
+  b.title = CPU_NOTE[level];
+  return b;
 }
 
 /** The overlay works only in the other game from the one being set up (`game`: 'iracing', 'lmu' or ''). */

@@ -146,7 +146,10 @@ function rebuild() {
     player = null;
   }
   const topics = [...def.topics, ...(def.extraTopics?.(settings) ?? [])];
-  for (const t of ['player', ...topics] as TopicName[]) client.limit(t, def.rates?.[t] ?? (t === 'player' && !topics.includes('player') ? 10 : 0));
+  // Light (least CPU): an overlay's own slower rates halved again (at least 10 a second).
+  const light = config.updateRate === 'fast';
+  const rate = (hz: number | undefined) => (hz && light ? Math.max(10, Math.round(hz / 2)) : hz);
+  for (const t of ['player', ...topics] as TopicName[]) client.limit(t, rate(def.rates?.[t]) ?? (t === 'player' && !topics.includes('player') ? (light ? 5 : 10) : 0));
   client.subscribe(...topics);
   for (const t of topics) {
     const d = client.latest[t];

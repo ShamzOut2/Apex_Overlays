@@ -775,7 +775,9 @@ button.sec-fold { display: inline-flex; align-items: center; justify-content: ce
 .lb-roster .lb-w-nick, .lb-roster .lb-w-team { min-width: 110px; }
 .lb-foot { margin: 6px 0 0; }
 .lb-class { border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); overflow: hidden; }
-.lb-class-bar { padding: 7px 12px; background: var(--class, #888); color: #fff; font-family: var(--display); font-size: 17px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
+.lb-class-bar { display: flex; align-items: center; gap: 10px; padding: 7px 12px; background: var(--class, #888); color: #fff; font-family: var(--display); font-size: 17px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
+.lb-class-badge { flex: none; height: 24px; width: auto; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5)); }
+.lb-class-badge[hidden] { display: none; }
 .lb-class-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px 4px; }
 .lb-class-row > input { flex: 1 1 140px; min-width: 0; }
 .lb-k { font-size: 12px; color: var(--dim); }
@@ -820,3 +822,9 @@ button.primary.lb-save.done, button.primary.lb-save.done:hover { background: #2f
 .image-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .image-thumb { width: 96px; height: 54px; object-fit: contain; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel-2); }
 .image-thumb[hidden] { display: none; }
+
+/* How much of the PC an overlay or setting takes. */
+.cpu-badge { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: 0.03em; white-space: nowrap; vertical-align: 1px; cursor: help; border: 1px solid currentColor; }
+.cpu-badge.cpu-low { color: var(--good); }
+.cpu-badge.cpu-moderate { color: #e0a63a; }
+.cpu-badge.cpu-high { color: var(--bad); }

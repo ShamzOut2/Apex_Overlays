@@ -5,6 +5,7 @@
 import { h, show, style, text, toggle } from '../lib/dom';
 import type { OverlayDef } from '../lib/overlay';
 import type { PitRejoin, RejoinCar, Status } from '../lib/types';
+import { nameWithTeam, teamNameSettings } from './common';
 
 /** Shown while placing the overlay. */
 const SAMPLE: PitRejoin = {
@@ -30,6 +31,7 @@ const FROM: Record<PitRejoin['stopFrom'], string> = { plan: 'black box', set: 's
 
 export const pitRejoin: OverlayDef = {
   kind: 'pitRejoin',
+  cpu: 'low',
   name: 'Pit rejoin',
   description:
     'If you pitted now: the position you would drop to and the cars you would come out between, from the time a stop costs here (the pit lane, measured from cars driving through it, plus your stop).',
@@ -37,6 +39,7 @@ export const pitRejoin: OverlayDef = {
   size: [300, 150],
   commonDefaults: { autoHeight: true },
   settings: [
+    ...teamNameSettings('Look'),
     {
       key: 'stopSeconds',
       shared: 'pitRejoin.stopSeconds',
@@ -111,7 +114,7 @@ export const pitRejoin: OverlayDef = {
       if (!c) return;
       text(row.num, `#${c.number}`);
       style(row.num, '--cc', c.classColor);
-      text(row.name, c.name);
+      text(row.name, nameWithTeam(c.name, c.team, c.teamShort, s, 'full', live?.teamRacing));
       text(row.laps, c.laps > 0 ? `+${c.laps}L` : c.laps < 0 ? `${c.laps}L` : '');
       toggle(row.el, 'other-class', !c.sameClass);
       text(row.gap, `${c.gap > 0 ? '+' : c.gap < 0 ? '−' : ''}${Math.abs(c.gap).toFixed(1)}`);

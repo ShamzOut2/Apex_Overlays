@@ -81,6 +81,23 @@ export const THEME: SettingDef[] = [
   { key: 'badColor', label: 'Losing / warning', type: 'color', default: '#ff5c5c', group: 'Colours' },
   { key: 'warnColor', label: 'Caution', type: 'color', default: '#ffb020', group: 'Colours' },
   { key: 'backgroundOpacity', label: 'Background opacity (all overlays)', type: 'number', default: 80, min: 0, max: 100, unit: '%', group: 'Transparency' },
+  {
+    key: 'frosted',
+    label: 'Frosted glass background',
+    type: 'bool',
+    default: false,
+    group: 'Transparency',
+    help: 'Every overlay’s background as frosted glass: a milky veil with a fine grain and a light edge. Its see-through-ness is the background opacity above. Low CPU: drawn once, it costs no more than a plain background',
+  },
+  { key: 'frost', when: (v) => v.frosted === true, label: 'Frost', type: 'number', default: 50, min: 0, max: 100, unit: '%', group: 'Transparency', help: 'How milky the glass is' },
+  {
+    key: 'blur',
+    label: 'Blur the game behind the overlays',
+    type: 'bool',
+    default: false,
+    group: 'Transparency',
+    help: 'Windows blurs what is behind each overlay’s window, on your screen (not in OBS, where nothing is behind a browser source). With or without the frosted glass. Done by the graphics card, not the CPU; on some Windows 11 versions it makes moving and resizing overlays slower',
+  },
   { key: 'overlayOpacity', label: 'Overlay opacity (all overlays)', type: 'number', default: 100, min: 10, max: 100, unit: '%', group: 'Transparency' },
   { key: 'radius', label: 'Corner radius', type: 'number', default: 6, min: 0, max: 24, unit: 'px', group: 'Shape' },
   { key: 'rowAlt', label: 'Alternate row shading', type: 'number', default: 4, min: 0, max: 30, unit: '%', group: 'Shape' },
@@ -88,7 +105,7 @@ export const THEME: SettingDef[] = [
   { key: 'border', label: 'Outline', type: 'bool', default: true, group: 'Shape' },
   { key: 'appAccentOwn', label: 'Settings window: an accent colour of its own', type: 'bool', default: false, group: 'Settings window', help: 'Off: the overlays’ accent colour. On: buttons, tabs and highlights in this window take their own' },
   { key: 'appAccent', when: (v) => v.appAccentOwn === true, label: 'Settings window accent', type: 'color', default: '#3d8bff', group: 'Settings window' },
-  { key: 'shadow', label: 'Text shadow (better on bright scenes)', type: 'bool', default: true, group: 'Shape' },
+  { key: 'shadow', label: 'Text shadow (better on bright scenes)', type: 'bool', default: true, group: 'Shape', help: 'Low CPU: no measurable difference on or off' },
 ];
 
 /** The theme's values, with the font choice worked out: themes saved before the font list
@@ -338,7 +355,8 @@ export function applyTheme(stored: Values | undefined, el: HTMLElement, override
   }
   s.setProperty('--radius', `${t.radius}px`);
   // Shading and outlines derive from the text colour so light themes work too.
-  s.setProperty('--row-alt', rgba(text, (t.rowAlt as number) / 100));
+  // Frosted glass: the rows all one, the glass showing through evenly.
+  s.setProperty('--row-alt', t.frosted === true ? 'transparent' : rgba(text, (t.rowAlt as number) / 100));
   s.setProperty('--subtle', rgba(text, 0.06));
   s.setProperty('--track', rgba(text, 0.1));
   s.setProperty('--row-pad', `${t.rowPadding}em`);
@@ -348,7 +366,36 @@ export function applyTheme(stored: Values | undefined, el: HTMLElement, override
   s.setProperty('--border', t.border && outline > 0.005 ? `1px solid ${rgba(text, outline)}` : 'none');
   s.setProperty('--shadow', t.shadow ? (isLight(t.background as string) ? '0 1px 1px rgba(255,255,255,0.6)' : '0 1px 2px rgba(0,0,0,0.8)') : 'none');
   s.setProperty('--opacity', String(((t.overlayOpacity as number) / 100) * ((overrides.opacity ?? 100) / 100)));
+  frostGlass(s, t, bgOpacity);
   return t;
+}
+
+/** The fine grain of frosted glass: white noise specks (`g`: how strong, 0-1), as a picture
+ *  tiled over the background. */
+const grain = (g: number) =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 ${(1.4 * g).toFixed(3)} ${(-0.6 * g).toFixed(3)}"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>`,
+  )}")`;
+
+/** Frosted glass (theme): over the background colour (at its opacity) a milky veil lighter at
+ *  the top, the grain, a light edge and a sheen along the top. A page cannot blur the game behind
+ *  its window (it never sees it): that is Windows' blur (theme: Blur the game behind the overlays),
+ *  so no CSS blur here, which only cost time blurring nothing. */
+function frostGlass(s: CSSStyleDeclaration, t: Values, bgOpacity: number) {
+  if (t.frosted !== true || bgOpacity <= 0) {
+    for (const v of ['--frost-image', '--frost-edge']) s.removeProperty(v);
+    return;
+  }
+  const f = Math.max(0, Math.min(100, t.frost as number)) / 100;
+  // The veil and grain fade with the background, so a clear glass stays clear.
+  const k = Math.min(1, bgOpacity / 60);
+  const light = isLight(t.background as string);
+  const veil = (a: number) => (light ? `rgba(255,255,255,${(a * k * 1.4).toFixed(3)})` : `rgba(255,255,255,${(a * k).toFixed(3)})`);
+  s.setProperty(
+    '--frost-image',
+    `linear-gradient(180deg, ${veil(0.09 + 0.15 * f)}, ${veil(0.06 + 0.11 * f)} 45%, ${veil(0.05 + 0.09 * f)}), ${grain((0.03 + 0.09 * f) * k)}`,
+  );
+  s.setProperty('--frost-edge', `inset 0 1px 0 rgba(255,255,255,${(0.08 + 0.14 * f) * k}), inset 0 0 0 1px rgba(255,255,255,${(0.04 + 0.08 * f) * k})`);
 }
 
 /** Colours for the settings window, derived from the same theme. */

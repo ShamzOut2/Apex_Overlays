@@ -19,6 +19,7 @@ const SAMPLE: RivalData = {
 
 export const sectorCompare: OverlayDef = {
   kind: 'sectorCompare',
+  cpu: 'low',
   name: 'Sector compare',
   description: 'Your sectors against the car ahead and the car behind in your class: where you are catching them, and where they are catching you.',
   topics: ['rival', 'status'],

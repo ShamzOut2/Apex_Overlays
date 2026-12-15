@@ -32,6 +32,7 @@ const START = ['startReady', 'startSet', 'startGo'];
 
 export const flags: OverlayDef = {
   kind: 'flags',
+  cpu: 'low',
   fill: true,
   name: 'Flags',
   description: 'The flags being shown to you right now: green, yellow, blue, white, chequered, red, black, meatball and more, plus the start lights.',

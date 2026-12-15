@@ -1261,14 +1261,47 @@ const garage61Page: Page = {
       save(true);
     };
     const tokRow = h('label', 'field');
-    tokRow.append(h('span', 'field-label', 'Access token'), token);
+    tokRow.append(h('span', 'field-label', 'Or a personal access token'), token);
+    // Connect with a Garage 61 sign-in (the browser opens Garage 61; the app is told when done).
+    const connected = !!g.oauthRefresh || !!g.oauthAccess;
+    const connRow = h('div', 'field g61-connect');
+    const connNote = h('span', 'dim small');
+    if (connected) {
+      const off = h('button', 'subtle', 'Disconnect');
+      off.type = 'button';
+      off.onclick = async () => {
+        await fetch('/api/garage61/disconnect', { method: 'POST' });
+      };
+      connRow.append(h('span', 'field-label', g.oauthName ? `Connected to Garage 61 as ${g.oauthName}` : 'Connected to Garage 61'), off);
+    } else {
+      const on = h('button', 'primary', 'Connect Garage 61');
+      on.type = 'button';
+      on.onclick = async () => {
+        connNote.textContent = 'Opening Garage 61 in your browser…';
+        try {
+          const r = await fetch('/api/garage61/connect', { method: 'POST' });
+          const d = (await r.json()) as { url?: string; error?: string };
+          if (!r.ok || !d.url) throw new Error(d.error || 'Garage 61 could not be opened');
+          // The app opens it in your browser; should it not, the link does.
+          const link = h('a', '', 'open the sign-in page');
+          link.href = d.url;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          connNote.replaceChildren('Sign in to Garage 61 and allow Apex Overlays; this page updates once you are back. No browser opened? ', link, '.');
+        } catch (e) {
+          connNote.textContent = (e as Error).message;
+        }
+      };
+      connRow.append(h('span', 'field-label', 'Your Garage 61 account'), on);
+    }
+    connRow.append(connNote);
     el.replaceChildren(
       card(
         'Garage 61',
         h(
           'p',
           'dim',
-          'Live delta to your Garage 61 best (or your team’s), sector by sector, plus your team’s leaderboard. Make a personal access token on garage61.net (Developer → My applications) and paste it below.',
+          'Live delta to your Garage 61 best (or your team’s), sector by sector, plus your team’s leaderboard. Connect your Garage 61 account (you sign in on garage61.net and allow Apex Overlays to read your driving data; your password never reaches the app), or paste a personal access token from garage61.net (Developer → My applications).',
         ),
         form(
           [
@@ -1316,6 +1349,7 @@ const garage61Page: Page = {
             save();
           },
         ),
+        connRow,
         tokRow,
         statusLine,
         ...(status?.status === 'ok'
@@ -2608,9 +2642,13 @@ const generalPage: Page = {
       startupSplash: cfg.startupSplash ?? true,
       pitShare: cfg.pitRejoin?.share ?? false,
       pitUseShared: cfg.pitRejoin?.useShared ?? true,
+      shiftShare: cfg.shiftPoints?.share ?? true,
+      shiftUseShared: cfg.shiftPoints?.useShared ?? true,
     };
     const SCHEMA: SettingDef[] = [
             { key: 'pitShare', label: 'Share your stop times', type: 'bool', default: false, group: 'Display', help: 'Opt-in. Each stop you make (iRacing) is sent as six numbers: the car, tyres changed, litres added, how long the fuel took, when it started, and how long you stood. Nothing about you, your session or your track: no name, iRacing ID, key or install ID. It lets others time a stop in a car before they have stopped in it' },
+            { key: 'shiftShare', label: 'Share your car’s engine curve', type: 'bool', default: true, group: 'Display', help: 'What the app measures at full throttle of how hard your car pulls at each rpm is sent with the game and the car, nothing else: no name, iRacing ID, key, install ID, session or track. Everyone’s readings for a car make one curve, so the shift lights know where to change up in a car before you have driven every gear flat out. iRacing’s and Le Mans Ultimate’s cars are kept apart' },
+            { key: 'shiftUseShared', label: 'Use shared engine curves', type: 'bool', default: true, group: 'Display', help: 'Until your own laps say where to change up in each gear, the shift lights use everyone’s curve for the car with your gearing. Only the game and the car are sent to get it' },
             { key: 'pitUseShared', label: 'Use shared stop times', type: 'bool', default: true, group: 'Display', help: 'Stop times from other drivers’ shared stops, for a car you have not stopped in yet (your own stops always come first). Only the car’s ID is sent to get them' },
             { key: 'units', label: 'Units', type: 'select', default: 'auto', options: [['auto', 'Same as the game'], ['metric', 'Metric'], ['imperial', 'Imperial']], group: 'Display' },
             {
@@ -2645,9 +2683,9 @@ const generalPage: Page = {
               options: [
                 ['fast', 'Light (least CPU and FPS impact)'],
                 ['balanced', 'Balanced (recommended)'],
-                ['full', 'Every tick (60/s, most CPU)'],
+                ['full', 'Every tick (most CPU)'],
               ],
-              help: 'Light: least CPU and FPS impact. Balanced: smooth driving aids, timing tables a little less often. Every tick: everything 60 times a second.',
+              help: 'Light: the least CPU and FPS impact: driving aids (inputs, delta, map, spotter) 30 times a second, tables and slow numbers (fuel, tyres, session) a few times a second. Balanced: smooth driving aids at 60, standings 10 and relative 20 times a second. Every tick: driving aids and the map 60 times a second, tables 30 (faster shows nothing more).',
               group: 'Performance',
             },
             {
@@ -2701,6 +2739,11 @@ const generalPage: Page = {
         document.body.classList.toggle('no-motion', v === false);
       }
       if (k === 'lmuPrivateQualifying') cfg.lmuPrivateQualifying = v as boolean;
+      if (k === 'shiftShare' || k === 'shiftUseShared') {
+        cfg.shiftPoints ??= { share: true, useShared: true };
+        if (k === 'shiftShare') cfg.shiftPoints.share = v as boolean;
+        else cfg.shiftPoints.useShared = v as boolean;
+      }
       if (k === 'pitShare' || k === 'pitUseShared') {
         cfg.pitRejoin ??= { stopSeconds: 0, laneSeconds: 25, share: false, useShared: true };
         if (k === 'pitShare') cfg.pitRejoin.share = v as boolean;
@@ -2978,6 +3021,7 @@ const generalPage: Page = {
       fold: false,
     });
     section('Racing data', 'pitdata', 'Pit stop times', [settingRow('pitShare'), settingRow('pitUseShared')]);
+    section('Racing data', 'shiftdata', 'Shift points', [settingRow('shiftShare'), settingRow('shiftUseShared')]);
     section('Racing data', 'game', 'Game', [gameRow()], cardBody(gameCard(), (x) => x.classList.contains('form')));
     section('Racing data', 'corners', 'Track map & corners', [], cardBody(cornersCard(rerender)));
 

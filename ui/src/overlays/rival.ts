@@ -6,6 +6,7 @@ import { h, show, style, text, toggle } from '../lib/dom';
 import * as f from '../lib/format';
 import type { OverlayDef } from '../lib/overlay';
 import type { RivalCar, RivalData, Status } from '../lib/types';
+import { nameWithTeam, teamNameSettings } from './common';
 
 const car = (i: number, number: string, name: string, gap: number, sl: (number | null)[], history: [number, number][]): RivalCar => ({
   idx: i, number, name, classColor: '#ff5888', pos: 4, classPos: 3, gap, trend: -0.21, lastLap: 89.412, bestLap: 88.95, sectorsLast: sl, sectorsNow: [29.7, null, null], history,
@@ -21,6 +22,7 @@ const SAMPLE: RivalData = {
 
 export const rival: OverlayDef = {
   kind: 'rival',
+  cpu: 'low',
   name: 'Rival',
   description:
     'One car you are racing: the gap now, a graph of it lap by lap, and your sectors against theirs. Pick your rival under Race control (or with the hotkey); with none, the car ahead in your class.',
@@ -28,6 +30,7 @@ export const rival: OverlayDef = {
   size: [340, 230],
   commonDefaults: { autoHeight: true },
   settings: [
+    ...teamNameSettings('Look'),
     {
       key: 'target',
       label: 'Car',
@@ -128,7 +131,7 @@ export const rival: OverlayDef = {
       text(title, pinned ? 'RIVAL' : s.target === 'behind' ? 'BEHIND' : 'AHEAD');
       text(num, `#${t.number}`);
       style(num, '--cc', t.classColor);
-      text(name, t.name);
+      text(name, nameWithTeam(t.name, t.team, t.teamShort, s, 'full', d.teamRacing));
       text(pos, t.classPos ? `P${t.classPos}` : '');
       text(gap, signed(t.gap, 1));
       toggle(gap, 'ahead', t.gap > 0);

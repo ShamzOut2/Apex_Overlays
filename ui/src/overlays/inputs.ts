@@ -37,6 +37,7 @@ const ORDERS: [string, string][] = [
 
 export const inputs: OverlayDef = {
   kind: 'inputs',
+  cpu: 'high',
   fill: true,
   name: 'Driver inputs',
   description: 'Throttle, brake and clutch bars with a scrolling input trace, steering wheel, gear, speed and RPM. Updates every telemetry tick.',
