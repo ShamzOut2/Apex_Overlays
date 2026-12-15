@@ -122,6 +122,14 @@ body.preview { background: #2a2f38 repeating-conic-gradient(#323843 0 25%, #2a2f
 /* The session details: clear to read, each with room round it. */
 .header .info { color: var(--text); font-size: 0.95em; font-weight: 600; letter-spacing: 0.02em; overflow: hidden; text-overflow: ellipsis; }
 .header .info .hd { white-space: nowrap; }
+/* Session details' icons (headers, session info): line drawings in the text's colour. */
+.fld-icon { display: inline-flex; flex: none; width: 1em; height: 1em; opacity: 0.75; }
+.fld-icon svg { width: 100%; height: 100%; display: block; }
+.header .info .hd-item { display: inline-flex; align-items: center; gap: 0.3em; white-space: nowrap; }
+.session-info .label { display: inline-flex; align-items: center; gap: 0.3em; }
+.session-info .label .fld-icon { width: 1.15em; height: 1.15em; }
+.session-info .value-row { display: flex; align-items: center; gap: 0.35em; }
+.session-info .value-row .fld-icon { width: 1.1em; height: 1.1em; }
 .header .info .hd-sep { white-space: pre; color: var(--dim); opacity: 0.7; font-weight: 400; padding: 0 0.2em; }
 
 /* Tables */

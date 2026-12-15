@@ -2,6 +2,7 @@
 
 import { h, show, text } from './dom';
 import type { Units } from './format';
+import { fieldIcon } from './fieldIcons';
 import { fieldValue, flagKind, headerFields, incidentColorSettings, incidentField, lapSettings, sessionType, type TimedLaps } from './sessionFields';
 import { enabledColumns, type SettingDef, type Values } from './settings';
 import type { Session } from './types';
@@ -50,6 +51,7 @@ export function headerSettings(on: string[]): SettingDef[] {
       help: '0: just tall enough for its text. Taller keeps the text centred',
     },
     { key: 'headerFields', when: (v) => v.showHeader !== false, label: 'Session details in the header', type: 'columns', ...headerFields(on), group: 'Header' },
+    { key: 'headerIcons', when: (v) => v.showHeader !== false, label: 'Icons beside the session details', type: 'bool', default: true, group: 'Header', help: 'A small icon before each detail: a clock for the time of day, a thermometer for the temperatures…' },
     { key: 'headerSeparator', when: (v) => v.showHeader !== false, label: 'Separator', type: 'text', default: '  ·  ', group: 'Header' },
     ...lapSettings('Header', (v) => v.showHeader !== false),
     ...incidentColorSettings('Header', 'headerFields', (v) => v.showHeader !== false),
@@ -77,6 +79,7 @@ export function sessionHeader(s: Values, fallbackTitle: string, units: () => Uni
   }
   show(title, s.headerTitle !== 'none');
   const fields = enabledColumns(s.headerFields);
+  const icons = s.headerIcons !== false;
   // The incident count, coloured, as its own element among the header's details.
   const incEl = h('span', 'inc-field');
   return {
@@ -91,16 +94,24 @@ export function sessionHeader(s: Values, fallbackTitle: string, units: () => Uni
       show(badge, (s.sessionBadge as boolean) && !!type);
       const sep = s.headerSeparator as string;
       const parts = fields
-        .map((id) => (id === 'incidents' ? incEl : fieldValue(id, d, units(), { compact: true, timedLaps: s.timedLaps as TimedLaps, estDecimals: s.estDecimals as number, lengthSeparator: s.raceLengthSeparator as string })))
-        .filter((p) => p !== '');
+        .map((id): [string, string | HTMLElement] => [id, id === 'incidents' ? incEl : fieldValue(id, d, units(), { compact: true, timedLaps: s.timedLaps as TimedLaps, estDecimals: s.estDecimals as number, lengthSeparator: s.raceLengthSeparator as string })])
+        .filter(([, p]) => p !== '');
       if (fields.includes('incidents')) incidentField(incEl, d, s);
       // Each detail its own piece, the separators between them; laid out again only when a
       // text part changes (the incident count updates itself).
-      const key = parts.map((p) => (typeof p === 'string' ? p : '\u0000')).join(sep);
+      const key = parts.map(([id, p]) => `${id}:${typeof p === 'string' ? p : '\u0000'}`).join(sep);
       if (info.dataset.key !== key) {
         info.dataset.key = key;
-        const piece = (p: string | HTMLElement) => (typeof p === 'string' ? h('span', 'hd', p) : p);
-        info.replaceChildren(...parts.flatMap((p, i) => (i ? [h('span', 'hd-sep', sep), piece(p)] : [piece(p)])));
+        // Each detail with its icon before it (when on).
+        const piece = (id: string, p: string | HTMLElement) => {
+          const el = typeof p === 'string' ? h('span', 'hd', p) : p;
+          const icon = icons ? fieldIcon(id) : null;
+          if (!icon) return el;
+          const wrap = h('span', 'hd-item');
+          wrap.append(icon, el);
+          return wrap;
+        };
+        info.replaceChildren(...parts.flatMap(([id, p], i) => (i ? [h('span', 'hd-sep', sep), piece(id, p)] : [piece(id, p)])));
       }
       info.dataset.flag = fields.includes('flags') ? flagKind(d) : '';
     },

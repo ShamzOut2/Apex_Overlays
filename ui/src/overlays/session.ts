@@ -1,4 +1,5 @@
 import { h, text, toggle } from '../lib/dom';
+import { fieldIcon } from '../lib/fieldIcons';
 import type { OverlayDef } from '../lib/overlay';
 import { FIELD_LABELS, fieldValue, flagKind, headerFields, incidentColorSettings, incidentField, lapSettings, type TimedLaps } from '../lib/sessionFields';
 import { enabledColumns } from '../lib/settings';
@@ -15,6 +16,7 @@ export const session: OverlayDef = {
     { key: 'fields', label: 'Fields', type: 'columns', ...headerFields(['session', 'time', 'clock', 'trackTemp', 'airTemp', 'wetness', 'rain', 'wind', 'sof', 'incidents']), group: 'Fields' },
     { key: 'layout', label: 'Layout', type: 'select', default: 'bar', options: [['bar', 'Horizontal bar'], ['stack', 'Vertical list']], group: 'Layout' },
     { key: 'showLabels', label: 'Show labels', type: 'bool', default: true, group: 'Layout' },
+    { key: 'showIcons', label: 'Show icons', type: 'bool', default: true, group: 'Layout', help: 'A small icon for each field, beside its label (or its value without labels)' },
     { key: 'clock24', label: '24-hour clock', type: 'bool', default: true, group: 'Format' },
     ...lapSettings('Format', undefined, 'fields'),
     { key: 'showTempTrend', label: 'Track temperature trend arrow', type: 'bool', default: true, group: 'Format' },
@@ -26,9 +28,20 @@ export const session: OverlayDef = {
     const cells: Record<string, HTMLElement> = {};
     for (const id of enabledColumns(s.fields)) {
       const item = h('div', `item f-${id}`);
-      if (s.showLabels) item.append(h('div', 'label', FIELD_LABELS[id] ?? id));
+      const icon = s.showIcons !== false ? fieldIcon(id) : null;
       const v = h('div', 'value');
-      item.append(v);
+      if (s.showLabels) {
+        const label = h('div', 'label');
+        if (icon) label.append(icon);
+        label.append(FIELD_LABELS[id] ?? id);
+        item.append(label, v);
+      } else {
+        // No label: the icon beside the value.
+        const row = h('div', 'value-row');
+        if (icon) row.append(icon);
+        row.append(v);
+        item.append(row);
+      }
       root.append(item);
       cells[id] = v;
     }
