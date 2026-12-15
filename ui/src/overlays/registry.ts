@@ -10,6 +10,9 @@ import { fuel } from './fuel';
 import { garage61 } from './garage61';
 import { brakeMarkers } from './brakeMarkers';
 import { speedTrace } from './speedTrace';
+import { diveAlert } from './diveAlert';
+import { preRace } from './preRace';
+import { starts } from './starts';
 import { garageCover } from './garageCover';
 import { incidents } from './incidents';
 import { inputGraph } from './inputGraph';
@@ -39,7 +42,7 @@ import { rival } from './rival';
 import { sectorCompare } from './sectorCompare';
 import { stint } from './stint';
 
-const ALL: OverlayDef[] = [relative, standings, trackmap, inputs, shiftlights, inputGraph, laptimes, cornerTimes, sectorCompare, fuel, pitRejoin, pitStrategy, stint, energy, rival, battle, session, flags, startLights, weather, forecast, tyres, tyredata, carsettings, databox, spotter, radar, safety, delta, pit, incidents, garage61, brakeMarkers, speedTrace, garageCover, monitor];
+const ALL: OverlayDef[] = [relative, standings, trackmap, inputs, shiftlights, inputGraph, laptimes, cornerTimes, sectorCompare, fuel, pitRejoin, pitStrategy, stint, energy, rival, battle, session, flags, startLights, weather, forecast, tyres, tyredata, carsettings, databox, spotter, radar, safety, delta, pit, incidents, garage61, brakeMarkers, speedTrace, diveAlert, preRace, starts, garageCover, monitor];
 
 /** Overlays held back for now: Garage 61 comes back once the integration is ready. They are
  *  not offered, listed or opened; their code stays. */
@@ -72,9 +75,9 @@ export const CATEGORIES: Category[] = [
 
 const CATEGORY_OF: Record<string, string> = {
   relative: 'timing', standings: 'timing', laptimes: 'timing', delta: 'timing', sectorCompare: 'timing', cornerTimes: 'timing', battle: 'timing', rival: 'timing',
-  inputs: 'driving', inputGraph: 'driving', shiftlights: 'driving', radar: 'driving', spotter: 'driving',
+  inputs: 'driving', inputGraph: 'driving', shiftlights: 'driving', radar: 'driving', spotter: 'driving', diveAlert: 'driving', starts: 'driving',
   trackmap: 'track', session: 'track', flags: 'track', startLights: 'track', weather: 'track', forecast: 'track', safety: 'track', incidents: 'track',
-  fuel: 'car', energy: 'car', tyres: 'car', tyredata: 'car', carsettings: 'car', pit: 'car', pitRejoin: 'car', pitStrategy: 'car', stint: 'car',
+  fuel: 'car', preRace: 'car', energy: 'car', tyres: 'car', tyredata: 'car', carsettings: 'car', pit: 'car', pitRejoin: 'car', pitStrategy: 'car', stint: 'car',
   garage61: 'garage61', brakeMarkers: 'garage61', speedTrace: 'garage61',
   databox: 'other', garageCover: 'other', monitor: 'other',
 };

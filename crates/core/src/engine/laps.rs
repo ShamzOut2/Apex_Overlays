@@ -52,6 +52,38 @@ pub struct LapRecorder {
     /// corner times; `last_rev` is bumped with each.
     pub last: Option<LastLap>,
     pub last_rev: u64,
+    /// Your recent clean laps this session (time at each step), for the consistency map.
+    recent: std::collections::VecDeque<Vec<f32>>,
+    /// How much each stretch of the lap varies from lap to lap on those laps (standard
+    /// deviation, seconds), `CONSISTENCY_SEGMENTS` of them; empty under 3 laps.
+    pub consistency: Vec<f32>,
+    pub consistency_laps: usize,
+}
+
+/// The lap is split into this many stretches for the consistency map.
+pub const CONSISTENCY_SEGMENTS: usize = 60;
+/// Clean laps the consistency map is worked out from.
+const CONSISTENCY_LAPS: usize = 8;
+
+/// How much each stretch of the lap varies between laps: the standard deviation of its time
+/// over the laps (each the time at every step of the lap, as `resample` makes them).
+pub fn consistency(laps: &[Vec<f32>], segments: usize) -> Vec<f32> {
+    if laps.len() < 3 || segments == 0 {
+        return vec![];
+    }
+    let n = laps[0].len();
+    if n < segments + 1 || laps.iter().any(|l| l.len() != n) {
+        return vec![];
+    }
+    (0..segments)
+        .map(|k| {
+            let (a, b) = (k * (n - 1) / segments, (k + 1) * (n - 1) / segments);
+            let v: Vec<f32> = laps.iter().map(|l| l[b] - l[a]).collect();
+            let mean = v.iter().sum::<f32>() / v.len() as f32;
+            let var = v.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / (v.len() - 1) as f32;
+            (var.sqrt() * 1000.0).round() / 1000.0
+        })
+        .collect()
 }
 
 /// A lap just driven, and the best laps it is measured against (before it could beat them).
@@ -151,6 +183,9 @@ impl LapRecorder {
                 }
             }
             self.session = None;
+            self.recent.clear();
+            self.consistency.clear();
+            self.consistency_laps = 0;
             self.best_sectors = vec![None; self.starts.len()];
             self.best_sectors_ever = self.load_sectors();
             self.restart(t.lap);
@@ -169,6 +204,9 @@ impl LapRecorder {
             if self.session.take().is_some() {
                 self.revision += 1;
             }
+            self.recent.clear();
+            self.consistency.clear();
+            self.consistency_laps = 0;
             self.best_sectors = vec![None; self.starts.len()];
             self.restart(t.lap);
         }
@@ -277,6 +315,14 @@ impl LapRecorder {
         if !valid {
             return;
         }
+        // The consistency map, from this lap and the last few clean ones.
+        self.recent.push_back(times.clone());
+        while self.recent.len() > CONSISTENCY_LAPS {
+            self.recent.pop_front();
+        }
+        let laps: Vec<Vec<f32>> = self.recent.iter().cloned().collect();
+        self.consistency = consistency(&laps, CONSISTENCY_SEGMENTS);
+        self.consistency_laps = self.recent.len();
         // Best sectors from this clean lap.
         let mut ever_changed = false;
         if self.best_sectors.len() == self.starts.len() && self.best_sectors_ever.len() == self.starts.len() {
@@ -565,5 +611,22 @@ mod tests {
         assert!((half - 10.85).abs() < 0.3, "half way in {half} s, not the previous lap's time");
         assert!(plausible(&best.times, best.lap_time as f32));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod consistency_tests {
+    use super::*;
+
+    #[test]
+    fn varies_only_where_the_laps_differ() {
+        // Four laps of 100 s at an even pace, one losing 0.6 s in the middle of the lap.
+        let even = |extra: f32| (0..=REF_STEPS).map(|k| k as f32 / REF_STEPS as f32 * 100.0 + if k > REF_STEPS / 2 { extra } else { 0.0 }).collect::<Vec<_>>();
+        let laps = vec![even(0.0), even(0.0), even(0.6), even(0.0)];
+        let c = consistency(&laps, 10);
+        assert_eq!(c.len(), 10);
+        assert!(c[0] < 0.001 && c[9] < 0.001, "{c:?}");
+        assert!((c[5] - 0.3).abs() < 0.01 && c[4] < 0.001, "{c:?}");
+        assert!(consistency(&laps[..2], 10).is_empty());
     }
 }

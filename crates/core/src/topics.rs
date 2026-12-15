@@ -49,11 +49,13 @@ pub enum Topic {
     Stint,
     /// Moments marked to watch again.
     Bookmarks,
+    /// The pre-race check and your starts.
+    Prep,
 }
 
 impl Topic {
     // Drivers first: when they change, they reach the clients before the rows that use them.
-    pub const ALL: [Topic; 28] = [
+    pub const ALL: [Topic; 29] = [
         Topic::Drivers,
         Topic::Session,
         Topic::Player,
@@ -82,6 +84,7 @@ impl Topic {
         Topic::Rival,
         Topic::Stint,
         Topic::Bookmarks,
+        Topic::Prep,
     ];
 
     pub fn name(self) -> &'static str {
@@ -114,6 +117,7 @@ impl Topic {
             Topic::Rival => "rival",
             Topic::Stint => "stint",
             Topic::Bookmarks => "bookmarks",
+            Topic::Prep => "prep",
         }
     }
 
@@ -139,6 +143,8 @@ impl Topic {
             Topic::PitPlan => 6,
             Topic::Rival => 15,
             Topic::Stint => 30,
+            // A start's timing shows within a tenth of a second.
+            Topic::Prep => 6,
             // Weather changes slowly: once a second.
             Topic::Forecast => 60,
             // Only re-sent when they change (see `publish`).
@@ -207,6 +213,7 @@ impl Topic {
             Topic::TrackMap => serde_json::to_string(&trackmap(e)),
             Topic::Car => serde_json::to_string(&car(e)),
             Topic::Spotter => serde_json::to_string(&spotter(e)),
+            Topic::Prep => serde_json::to_string(&prep(e)),
             Topic::Incidents => serde_json::to_string(&incidents_out(e)),
             Topic::Pit => serde_json::to_string(&e.pit_out),
             Topic::Safety => serde_json::to_string(&crate::safety::build(e)),
@@ -700,6 +707,9 @@ pub struct SpotterOut {
     /// report says which side it is on. Empty for "both" or an unknown track length.
     pub left: Vec<f32>,
     pub right: Vec<f32>,
+    /// The car behind closing too fast as you brake (the dive-bomb alert).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dive: Option<crate::engine::divebomb::DiveAlert>,
 }
 
 pub fn spotter(e: &Engine) -> SpotterOut {
@@ -713,8 +723,9 @@ pub fn spotter(e: &Engine) -> SpotterOut {
         _ => "",
     };
     // LMU private qualifying: nobody is really beside you (their cars are in other sessions).
+    let dive = e.dive.alert.clone();
     if state.is_empty() || !t.driving() || e.alone_on_track() {
-        return SpotterOut::default();
+        return SpotterOut { dive, ..Default::default() };
     }
     let near = crate::engine::incidents::near_player(t, e.info.track_length_km * 1000.0, 12.0);
     let take = |n: usize| near.iter().take(n).map(|n| round(n.1, 1)).collect::<Vec<_>>();
@@ -725,7 +736,165 @@ pub fn spotter(e: &Engine) -> SpotterOut {
         "right2" => (vec![], take(2)),
         _ => (vec![], vec![]),
     };
-    SpotterOut { state, left, right }
+    SpotterOut { state, left, right, dive }
+}
+
+/// One line of the pre-race check.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PrepCheck {
+    pub id: String,
+    pub label: String,
+    pub value: String,
+    pub note: String,
+    /// "ok", "warn" or "info".
+    pub level: &'static str,
+}
+
+/// Your starts in this car (start practice).
+#[derive(Serialize, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct StartsOut<'a> {
+    /// Standing still on track, ready for a practice launch; a start being timed ("race",
+    /// "practice").
+    pub armed: bool,
+    pub live: Option<&'a str>,
+    /// Newest first, at most 10.
+    pub recent: Vec<&'a crate::engine::raceprep::Start>,
+    pub count: usize,
+    pub best_to100: Option<f32>,
+    pub avg_to100: Option<f32>,
+    pub best_reaction: Option<f32>,
+    pub avg_reaction: Option<f32>,
+    /// The average 0–100 of your last 5 starts against the 5 before (negative: quicker).
+    pub trend_to100: Option<f32>,
+    pub places_gained: Option<i32>,
+}
+
+#[derive(Serialize, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PrepOut<'a> {
+    /// A race that has not started yet (the pre-race check shows).
+    pub before_race: bool,
+    pub checks: Vec<PrepCheck>,
+    pub starts: StartsOut<'a>,
+}
+
+/// A car setting's name for the pre-race check, and how far it may be from your last race's
+/// before it is pointed out.
+fn setting_name(id: &str) -> (&'static str, f32) {
+    match id {
+        "brakeBias" => ("Brake bias", 0.25),
+        "peakBias" => ("Peak brake bias", 0.25),
+        "tc" => ("Traction control", 0.5),
+        "tc2" => ("Traction control 2", 0.5),
+        "abs" => ("ABS", 0.5),
+        "throttleMap" => ("Throttle map", 0.5),
+        "fuelMix" => ("Fuel mix", 0.5),
+        "engineMap" => ("Engine map", 0.5),
+        "arbFront" => ("Front anti-roll bar", 0.5),
+        "arbRear" => ("Rear anti-roll bar", 0.5),
+        _ => ("", 0.5),
+    }
+}
+
+/// The pre-race check (before a race starts: your fuel for the race, and the car's settings
+/// against your last race start in it) and your starts.
+pub fn prep(e: &Engine) -> PrepOut<'_> {
+    let t = &e.tel;
+    let me = usize::try_from(t.player_idx).ok();
+    let car_id = me.and_then(|i| e.info.driver(i)).map(|d| d.car_id).unwrap_or(0);
+    let key = if car_id > 0 { format!("{}:{car_id}", e.source) } else { String::new() };
+    let before_race = e.is_race() && (1..=3).contains(&t.session_state);
+    let mut checks = vec![];
+    if t.driving() || before_race {
+        let fuel = fuel_out(e);
+        let units = |l: f32| format!("{l:.1} L");
+        if let Some(r) = fuel.race.as_ref().filter(|r| r.fuel.is_some()) {
+            let need = r.fuel.unwrap_or(0.0);
+            let per = fuel.per_lap_avg.filter(|p| *p > 0.0);
+            let laps = per.map(|p| t.fuel_level / p);
+            let short = need > t.fuel_level + 0.1;
+            checks.push(PrepCheck {
+                id: "fuel".into(),
+                label: "Fuel".into(),
+                value: units(t.fuel_level),
+                note: match (short, laps) {
+                    (true, Some(l)) => format!("enough for about {l:.0} laps: the race needs {} ({:.0} laps)", units(need), r.laps),
+                    (true, None) => format!("the race needs {}", units(need)),
+                    (false, _) => format!("enough for the race ({} with your margin)", units(need)),
+                },
+                level: if short { "warn" } else { "ok" },
+            });
+        }
+        let now = car_settings(e).items;
+        match e.prep.last_setup(&key) {
+            Some(last) => {
+                for (id, was) in &last.settings {
+                    let (name, tol) = setting_name(id);
+                    let Some(cur) = now.iter().find(|s| s.id == id.as_str()) else { continue };
+                    if name.is_empty() {
+                        continue;
+                    }
+                    let fmt = |v: f32| if id.contains("ias") { format!("{v:.1}%") } else { format!("{}", round(v, 1)) };
+                    let differs = (cur.value - was).abs() > tol;
+                    checks.push(PrepCheck {
+                        id: id.clone(),
+                        label: name.into(),
+                        value: fmt(cur.value),
+                        note: if differs {
+                            format!(
+                                "{} at your last race in this car{}",
+                                fmt(*was),
+                                if last.track.is_empty() { String::new() } else { format!(" ({})", last.track) }
+                            )
+                        } else {
+                            "as at your last race in this car".into()
+                        },
+                        level: if differs { "warn" } else { "ok" },
+                    });
+                }
+            }
+            None if !key.is_empty() => checks.push(PrepCheck {
+                id: "noRace".into(),
+                label: "Car settings".into(),
+                value: String::new(),
+                note: "no earlier race start in this car to compare with: kept from this race on".into(),
+                level: "info",
+            }),
+            None => {}
+        }
+    }
+    // Your starts.
+    let all = e.prep.starts(&key);
+    let recent: Vec<&crate::engine::raceprep::Start> = all.iter().rev().take(10).collect();
+    let to100: Vec<f32> = all.iter().filter_map(|s| s.to100).collect();
+    let reactions: Vec<f32> = all.iter().filter_map(|s| s.reaction).collect();
+    let avg = |v: &[f32]| (!v.is_empty()).then(|| round(v.iter().sum::<f32>() / v.len() as f32, 3));
+    let last10 = |v: &[f32]| v[v.len().saturating_sub(10)..].to_vec();
+    let trend = (to100.len() >= 6).then(|| {
+        let n = to100.len();
+        let a = &to100[n - 5..];
+        let b = &to100[n.saturating_sub(10)..n - 5];
+        round(a.iter().sum::<f32>() / a.len() as f32 - b.iter().sum::<f32>() / b.len() as f32, 3)
+    });
+    let gained: Vec<i32> = all.iter().filter_map(|s| Some(s.grid? - s.first_corner?)).collect();
+    PrepOut {
+        before_race,
+        checks,
+        starts: StartsOut {
+            armed: e.prep.armed(t),
+            live: e.prep.live_kind(),
+            count: all.len(),
+            best_to100: to100.iter().copied().min_by(f32::total_cmp),
+            avg_to100: avg(&last10(&to100)),
+            best_reaction: reactions.iter().copied().min_by(f32::total_cmp),
+            avg_reaction: avg(&last10(&reactions)),
+            trend_to100: trend,
+            places_gained: (!gained.is_empty()).then(|| gained.iter().sum()),
+            recent,
+        },
+    }
 }
 
 #[derive(Serialize)]
@@ -777,6 +946,11 @@ pub struct CarsOut<'a> {
     /// Where the Garage 61 reference lap is at your lap's time (the ghost car), lap fraction.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ghost: Option<f32>,
+    /// How much each stretch of your lap varies between your recent clean laps (seconds,
+    /// equal stretches from the line), and from how many laps; empty under 3.
+    #[serde(skip_serializing_if = "<[f32]>::is_empty")]
+    pub consistency: &'a [f32],
+    pub consistency_laps: usize,
 }
 
 /// A flag on the track map: the car (`i`), where it happened (`p`, lap fraction), and
@@ -891,6 +1065,8 @@ pub fn cars(e: &Engine) -> CarsOut<'_> {
             .filter(|r| r.times.len() > 2 && me == usize::try_from(t.player_idx).ok())
             .zip(e.laps.lap_clock(t).filter(|c| *c > 0.0))
             .map(|(r, clock)| round(ref_pct(&r.times, clock), 4)),
+        consistency: if me == usize::try_from(t.player_idx).ok() { &e.laps.consistency } else { &[] },
+        consistency_laps: e.laps.consistency_laps,
     }
 }
 
@@ -2079,9 +2255,9 @@ mod tests {
         e.tick();
         assert_eq!(spotter(&e), SpotterOut::default());
         e.tel.car_left_right = 2;
-        assert_eq!(spotter(&e), SpotterOut { state: "left", left: vec![-2.0], right: vec![] });
+        assert_eq!(spotter(&e), SpotterOut { state: "left", left: vec![-2.0], right: vec![], dive: None });
         e.tel.car_left_right = 6;
-        assert_eq!(spotter(&e), SpotterOut { state: "right2", left: vec![], right: vec![-2.0, 3.0] });
+        assert_eq!(spotter(&e), SpotterOut { state: "right2", left: vec![], right: vec![-2.0, 3.0], dive: None });
         e.tel.car_left_right = 4;
         assert_eq!(spotter(&e).state, "both");
         // Across the line.
