@@ -134,6 +134,10 @@ export interface Cars {
   flags?: FlagMark[];
   /** Where the Garage 61 reference lap is at your lap's time (ghost car), lap fraction. */
   ghost?: number;
+  /** How much each stretch of your lap varies between your recent clean laps (s), equal
+   *  stretches from the line; missing under 3 laps. */
+  consistency?: number[];
+  consistencyLaps?: number;
 }
 
 export interface FlagMark {
@@ -816,6 +820,49 @@ export interface Spotter {
   /** Metres each car alongside is ahead of you (negative = behind), when known. */
   left: number[];
   right: number[];
+  /** The car behind closing too fast as you brake (dive-bomb alert). */
+  dive?: DiveAlert;
+}
+
+export interface DiveAlert {
+  idx: number;
+  /** Metres behind you, closing speed (m/s), time to reach you (s). */
+  gap: number;
+  closing: number;
+  timeToContact: number;
+  level: 'warn' | 'danger';
+}
+
+/** One start (start practice). */
+export interface StartRec {
+  kind: 'race' | 'practice';
+  reaction: number | null;
+  launchRpm: number;
+  to100: number | null;
+  to200m: number | null;
+  bogged: boolean;
+  grid: number | null;
+  firstCorner: number | null;
+  at: number;
+  track: string;
+}
+
+/** The pre-race check and your starts (`prep` topic). */
+export interface Prep {
+  beforeRace: boolean;
+  checks: { id: string; label: string; value: string; note: string; level: 'ok' | 'warn' | 'info' }[];
+  starts: {
+    armed: boolean;
+    live: 'race' | 'practice' | null;
+    recent: StartRec[];
+    count: number;
+    bestTo100: number | null;
+    avgTo100: number | null;
+    bestReaction: number | null;
+    avgReaction: number | null;
+    trendTo100: number | null;
+    placesGained: number | null;
+  };
 }
 
 export interface IncidentCar {
@@ -1265,6 +1312,7 @@ export interface TopicMap {
   rival: RivalData;
   stint: StintData;
   bookmarks: { list: Bookmark[] };
+  prep: Prep;
   pitplan: PitPlan;
   pitrejoin: PitRejoin;
   cornertimes: CornerTimes;

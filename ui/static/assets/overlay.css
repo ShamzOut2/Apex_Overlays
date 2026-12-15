@@ -1222,3 +1222,67 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .panel.modern.g61 .g61-bar { border-radius: 0; }
 .panel.modern.g61 .g61-row .t { font-size: 1.08em; font-weight: 600; }
 .panel.modern.g61 .g61-row.me { background: linear-gradient(90deg, color-mix(in srgb, var(--player) 22%, transparent), transparent); box-shadow: inset 2px 0 0 var(--player); }
+
+/* Dive-bomb alert. */
+.panel.dive-alert { display: flex; align-items: center; gap: 0.6em; padding: 0.5em 0.8em; }
+.dive-alert:not(.dv-on) { visibility: hidden; }
+.dv-arrow { width: 2.6em; height: 2.6em; flex: none; color: var(--dv-warn); animation: dv-pulse 0.5s ease-in-out infinite alternate; }
+.dv-danger .dv-arrow { color: var(--dv-danger); animation-duration: 0.25s; }
+.dv-arrow svg { width: 100%; height: 100%; transform: rotate(180deg); }
+.dv-title { font-size: 1.15em; font-weight: 900; letter-spacing: 0.04em; color: var(--dv-warn); line-height: 1.15; }
+.dv-danger .dv-title { color: var(--dv-danger); }
+.dv-detail { font-size: 0.85em; color: var(--dim); font-variant-numeric: tabular-nums; }
+.dv-detail[hidden] { display: none; }
+.dive-alert.dv-on.dv-danger { box-shadow: inset 0 0 0 2px var(--dv-danger), 0 0 18px -4px var(--dv-danger); }
+@keyframes dv-pulse { from { opacity: 1; transform: translateY(0); } to { opacity: 0.55; transform: translateY(0.12em); } }
+.panel.modern.dive-alert { --fig: 'Barlow Condensed', var(--font); }
+.panel.modern :is(.dv-title, .dv-detail) { font-family: var(--fig); font-style: italic; }
+.panel.modern .dv-title { font-size: 1.4em; font-weight: 800; }
+
+/* Pre-race check. */
+.panel.pre-race.pr-hidden { visibility: hidden; }
+.pre-race .header .info.pr-w { color: var(--pr-warn); }
+.pre-race .header .info.pr-ok { color: var(--pr-ok); }
+.pr-list { display: flex; flex-direction: column; gap: 0.25em; padding: 0.4em 0.7em 0.55em; }
+.pr-row { display: flex; gap: 0.55em; align-items: flex-start; padding: 0.25em 0.4em; border-radius: 0.3em; }
+.pr-row.pr-warn { background: color-mix(in srgb, var(--pr-warn) 14%, transparent); }
+.pr-mark { width: 1.35em; height: 1.35em; flex: none; display: grid; place-items: center; border-radius: 50%; font-size: 0.8em; font-weight: 900; color: #000; background: var(--pr-ok); margin-top: 0.1em; }
+.pr-warn .pr-mark { background: var(--pr-warn); }
+.pr-info .pr-mark { background: var(--dim); }
+.pr-what { min-width: 0; flex: 1; }
+.pr-line { display: flex; justify-content: space-between; gap: 0.6em; }
+.pr-label { font-weight: 600; }
+.pr-value { font-weight: 800; font-variant-numeric: tabular-nums; }
+.pr-warn .pr-value { color: var(--pr-warn); }
+.pr-note { font-size: 0.8em; color: var(--dim); }
+.pr-empty { padding: 0.5em 0.75em; font-size: 0.85em; }
+.pr-empty[hidden] { display: none; }
+.panel.modern.pre-race { --fig: 'Barlow Condensed', var(--font); }
+.panel.modern .pr-value { font-family: var(--fig); font-size: 1.12em; font-weight: 700; }
+.panel.modern .pr-row { border-radius: 0; }
+.panel.modern .pr-row.pr-warn { box-shadow: inset 3px 0 0 var(--pr-warn); }
+
+/* Start practice. */
+.sp-state { margin: 0.4em 0.75em 0; padding: 0.3em 0.5em; border-radius: 0.3em; font-size: 0.85em; font-weight: 700; text-align: center; background: rgba(255, 255, 255, 0.05); color: var(--dim); }
+.sp-state[hidden], .sp-tiles[hidden], .sp-bars[hidden], .sp-foot[hidden], .sp-tile[hidden] { display: none; }
+.sp-state.sp-ready { color: #000; background: var(--good); }
+.sp-state.sp-live { color: #000; background: var(--accent); }
+.sp-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(5em, 1fr)); gap: 0.3em; padding: 0.45em 0.75em 0.3em; }
+.sp-tile { padding: 0.28em 0.45em; border-radius: 0.35em; background: rgba(255, 255, 255, 0.05); border-top: 2px solid rgba(255, 255, 255, 0.12); }
+.sp-tile.best { border-top-color: #b84dff; }
+.sp-tile.bad { border-top-color: var(--bad); }
+.sp-tile.bad .sp-s { color: var(--bad); }
+.sp-k { font-size: 0.66em; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+.sp-v { font-size: 1.1em; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sp-s { font-size: 0.72em; color: var(--dim); white-space: nowrap; }
+.sp-bars { display: flex; align-items: flex-end; gap: 0.25em; height: 2.2em; padding: 0 0.75em 0.3em; }
+.sp-bar { flex: 1; height: var(--h); border-radius: 0.15em 0.15em 0 0; background: rgba(255, 255, 255, 0.3); }
+.sp-bar.best { background: #b84dff; }
+.sp-bar.bad { background: var(--bad); }
+.sp-foot { padding: 0 0.75em 0.5em; font-size: 0.76em; }
+.panel.modern.starts { --fig: 'Barlow Condensed', var(--font); --slant: 0.32em; }
+.panel.modern .sp-v { font-family: var(--fig); font-size: 1.3em; font-weight: 600; }
+.panel.modern .sp-tile { border-radius: 0; border-top: none; border-left: 3px solid rgba(255, 255, 255, 0.12); clip-path: polygon(0 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
+.panel.modern .sp-tile.best { border-left-color: #b84dff; }
+.panel.modern .sp-tile.bad { border-left-color: var(--bad); }
+.panel.modern .sp-bar { border-radius: 0; }

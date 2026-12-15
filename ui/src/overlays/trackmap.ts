@@ -93,6 +93,18 @@ export const trackmap: OverlayDef = {
     { key: 'hidePitCars', label: 'Hide cars in the pits', type: 'bool', default: false, group: 'Cars', help: 'Cars on pit road disappear from the map until they rejoin. Your own car always shows' },
     { key: 'dimPitCars', when: (v) => !v.hidePitCars, label: 'Dim cars in the pits', type: 'bool', default: true, group: 'Cars' },
     {
+      key: 'consistencyMap',
+      label: 'Colour the track by how consistent you are',
+      type: 'bool',
+      default: false,
+      group: 'Consistency',
+      since: '2.0.2',
+      help: 'Not how fast: how much each stretch of your lap varies from lap to lap over your last clean laps this session (from 3 laps). Green where you do it the same every lap, red where you don’t: the corners to work on. Replaces the sector colours while on',
+    },
+    { key: 'consistencyScale', when: (v) => v.consistencyMap === true, label: 'Fully red at', type: 'number', default: 0.12, min: 0.03, max: 0.5, step: 0.01, unit: 's', group: 'Consistency', help: 'How much a stretch varies between laps (its standard deviation) to show fully red' },
+    { key: 'steadyColor', when: (v) => v.consistencyMap === true, label: 'Consistent', type: 'color', default: '#2fd36b', group: 'Consistency' },
+    { key: 'shakyColor', when: (v) => v.consistencyMap === true, label: 'Inconsistent', type: 'color', default: '#ff4d4d', group: 'Consistency' },
+    {
       key: 'g61Ghost',
       label: 'Ghost car: the Garage 61 reference lap',
       type: 'bool',
@@ -326,6 +338,13 @@ export const trackmap: OverlayDef = {
       });
     };
 
+    /** Between two colours (#rrggbb), `t` of the way. */
+    const mix = (a: string, b: string, t: number) => {
+      const p = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) || 0);
+      const [x, y] = [p(a), p(b)];
+      return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(',')})`;
+    };
+
     /** Paints the track between two lap fractions. */
     const paintSegment = (b: CanvasRenderingContext2D, from: number, to: number, color: string, nl: number) => {
       const span = to - from;
@@ -434,10 +453,11 @@ export const trackmap: OverlayDef = {
       const hh = canvas.height;
       const laneIds = lanes();
       const nl = Math.max(1, laneIds.length);
-      const st = s.sectorPerformance ? cars?.sectorTimes : undefined;
+      const cons = s.consistencyMap && cars?.consistency?.length ? cars.consistency : null;
+      const st = s.sectorPerformance && !cons ? cars?.sectorTimes : undefined;
       const colors = st ? sectorColors(st) : [];
       const marks = s.g61Markers ? (g61?.reference?.markers?.length ?? 0) + (g61?.reference?.lapTime ?? 0) : 0;
-      const key = `${w}x${hh}|${nl}|${colors.join()}|${st?.starts.join() ?? ''}|${sectorStarts().join()}|${marks}`;
+      const key = `${w}x${hh}|${nl}|${colors.join()}|${st?.starts.join() ?? ''}|${sectorStarts().join()}|${marks}|${cons?.join() ?? ''}`;
       if (!deco || key !== decoKey || decoBase !== base) {
         deco ??= document.createElement('canvas');
         // Setting the size also clears it.
@@ -450,6 +470,14 @@ export const trackmap: OverlayDef = {
         colors.forEach((color, i) => {
           if (color && st) paintSegment(d, st.starts[i], st.starts[i + 1] ?? 1, color, nl);
         });
+        // How consistent each stretch is: steady to shaky.
+        if (cons) {
+          const scale = Math.max(0.01, s.consistencyScale as number);
+          cons.forEach((sd, k) => {
+            const share = Math.min(1, sd / scale);
+            paintSegment(d, k / cons.length, (k + 1) / cons.length, mix(s.steadyColor as string, s.shakyColor as string, share), nl);
+          });
+        }
         drawTicks(d, nl);
         drawMarkers(d, nl);
         decoKey = key;

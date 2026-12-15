@@ -4,6 +4,14 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### New features
+- Dive-bomb alert (new overlay): while you brake for a corner, warns if the car close behind is closing so fast it cannot stop behind you, before you turn in, so you can leave room or defend. How early it warns (early, normal, late), how far back and how fast it closes, an optional beep, Modern or Classic look
+- Pre-race check (new overlay): on the grid before a race, your fuel against what the race needs, and your brake bias, traction control, ABS and maps against your last race start in this car (kept by itself at each race's green flag). What differs stands out; only what needs a look if you like
+- Start practice (new overlay): times every start. Race starts from the lights: reaction to the green, launch revs (and whether the engine bogged down), 0–100 km/h, 200 m and places gained by the first corner. In practice, stop on track, wait a second and launch. Your best, average and whether you are getting quicker, per car, with your last starts as bars
+- Track map: colour the track by how consistent you are (Consistency): from your last clean laps this session, green where you drive a stretch the same every lap and red where it varies, so you see which corners to work on; how much variation shows fully red, and your colours
+
 ## 2.0.1
 
 ### New features

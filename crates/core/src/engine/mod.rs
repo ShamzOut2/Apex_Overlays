@@ -3,6 +3,7 @@
 pub mod battle;
 pub mod dashmap;
 pub mod dashsignals;
+pub mod divebomb;
 pub mod fuel;
 pub mod incidents;
 pub mod laps;
@@ -10,6 +11,7 @@ pub mod pit;
 pub mod pitcontrol;
 pub mod pitservice;
 pub mod race;
+pub mod raceprep;
 pub mod radar;
 pub mod ratings;
 pub mod sectors;
@@ -474,6 +476,10 @@ pub struct Engine {
     /// Garage 61's reference lap and numbers (for the car and track in it; see [`Engine::g61`]).
     pub garage61: crate::garage61::Live,
     pub garage61_rev: u64,
+    /// The car close behind closing too fast as you brake (spotter topic).
+    pub dive: divebomb::DiveBomb,
+    /// The car as it was at your last race start, and your starts (pre-race check, starts).
+    pub prep: raceprep::RacePrep,
     my_completed: i32,
     bookmarks_subsession: i64,
     /// The player's pit lane state this tick.
@@ -550,6 +556,8 @@ impl Engine {
             iracing_laps_rev: 0,
             garage61: Default::default(),
             garage61_rev: 0,
+            dive: Default::default(),
+            prep: raceprep::RacePrep::load(data_dir.as_ref().map(|d| d.join("race-prep.json"))),
             my_completed: -1,
             bookmarks_subsession: 0,
             pit_out: Default::default(),
@@ -1290,6 +1298,21 @@ impl Engine {
         self.laps.update(&self.tel, &self.info, &me);
         self.sectors.update(&self.tel, &self.info.sectors);
         self.incidents.update(&self.tel, &self.info);
+        // The dive-bomb alert (warned from the closest it may be: the overlay picks how early).
+        let track_m = self.info.track_length_km * 1000.0;
+        self.dive.update(&self.tel, if self.alone_on_track() { 0.0 } else { track_m }, 4.0, 2.0);
+        // Race starts and the car's setup at them.
+        {
+            let me = usize::try_from(self.tel.player_idx).ok();
+            let car_id = me.and_then(|i| self.info.driver(i)).map(|d| d.car_id).unwrap_or(0);
+            let key = if car_id > 0 { format!("{}:{car_id}", self.source) } else { String::new() };
+            let race = self.is_race();
+            let green = self.tel.session_state == 4;
+            let settings = crate::topics::car_settings(self).items;
+            let position = me.and_then(|i| self.tel.cars.get(i)).map(|c| c.position).unwrap_or(0);
+            let track = self.info.track_display_name.clone();
+            self.prep.update(&self.tel, &key, &track, race, green, &settings, position);
+        }
         {
             let bg = &self.cfg.simhub_dash.background;
             let laps = crate::topics::fuel_out(self).laps_in_tank;

@@ -23,6 +23,19 @@ export interface TourStop {
 /** The key changes, newest version first. */
 export const STOPS: TourStop[] = [
   {
+    since: '2.0.2',
+    page: 'overlays',
+    target: '.add-btn',
+    title: 'Three new overlays for racing',
+    text: 'Dive-bomb alert warns while you brake if the car behind can’t stop behind you. Pre-race check looks over your fuel and settings on the grid against your last race in the car. Start practice times every start: reaction, launch, 0–100 and places gained. All under Add overlay, marked NEW.',
+  },
+  {
+    since: '2.0.2',
+    page: 'overlays',
+    title: 'How consistent you are, on the track map',
+    text: 'Track map → Consistency → Colour the track by how consistent you are: green where you drive a stretch the same every lap, red where you don’t, from your last clean laps. The red parts are the corners to work on.',
+  },
+  {
     since: '2.0.1',
     page: 'overlays',
     target: '.ov-list',
