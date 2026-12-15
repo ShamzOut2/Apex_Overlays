@@ -41,6 +41,7 @@ const edge = (corner: number, k: number) => (k === 1 ? 'MIDDLE' : (corner % 2 ==
 
 export const tyredata: OverlayDef = {
   kind: 'tyredata',
+  cpu: 'moderate',
   name: 'Tyre data',
   description:
     'Each tyre’s temperatures (blue cold, green good, amber hot, red critical), pressure, tread and brake temperature, with a pill naming the worst problem. Live in LMU; iRacing shows your last pit stop’s readings.',

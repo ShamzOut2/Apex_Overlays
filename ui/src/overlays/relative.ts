@@ -12,6 +12,7 @@ const COLS = driverColumns(['pos', 'overall', 'number', 'flag', 'name', 'team', 
 
 export const relative: OverlayDef = {
   kind: 'relative',
+  cpu: 'moderate',
   name: 'Relative',
   description: 'Cars around you on track with live time gaps, lap-ahead/behind colouring and class colours.',
   topics: ['relative', 'session'],

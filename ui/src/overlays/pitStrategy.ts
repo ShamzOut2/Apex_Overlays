@@ -35,6 +35,7 @@ const NAMES: Record<string, [string, string, string, string]> = {
 
 export const pitStrategy: OverlayDef = {
   kind: 'pitStrategy',
+  cpu: 'low',
   name: 'Pit strategy',
   description:
     'Your next pit stop as set in iRacing’s black box: fuel to add, the four tyres (lit when ticked), tear-off and fast repairs left, and what each pit stop hotkey or wheel button just changed. iRacing only.',

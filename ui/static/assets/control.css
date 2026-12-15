@@ -822,3 +822,9 @@ button.primary.lb-save.done, button.primary.lb-save.done:hover { background: #2f
 .image-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .image-thumb { width: 96px; height: 54px; object-fit: contain; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel-2); }
 .image-thumb[hidden] { display: none; }
+
+/* How much of the PC an overlay or setting takes. */
+.cpu-badge { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: 0.03em; white-space: nowrap; vertical-align: 1px; cursor: help; border: 1px solid currentColor; }
+.cpu-badge.cpu-low { color: var(--good); }
+.cpu-badge.cpu-moderate { color: #e0a63a; }
+.cpu-badge.cpu-high { color: var(--bad); }

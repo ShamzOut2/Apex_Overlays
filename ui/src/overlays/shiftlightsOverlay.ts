@@ -5,6 +5,7 @@ import { shiftLightSettings, shiftLights } from './shiftLights';
 
 export const shiftlights: OverlayDef = {
   kind: 'shiftlights',
+  cpu: 'moderate',
   name: 'Shift lights',
   description: 'The car’s rev lights on their own, with the RPM if you like. The same lights as in Driver inputs: the car’s own pattern and per-gear shift points where known.',
   topics: ['player', 'car'],

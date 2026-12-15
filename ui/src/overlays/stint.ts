@@ -23,6 +23,7 @@ const hm = (secs: number) => {
 
 export const stint: OverlayDef = {
   kind: 'stint',
+  cpu: 'low',
   name: 'Stint planner',
   description:
     'Your stint: time, laps and average, with a countdown to your longest stint. In team races, who has driven the car and their share. And the stints and stops left to the finish.',

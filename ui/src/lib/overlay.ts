@@ -40,6 +40,9 @@ export interface OverlayDef {
   commonDefaults?: Values;
   /** For Le Mans Ultimate: shown with an LMU badge in the settings. */
   lmu?: boolean;
+  /** How much of the PC it takes while it shows (measured: each overlay alone, live race data,
+   *  its page's work with drawing included): a note in the settings. */
+  cpu?: 'low' | 'moderate' | 'high';
   /** Works in this game only: hidden while the other game runs, and left out of the other
    *  game's overlay list. Shown with that game's badge. */
   game?: 'lmu' | 'iracing';

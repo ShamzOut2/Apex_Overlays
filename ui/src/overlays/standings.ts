@@ -23,6 +23,7 @@ interface Section {
 
 export const standings: OverlayDef = {
   kind: 'standings',
+  cpu: 'moderate',
   name: 'Standings',
   description: 'Multi-class leaderboard with gaps, intervals, lap times, pit stops and positions gained. Respects league classes.',
   topics: ['standings', 'session'],

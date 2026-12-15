@@ -8,6 +8,7 @@ const SAMPLE: Spotter = { state: 'left', left: [2.2], right: [] };
 
 export const spotter: OverlayDef = {
   kind: 'spotter',
+  cpu: 'low',
   fill: true,
   name: 'Spotter',
   game: 'iracing',

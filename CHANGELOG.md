@@ -7,9 +7,16 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### New features
+- Each overlay says how much of your PC it takes (Low, Moderate or High CPU, beside its name when adding one and in its settings), measured overlay by overlay on live race data; the theme's frosted glass, blur and text shadow say so too
 - Theme: a frosted glass background for every overlay (Theme → Transparency → Frosted glass background): a milky veil with a light grain, a light edge and a sheen along the top; the rows all one colour. Frost sets how milky, the background opacity how see-through
 - Theme: Blur the game behind the overlays (Theme → Transparency), on its own or with the frosted glass: Windows blurs what is behind each overlay on your screen (not in OBS, where nothing is behind a browser source)
 - Class badges for every class: a class with no badge of its own (a league's Rookie, Silver Cup, Division 1…) gets one made from its name, in the same style and colours as the built-in ones, on the standings' class headers and in the class column. A league class uses a built-in badge only when its name is that badge (GT3, Pro-Am); otherwise its whole name, so Silver Cup reads SILVER CUP, not CUP. The League builder shows each class's badge as you name it
+
+### Performance
+- Delta: its readout and bar update 30 times a second instead of 60 (the bar still eases smoothly), about a third less work
+- Driver inputs, delta, weather, spotter and Garage 61: their moving bars, steering wheel and compass turn and slide on the graphics card instead of being redrawn
+- Pulsing glows (a new best lap on the delta, a hazard on the safety overlay) and the start lights' blink fade on the graphics card instead of being redrawn every frame
+- Frosted glass no longer blurs inside the overlay (nothing there to blur): it now costs no more than a plain background
 
 ## 1.9.7
 

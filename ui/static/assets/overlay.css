@@ -62,8 +62,6 @@ body.preview { background: #2a2f38 repeating-conic-gradient(#323843 0 25%, #2a2f
   /* Frosted glass (theme): its veil and grain over the background colour. */
   background: var(--frost-image, none), var(--bg);
   box-shadow: var(--frost-edge, none);
-  -webkit-backdrop-filter: var(--frost-filter, none);
-  backdrop-filter: var(--frost-filter, none);
   border: var(--border);
   border-radius: var(--radius);
   overflow: hidden;
@@ -251,7 +249,9 @@ canvas.trace.grid { background-image: linear-gradient(var(--trace-grid), var(--t
 .inputs .bars { display: flex; gap: 0.3em; }
 .inputs .barcol { display: flex; flex-direction: column; align-items: center; gap: 0.15em; }
 .inputs .bar { position: relative; flex: 1; width: 1.1em; background: var(--track); border-radius: 3px; overflow: hidden; }
-.inputs .bar .fill { position: absolute; inset: 0; transform-origin: bottom; transform: scaleY(0); }
+.inputs .bar .fill { position: absolute; inset: 0; transform-origin: bottom; transform: scaleY(0); will-change: transform; }
+/* The wheel turns on the graphics card: its picture (and shadow) drawn once, then rotated. */
+.inputs .wheel { will-change: transform; }
 .inputs .barcol.abs .fill { background: var(--abs-color, #ffd84d) !important; }
 .inputs .barcol.abs .bar { box-shadow: 0 0 0.5em var(--abs-color, #ffd84d); }
 .inputs .barcol.abs .val { color: var(--abs-color, #ffd84d) !important; }
@@ -359,7 +359,7 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .g61-dval.loss, .g61-sec.loss { color: var(--bad); }
 .g61-bar { position: relative; height: 0.45em; border-radius: 0.25em; background: var(--subtle, rgba(255, 255, 255, 0.08)); overflow: hidden; }
 .g61-bar::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--dim); }
-.g61-fill { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: left center; transform: scaleX(0); background: var(--bad); transition: transform 0.1s linear; }
+.g61-fill { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: left center; transform: scaleX(0); background: var(--bad); transition: transform 0.1s linear; will-change: transform; }
 .g61-fill.gain { background: var(--good); }
 .g61-sectors { grid-column: 1 / -1; display: flex; gap: 0.35em; font-size: 0.85em; font-weight: 700; }
 .g61-sec { flex: 1; text-align: center; padding: 0.1em 0.2em; border-radius: 3px; background: var(--subtle, rgba(255, 255, 255, 0.06)); white-space: nowrap; }
@@ -454,7 +454,7 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* Weather overlay */
 .panel.weather { flex-direction: row; align-items: center; gap: 0.8em; padding: 0.5em 0.7em; }
 .weather .compass { position: relative; flex: none; width: var(--compass); height: var(--compass); color: var(--text); }
-.weather .ring, .weather .car { position: absolute; inset: 0; transition: transform 0.12s linear; }
+.weather .ring, .weather .car { position: absolute; inset: 0; transition: transform 0.12s linear; will-change: transform; }
 .weather .ring svg, .weather .car svg { width: 100%; height: 100%; display: block; overflow: visible; }
 .weather .cardinals .n { fill: var(--bad); }
 .weather .readouts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.15em; }
@@ -504,7 +504,7 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sp-side { position: relative; width: var(--sp-bar); height: 100%; border-radius: calc(var(--sp-bar) / 2); --c: var(--sp-color); transition: background 0.15s; }
 .sp-side.on { background: color-mix(in srgb, var(--c) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); }
 .sp-side.danger { --c: var(--sp-danger); }
-.sp-block { position: absolute; top: 0; left: 0; right: 0; border-radius: calc(var(--sp-bar) / 2); background: var(--c); transition: transform 0.08s linear; }
+.sp-block { position: absolute; top: 0; left: 0; right: 0; border-radius: calc(var(--sp-bar) / 2); background: var(--c); transition: transform 0.08s linear; will-change: transform; }
 .spotter.glow .sp-block { box-shadow: 0 0 calc(var(--sp-bar) * 0.9) var(--c); }
 .sp-car { position: relative; width: calc(var(--sp-bar) * 2.2); max-width: 40%; min-width: 10px; border: 2px solid rgba(255, 255, 255, 0.75); border-radius: 30% 30% 22% 22% / 18% 18% 12% 12%; background: rgba(11, 14, 19, 0.55); }
 .sp-car.danger { border-color: var(--sp-danger); }
@@ -585,9 +585,11 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sa-card { --edge: #ffd400; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.7em; padding: 0.45em 0.75em 0.45em 0.5em; background: var(--bg); border: 1px solid rgba(255, 255, 255, 0.08); border-left: 4px solid var(--edge); border-radius: var(--radius); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); animation: sa-in 0.25s ease-out; }
 .sa-card.repair { --edge: #ff7a00; }
 .sa-card.sa-approach { --edge: var(--cls, #4da3ff); }
-.safety.pulse .sa-hazard { animation: sa-in 0.25s ease-out, sa-pulse 1.1s ease-in-out infinite; }
+.safety.pulse .sa-hazard { position: relative; }
+/* The pulse fades a fixed glow (opacity: the graphics card), not a shadow redrawn each frame. */
+.safety.pulse .sa-hazard::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 1px var(--edge), 0 0 16px -2px var(--edge); opacity: 0; animation: sa-pulse 1.1s ease-in-out infinite; will-change: opacity; }
 @keyframes sa-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-@keyframes sa-pulse { 50% { box-shadow: 0 0 0 1px var(--edge), 0 0 16px -2px var(--edge); } }
+@keyframes sa-pulse { 50% { opacity: 1; } }
 .sa-icon { width: 3.2em; height: 3.4em; display: flex; align-items: center; justify-content: center; }
 .sa-icon svg { width: 100%; height: 100%; overflow: visible; }
 /* The standings' flag marks (.mk-yellow / .mk-repair), large, waving. */
@@ -620,7 +622,7 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dl-pred { justify-self: start; color: var(--dim); font-size: 0.95em; }
 .dl-bar { position: relative; height: var(--bar-h, 10px); border-radius: calc(var(--bar-h, 10px) / 2); background: var(--subtle, rgba(255, 255, 255, 0.08)); overflow: hidden; }
 .dl-bar::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--dim); }
-.dl-fill { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: left center; transform: scaleX(0); background: var(--tone); transition: transform 0.08s linear; }
+.dl-fill { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: left center; transform: scaleX(0); background: var(--tone); transition: transform 0.08s linear; will-change: transform; }
 .dl-ref { font-size: 0.8em; color: var(--dim); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dl-row2 { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 0.5em; font-size: 0.85em; --tone2: var(--dim); }
 .dl-row2.gain { --tone2: var(--faster, #2fd36b); }
@@ -629,16 +631,15 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dl-value2 { color: var(--tone2); font-weight: 800; font-variant-numeric: tabular-nums; min-width: 3.6em; text-align: right; }
 .dl-bar2 { position: relative; height: max(3px, calc(var(--bar-h, 10px) * 0.45)); border-radius: 99px; background: var(--subtle, rgba(255, 255, 255, 0.08)); overflow: hidden; }
 .dl-bar2::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--dim); }
-.dl-fill2 { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: left center; transform: scaleX(0); background: var(--tone2); transition: transform 0.08s linear; }
+.dl-fill2 { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: left center; transform: scaleX(0); background: var(--tone2); transition: transform 0.08s linear; will-change: transform; }
 .dl-time2 { color: var(--dim); font-variant-numeric: tabular-nums; }
 .dl-opt { font-size: 0.8em; color: var(--dim); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 /* A new best lap: the delta, bar and best line in purple, the panel pulsing. */
-.panel.delta.pb { --tone: var(--pb, #b84dff); animation: dl-pb 0.45s ease-in-out infinite alternate; }
+.panel.delta.pb { --tone: var(--pb, #b84dff); }
+/* The pulse fades a fixed glow in and out (opacity: the graphics card), not a shadow redrawn each frame. */
+.panel.delta.pb::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 2px var(--pb, #b84dff), inset 0 0 0 999px color-mix(in srgb, var(--pb, #b84dff) 18%, transparent); animation: dl-pb 0.45s ease-in-out infinite alternate; will-change: opacity; }
 .panel.delta.pb .dl-ref { color: var(--pb, #b84dff); font-weight: 800; letter-spacing: 0.04em; }
-@keyframes dl-pb {
-  from { box-shadow: inset 0 0 0 2px var(--pb, #b84dff), inset 0 0 0 999px color-mix(in srgb, var(--pb, #b84dff) 18%, transparent); }
-  to { box-shadow: inset 0 0 0 2px transparent, inset 0 0 0 999px transparent; }
-}
+@keyframes dl-pb { from { opacity: 1; } to { opacity: 0; } }
 
 /* SLOW: a car serving a slow-down penalty (iRacing's furled black flag). */
 .slow-tag { display: inline-flex; align-items: center; justify-content: center; padding: 0.3em 0.32em 0.3em 0.36em; border-radius: 3px; background: #ff9f1a; color: #111; font-size: 0.72em; font-weight: 800; letter-spacing: 0.04em; line-height: 1; text-box: trim-both cap alphabetic; text-shadow: none; flex: none; }
@@ -735,7 +736,7 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sl-lens.amb { --c: var(--sl-amber); --led: var(--sl-amber); --core: color-mix(in srgb, var(--sl-amber) 70%, #fff3d9); }
 /* The last pace lap: amber flashes. */
 .start-lights.pulse .sl-lens.amb { animation: sl-blink 1s steps(1) infinite; }
-@keyframes sl-blink { 50% { filter: brightness(0.15) saturate(0.5); } }
+@keyframes sl-blink { 50% { opacity: 0.18; } }
 /* The countdown: over the gantry's dark lenses. */
 .sl-count { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; border-radius: inherit; background: rgba(8, 8, 10, 0.72);
   font-size: calc(110 * var(--px)); font-weight: 700; line-height: 1; color: var(--sl-count, #fff); font-variant-numeric: tabular-nums; text-shadow: 0 0.04em 0.25em rgba(0, 0, 0, 0.8); }
@@ -1066,7 +1067,7 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 /* Standings: flags and penalties outside the table, level with each driver's row. */
 .panel.mk-outside { background: transparent; border: none; box-shadow: none; overflow: visible; }
-.mk-outside > .st-card { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--frost-image, none), var(--bg); box-shadow: var(--frost-edge, none); backdrop-filter: var(--frost-filter, none); border: var(--border); border-radius: var(--radius); }
+.mk-outside > .st-card { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--frost-image, none), var(--bg); box-shadow: var(--frost-edge, none); border: var(--border); border-radius: var(--radius); }
 .mk-outside.mk-right > .st-card { margin-right: 7.5em; }
 .mk-outside.mk-left > .st-card { margin-left: 7.5em; }
 .panel.auto-height.mk-outside > .st-card { flex: none; }

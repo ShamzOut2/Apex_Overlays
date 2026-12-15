@@ -6,6 +6,7 @@ import type { Session } from '../lib/types';
 
 export const session: OverlayDef = {
   kind: 'session',
+  cpu: 'low',
   name: 'Session info',
   description: 'Track & air temperature (with trend), wetness, rain, wind, sky, time remaining, sim clock, SOF, incidents and flags. Pick and order any fields.',
   topics: ['session'],

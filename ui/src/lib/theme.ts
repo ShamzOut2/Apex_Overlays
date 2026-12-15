@@ -87,7 +87,7 @@ export const THEME: SettingDef[] = [
     type: 'bool',
     default: false,
     group: 'Transparency',
-    help: 'Every overlay’s background as frosted glass: a milky veil with a fine grain and a light edge. Its see-through-ness is the background opacity above',
+    help: 'Every overlay’s background as frosted glass: a milky veil with a fine grain and a light edge. Its see-through-ness is the background opacity above. Low CPU: drawn once, it costs no more than a plain background',
   },
   { key: 'frost', when: (v) => v.frosted === true, label: 'Frost', type: 'number', default: 50, min: 0, max: 100, unit: '%', group: 'Transparency', help: 'How milky the glass is' },
   {
@@ -96,7 +96,7 @@ export const THEME: SettingDef[] = [
     type: 'bool',
     default: false,
     group: 'Transparency',
-    help: 'Windows blurs what is behind each overlay’s window, on your screen (not in OBS, where nothing is behind a browser source). With or without the frosted glass; leave off if it costs your PC too much',
+    help: 'Windows blurs what is behind each overlay’s window, on your screen (not in OBS, where nothing is behind a browser source). With or without the frosted glass. Done by the graphics card, not the CPU; on some Windows 11 versions it makes moving and resizing overlays slower',
   },
   { key: 'overlayOpacity', label: 'Overlay opacity (all overlays)', type: 'number', default: 100, min: 10, max: 100, unit: '%', group: 'Transparency' },
   { key: 'radius', label: 'Corner radius', type: 'number', default: 6, min: 0, max: 24, unit: 'px', group: 'Shape' },
@@ -105,7 +105,7 @@ export const THEME: SettingDef[] = [
   { key: 'border', label: 'Outline', type: 'bool', default: true, group: 'Shape' },
   { key: 'appAccentOwn', label: 'Settings window: an accent colour of its own', type: 'bool', default: false, group: 'Settings window', help: 'Off: the overlays’ accent colour. On: buttons, tabs and highlights in this window take their own' },
   { key: 'appAccent', when: (v) => v.appAccentOwn === true, label: 'Settings window accent', type: 'color', default: '#3d8bff', group: 'Settings window' },
-  { key: 'shadow', label: 'Text shadow (better on bright scenes)', type: 'bool', default: true, group: 'Shape' },
+  { key: 'shadow', label: 'Text shadow (better on bright scenes)', type: 'bool', default: true, group: 'Shape', help: 'Low CPU: no measurable difference on or off' },
 ];
 
 /** The theme's values, with the font choice worked out: themes saved before the font list
@@ -378,12 +378,12 @@ const grain = (g: number) =>
   )}")`;
 
 /** Frosted glass (theme): over the background colour (at its opacity) a milky veil lighter at
- *  the top, the grain, a light edge and a sheen along the top. An overlay window cannot blur
- *  the game behind it (it never sees it), so the frost is drawn; where something of the page
- *  is behind a panel, that is blurred too. */
+ *  the top, the grain, a light edge and a sheen along the top. A page cannot blur the game behind
+ *  its window (it never sees it): that is Windows' blur (theme: Blur the game behind the overlays),
+ *  so no CSS blur here, which only cost time blurring nothing. */
 function frostGlass(s: CSSStyleDeclaration, t: Values, bgOpacity: number) {
   if (t.frosted !== true || bgOpacity <= 0) {
-    for (const v of ['--frost-image', '--frost-edge', '--frost-filter']) s.removeProperty(v);
+    for (const v of ['--frost-image', '--frost-edge']) s.removeProperty(v);
     return;
   }
   const f = Math.max(0, Math.min(100, t.frost as number)) / 100;
@@ -396,7 +396,6 @@ function frostGlass(s: CSSStyleDeclaration, t: Values, bgOpacity: number) {
     `linear-gradient(180deg, ${veil(0.09 + 0.15 * f)}, ${veil(0.06 + 0.11 * f)} 45%, ${veil(0.05 + 0.09 * f)}), ${grain((0.03 + 0.09 * f) * k)}`,
   );
   s.setProperty('--frost-edge', `inset 0 1px 0 rgba(255,255,255,${(0.08 + 0.14 * f) * k}), inset 0 0 0 1px rgba(255,255,255,${(0.04 + 0.08 * f) * k})`);
-  s.setProperty('--frost-filter', `blur(${Math.round(6 + 18 * f)}px) saturate(1.3)`);
 }
 
 /** Colours for the settings window, derived from the same theme. */

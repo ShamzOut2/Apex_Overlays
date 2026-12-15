@@ -18,6 +18,7 @@ const pct = (v: number | null | undefined, d = 1) => (v == null ? '–' : `${v.t
 
 export const energy: OverlayDef = {
   kind: 'energy',
+  cpu: 'low',
   name: 'Virtual energy',
   lmu: true,
   description:

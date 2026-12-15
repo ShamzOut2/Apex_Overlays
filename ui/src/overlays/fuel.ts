@@ -30,6 +30,7 @@ type State = 'ok' | 'marginal' | 'short' | 'none';
 
 export const fuel: OverlayDef = {
   kind: 'fuel',
+  cpu: 'low',
   name: 'Fuel calculator',
   description:
     'Laps of fuel left against laps to go: cyan when you make it, amber when close, red with how much to add. Plus use per lap, stops and the pit window.',

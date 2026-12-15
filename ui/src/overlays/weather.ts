@@ -21,6 +21,7 @@ const CAR = `<svg viewBox="-60 -60 120 120"><path d="M0 -12 L7 9 L0 5 L-7 9 Z" f
 
 export const weather: OverlayDef = {
   kind: 'weather',
+  cpu: 'moderate',
   name: 'Weather',
   description: 'Live weather with a wind compass that turns with your car (head, tail or crosswind at a glance), plus temperatures, sky, rain and track wetness.',
   topics: ['session', 'player'],

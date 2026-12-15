@@ -30,10 +30,13 @@ interface Pick {
 
 export const delta: OverlayDef = {
   kind: 'delta',
+  cpu: 'high',
   name: 'Delta bar',
   description:
     'Live delta to your best lap (this session or all time): the gap, a bar, your predicted lap time and whether you are gaining or losing. Your optimal lap from clean laps, and a flash when you beat your best.',
   topics: ['player', 'delta', 'status'],
+  // The delta and its bar: 30 a second is smooth (the bar eases between them), half the work.
+  rates: { player: 30 },
   size: [420, 112],
   commonDefaults: { hideWhenNotDriving: true, autoHeight: true },
   settings: [

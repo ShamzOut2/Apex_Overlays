@@ -86,6 +86,7 @@ export const FIELDS: Field[] = [
 
 export const databox: OverlayDef = {
   kind: 'databox',
+  cpu: 'moderate',
   name: 'Data box',
   description: 'A small box showing one value of your choice (speed, delta, fuel, position, track temperature, iRating change…). Add as many as you like, each with its own look and size.',
   topics: ['player', 'session', 'fuel', 'battle', 'relative'],

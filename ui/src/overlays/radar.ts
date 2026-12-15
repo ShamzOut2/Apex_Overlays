@@ -20,6 +20,7 @@ const SAMPLE: Radar = {
 
 export const radar: OverlayDef = {
   kind: 'radar',
+  cpu: 'low',
   fill: true,
   name: 'Radar',
   game: 'lmu',

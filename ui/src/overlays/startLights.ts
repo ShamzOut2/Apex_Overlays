@@ -19,6 +19,7 @@ const GET_READY_MAX = 20_000;
 
 export const startLights: OverlayDef = {
   kind: 'startLights',
+  cpu: 'low',
   name: 'Start lights',
   description:
     'Start lights that show only for the start: an optional countdown, red lights, then green. For rolling starts: amber on the pace laps, green when the flag drops.',

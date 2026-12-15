@@ -30,6 +30,7 @@ const FROM: Record<PitRejoin['stopFrom'], string> = { plan: 'black box', set: 's
 
 export const pitRejoin: OverlayDef = {
   kind: 'pitRejoin',
+  cpu: 'low',
   name: 'Pit rejoin',
   description:
     'If you pitted now: the position you would drop to and the cars you would come out between, from the time a stop costs here (the pit lane, measured from cars driving through it, plus your stop).',

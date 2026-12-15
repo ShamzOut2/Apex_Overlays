@@ -91,6 +91,7 @@ function card(kind: string): Card {
 
 export const safety: OverlayDef = {
   kind: 'safety',
+  cpu: 'moderate',
   name: 'Safety alert',
   description:
     'Pops up only when it matters: a yellow or meatball car ahead (with how far), a car serving a slow-down you can pass, and a faster class closing from behind.',

@@ -12,6 +12,7 @@ const SETUP_AREA = [2, 7, 96, 86];
  *  cover over the setup menu's part of it. */
 export const garageCover: OverlayDef = {
   kind: 'garageCover',
+  cpu: 'low',
   fill: true,
   name: 'Garage cover',
   description:

@@ -21,6 +21,7 @@ const SAMPLE: RivalData = {
 
 export const rival: OverlayDef = {
   kind: 'rival',
+  cpu: 'low',
   name: 'Rival',
   description:
     'One car you are racing: the gap now, a graph of it lap by lap, and your sectors against theirs. Pick your rival under Race control (or with the hotkey); with none, the car ahead in your class.',
