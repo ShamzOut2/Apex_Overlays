@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct FuelLap {
     pub used: f32,
     pub time: f32,
@@ -20,10 +20,15 @@ pub struct FuelLap {
     /// (whether or not such laps go in the average).
     pub caution: bool,
     pub pit: bool,
+    /// The session it was driven in (see `FuelTracker::session`).
+    pub session: u32,
 }
 
 #[derive(Debug, Default)]
 pub struct FuelTracker {
+    /// Counts sessions, so a race's average can leave practice and qualifying laps out once
+    /// it has laps of its own.
+    session: u32,
     lap_start_fuel: Option<f32>,
     lap_start_completed: i32,
     pit: bool,
@@ -48,9 +53,10 @@ const SHAPE: usize = 50;
 
 impl FuelTracker {
     pub fn new_session(&mut self) {
-        // Keep consumption history across sessions (practice data is useful for the race),
-        // but start lap tracking afresh.
+        // Keep consumption history across sessions (practice data is useful for the race until
+        // it has laps of its own), but start lap tracking afresh.
         self.lap_start_fuel = None;
+        self.session += 1;
     }
 
     pub fn update(&mut self, t: &Telemetry, caution: bool, cfg: &FuelConfig) {
@@ -109,6 +115,7 @@ impl FuelTracker {
                         why,
                         caution: self.caution,
                         pit: self.pit,
+                        session: self.session,
                     });
                     self.counted += 1;
                     if self.laps.len() > 50 {
@@ -162,9 +169,34 @@ impl FuelTracker {
         self.laps.iter().rev().filter(|l| self.counts(l)).take(n.max(1))
     }
 
+    /// Fuel per lap from the last `n` laps that count:
+    /// - this session's laps only, once it has two (practice and qualifying, often driven
+    ///   harder or on another map, stop counting in the race);
+    /// - from four laps on, a lap far from the others (a spin, a long tow, a lap stuck in
+    ///   traffic) is left out: more than 8% from the middle one;
+    /// - the newest laps count most (each lap back counts 0.8 of the one after it), as use
+    ///   drifts through a stint (a lighter car, worn tyres, a settled pace).
     pub fn average(&self, n: usize) -> Option<f32> {
-        let (sum, cnt) = self.valid(n).fold((0.0, 0), |(s, c), l| (s + l.used, c + 1));
-        (cnt > 0).then(|| sum / cnt as f32)
+        let own = self.laps.iter().filter(|l| l.session == self.session && self.counts(l)).count() >= 2;
+        let used: Vec<f32> = self.laps.iter().rev().filter(|l| self.counts(l) && (!own || l.session == self.session)).take(n.max(1)).map(|l| l.used).collect();
+        if used.is_empty() {
+            return None;
+        }
+        let mid = {
+            let mut sorted = used.clone();
+            sorted.sort_by(f32::total_cmp);
+            sorted[sorted.len() / 2]
+        };
+        let (mut sum, mut weight, mut w) = (0.0, 0.0, 1.0);
+        for u in &used {
+            // With "every lap" on, the pit and caution laps are meant to count: none left out.
+            if self.any_laps || used.len() < 4 || (u - mid).abs() <= mid * 0.08 {
+                sum += u * w;
+                weight += w;
+            }
+            w *= 0.8;
+        }
+        (weight > 0.0).then(|| sum / weight)
     }
 
     pub fn max(&self, n: usize) -> Option<f32> {
@@ -408,7 +440,7 @@ mod tests {
                 &key,
                 "BMW M4 GT3",
                 "Road America",
-                &FuelLap { used: *used, time: 140.0, valid: true, start: 0.0, end: 0.0, why: "", caution: false, pit: false },
+                &FuelLap { used: *used, time: 140.0, valid: true, start: 0.0, end: 0.0, why: "", caution: false, pit: false, session: 0 },
                 i as i64,
             );
         }
@@ -424,7 +456,7 @@ mod tests {
                 &key,
                 "BMW M4 GT3",
                 "Road America",
-                &FuelLap { used: 2.5, time: 140.0, valid: true, start: 0.0, end: 0.0, why: "", caution: false, pit: false },
+                &FuelLap { used: 2.5, time: 140.0, valid: true, start: 0.0, end: 0.0, why: "", caution: false, pit: false, session: 0 },
                 10 + i,
             );
         }
@@ -519,6 +551,25 @@ mod tests {
     }
 
     #[test]
+    fn the_race_average_leaves_practice_out_and_odd_laps() {
+        let lap = |used: f32, session: u32| FuelLap { used, time: 90.0, valid: true, session, ..Default::default() };
+        let mut f = FuelTracker::default();
+        // Qualifying laps at 2.6, then the race.
+        f.laps.extend([lap(2.6, 0), lap(2.6, 0), lap(2.6, 0)]);
+        f.new_session();
+        f.laps.push_back(lap(2.4, 1));
+        // One race lap: practice still counts.
+        assert!(f.average(5).unwrap() > 2.45);
+        f.laps.push_back(lap(2.4, 1));
+        // Two: the race's own.
+        assert!((f.average(5).unwrap() - 2.4).abs() < 1e-5);
+        // A lap stuck behind a slow car (much less fuel) is left out; the newest count most.
+        f.laps.extend([lap(1.9, 1), lap(2.36, 1), lap(2.32, 1)]);
+        let a = f.average(5).unwrap();
+        assert!(a > 2.33 && a < 2.37, "{a}");
+    }
+
+    #[test]
     fn every_lap_or_clean_laps_only() {
         let lap = |used: f32, why: &'static str| FuelLap {
             used,
@@ -529,14 +580,16 @@ mod tests {
             why,
             caution: why == "caution",
             pit: why == "pit lane",
+            session: 0,
         };
         let mut f = FuelTracker::default();
         f.laps.extend([lap(3.0, ""), lap(2.0, "pit lane"), lap(2.4, "caution"), lap(0.0, "refuelled"), lap(3.2, "")]);
         // Clean laps only: 3.0 and 3.2.
-        assert!((f.average(5).unwrap() - 3.1).abs() < 1e-5);
+        // The newer lap counts more: (3.2 + 3.0 × 0.8) / 1.8.
+        assert!((f.average(5).unwrap() - (3.2 + 3.0 * 0.8) / 1.8).abs() < 1e-5);
         // Every lap: the pit and caution laps too, never the refuelled one.
         f.any_laps = true;
-        assert!((f.average(5).unwrap() - (3.0 + 2.0 + 2.4 + 3.2) / 4.0).abs() < 1e-5);
+        assert!((f.average(5).unwrap() - (3.2 + 2.4 * 0.8 + 2.0 * 0.64 + 3.0 * 0.512) / (1.0 + 0.8 + 0.64 + 0.512)).abs() < 1e-5);
     }
 
     #[test]

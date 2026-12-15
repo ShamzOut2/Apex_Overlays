@@ -2427,7 +2427,7 @@ pub(crate) mod tests {
         e.fuel.any_laps = true;
         for (time, caution) in [(100.0, false), (100.0, false), (150.0, true), (150.0, true)] {
             let why = if caution { "caution" } else { "" };
-            e.fuel.laps.push_back(fuel::FuelLap { used: 2.0, time, valid: !caution, start: 0.0, end: 0.0, why, caution, pit: false });
+            e.fuel.laps.push_back(fuel::FuelLap { used: 2.0, time, valid: !caution, start: 0.0, end: 0.0, why, caution, pit: false, session: 0 });
         }
         assert_eq!(e.fuel.lap_time(5), Some(100.0));
         // A 30-minute race with 1000 s left: planned at 100 s laps, not 160 s.

@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Fixes
+- Fuel: the average per lap ran high in races, so the calculator asked for fuel you did not need (about 0.08 L a lap over, 2 L by the end of one race). Practice and qualifying laps, often driven harder, stayed in the race's average until enough race laps replaced them; now the race uses its own laps from its second clean lap. The newest laps also count most (use drifts down through a stint), and a lap far from the others (stuck in traffic, a spin) is left out. "Average every lap" still counts every lap
+
 ## 2.0.2
 
 ### New features

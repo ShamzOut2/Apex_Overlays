@@ -2142,7 +2142,7 @@ mod tests {
         assert!(r.fuel.is_none());
         // Laps of 1:36 using 2.5 L: 25 laps, (25 + 1 margin) x 2.5 = 65 L, one stop from a 50 L tank.
         for _ in 0..3 {
-            e.fuel.laps.push_back(fuel::FuelLap { used: 2.5, time: 96.0, valid: true, start: 0.0, end: 0.0, why: "", caution: false, pit: false });
+            e.fuel.laps.push_back(fuel::FuelLap { used: 2.5, time: 96.0, valid: true, start: 0.0, end: 0.0, why: "", caution: false, pit: false, session: 0 });
         }
         let r = fuel_out(&e).race.unwrap();
         assert_eq!((r.laps, r.fuel, r.stops, r.start_fuel), (25.0, Some(65.0), Some(1), Some(50.0)));
