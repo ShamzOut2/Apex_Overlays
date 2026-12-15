@@ -856,7 +856,13 @@ impl Engine {
         let league_changed = info.league_id != self.info.league_id;
         // The track's rubber as the game gives it for each session, in the log whenever it
         // changes: what the track state field shows, checked against the game.
-        let rubber = |i: &SessionInfo| i.sessions.iter().map(|s| format!("{} {}: {}", s.num, s.kind, if s.rubber.trim().is_empty() { "-" } else { s.rubber.trim() })).collect::<Vec<_>>().join(", ");
+        let rubber = |i: &SessionInfo| {
+            i.sessions
+                .iter()
+                .map(|s| format!("{} {}: {}", s.num, s.kind, if s.rubber.trim().is_empty() { "-" } else { s.rubber.trim() }))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
         let now = rubber(&info);
         if !info.sessions.is_empty() && now != rubber(&self.info) {
             log::info!("track rubber by session (as the game gives it): {now}");
@@ -1263,7 +1269,7 @@ impl Engine {
         self.weather.update(&self.tel);
         // The player's own car (its path names it), learning where to change up.
         let car = self.info.driver(self.info.player_car_idx.max(0) as usize).map(|d| d.car_path.clone()).unwrap_or_default();
-        self.shift.update(&self.tel, &car);
+        self.shift.update(&self.tel, self.source, &car);
         // Le Mans Ultimate publishes where the cars are: its source builds the outline from that
         // (see source::lmu::map) instead of reckoning it from the player's heading.
         if self.source != "lmu" {

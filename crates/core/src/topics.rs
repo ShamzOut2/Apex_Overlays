@@ -157,7 +157,15 @@ impl Topic {
             Topic::Cars | Topic::Radar => 3,
             Topic::Pit | Topic::Relative | Topic::Safety => 6,
             Topic::Standings | Topic::Battle | Topic::CarSettings | Topic::PitPlan => 12,
-            Topic::Session | Topic::Fuel | Topic::Tyres | Topic::Incidents | Topic::Laptimes | Topic::Energy | Topic::TyreData | Topic::PitRejoin | Topic::Rival => 30,
+            Topic::Session
+            | Topic::Fuel
+            | Topic::Tyres
+            | Topic::Incidents
+            | Topic::Laptimes
+            | Topic::Energy
+            | Topic::TyreData
+            | Topic::PitRejoin
+            | Topic::Rival => 30,
             Topic::Stint => 60,
             t => t.every(),
         }

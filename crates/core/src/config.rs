@@ -45,6 +45,8 @@ pub struct Config {
     pub fuel: FuelConfig,
     /// The pit rejoin overlay's stop time and pit lane loss (until one is measured).
     pub pit_rejoin: PitRejoinConfig,
+    /// The shared engine pull curves for the best change-up point (shiftshare).
+    pub shift_points: ShiftPointsConfig,
     pub tyres: TyreConfig,
     pub battle: BattleConfig,
     pub leagues: Vec<League>,
@@ -196,6 +198,7 @@ impl Default for Config {
             vr: VrConfig::default(),
             fuel: FuelConfig::default(),
             pit_rejoin: PitRejoinConfig::default(),
+            shift_points: ShiftPointsConfig::default(),
             tyres: TyreConfig::default(),
             battle: BattleConfig::default(),
             leagues: vec![],
@@ -583,6 +586,22 @@ pub struct PitRejoinConfig {
     pub share: bool,
     /// Use the shared pool's stop times for cars you have not stopped in yet.
     pub use_shared: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ShiftPointsConfig {
+    /// Send what the app measured of your car's engine (the car and the curve's numbers only)
+    /// to the shared curves, so everyone's shift lights learn the car sooner.
+    pub share: bool,
+    /// Use everyone's curve for the car you are in until your own laps say where to change.
+    pub use_shared: bool,
+}
+
+impl Default for ShiftPointsConfig {
+    fn default() -> Self {
+        Self { share: true, use_shared: true }
+    }
 }
 
 impl Default for PitRejoinConfig {

@@ -1,0 +1,9 @@
+name = "apex-shift-data"
+main = "worker.js"
+compatibility_date = "2025-09-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "apex-shift-data"
+# Set by `wrangler d1 create apex-shift-data` (see README.md).
+database_id = "4d7d72ce-d3a8-4945-a20b-b8e28446758d"

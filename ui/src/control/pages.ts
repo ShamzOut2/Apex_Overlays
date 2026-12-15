@@ -2608,9 +2608,13 @@ const generalPage: Page = {
       startupSplash: cfg.startupSplash ?? true,
       pitShare: cfg.pitRejoin?.share ?? false,
       pitUseShared: cfg.pitRejoin?.useShared ?? true,
+      shiftShare: cfg.shiftPoints?.share ?? true,
+      shiftUseShared: cfg.shiftPoints?.useShared ?? true,
     };
     const SCHEMA: SettingDef[] = [
             { key: 'pitShare', label: 'Share your stop times', type: 'bool', default: false, group: 'Display', help: 'Opt-in. Each stop you make (iRacing) is sent as six numbers: the car, tyres changed, litres added, how long the fuel took, when it started, and how long you stood. Nothing about you, your session or your track: no name, iRacing ID, key or install ID. It lets others time a stop in a car before they have stopped in it' },
+            { key: 'shiftShare', label: 'Share your car’s engine curve', type: 'bool', default: true, group: 'Display', help: 'What the app measures at full throttle of how hard your car pulls at each rpm is sent with the game and the car, nothing else: no name, iRacing ID, key, install ID, session or track. Everyone’s readings for a car make one curve, so the shift lights know where to change up in a car before you have driven every gear flat out. iRacing’s and Le Mans Ultimate’s cars are kept apart' },
+            { key: 'shiftUseShared', label: 'Use shared engine curves', type: 'bool', default: true, group: 'Display', help: 'Until your own laps say where to change up in each gear, the shift lights use everyone’s curve for the car with your gearing. Only the game and the car are sent to get it' },
             { key: 'pitUseShared', label: 'Use shared stop times', type: 'bool', default: true, group: 'Display', help: 'Stop times from other drivers’ shared stops, for a car you have not stopped in yet (your own stops always come first). Only the car’s ID is sent to get them' },
             { key: 'units', label: 'Units', type: 'select', default: 'auto', options: [['auto', 'Same as the game'], ['metric', 'Metric'], ['imperial', 'Imperial']], group: 'Display' },
             {
@@ -2701,6 +2705,11 @@ const generalPage: Page = {
         document.body.classList.toggle('no-motion', v === false);
       }
       if (k === 'lmuPrivateQualifying') cfg.lmuPrivateQualifying = v as boolean;
+      if (k === 'shiftShare' || k === 'shiftUseShared') {
+        cfg.shiftPoints ??= { share: true, useShared: true };
+        if (k === 'shiftShare') cfg.shiftPoints.share = v as boolean;
+        else cfg.shiftPoints.useShared = v as boolean;
+      }
       if (k === 'pitShare' || k === 'pitUseShared') {
         cfg.pitRejoin ??= { stopSeconds: 0, laneSeconds: 25, share: false, useShared: true };
         if (k === 'pitShare') cfg.pitRejoin.share = v as boolean;
@@ -2978,6 +2987,7 @@ const generalPage: Page = {
       fold: false,
     });
     section('Racing data', 'pitdata', 'Pit stop times', [settingRow('pitShare'), settingRow('pitUseShared')]);
+    section('Racing data', 'shiftdata', 'Shift points', [settingRow('shiftShare'), settingRow('shiftUseShared')]);
     section('Racing data', 'game', 'Game', [gameRow()], cardBody(gameCard(), (x) => x.classList.contains('form')));
     section('Racing data', 'corners', 'Track map & corners', [], cardBody(cornersCard(rerender)));
 

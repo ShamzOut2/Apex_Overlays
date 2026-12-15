@@ -687,6 +687,7 @@ export interface Config {
   fuel: { avgLaps: number; marginLaps: number; includeCautionLaps: boolean; includePitLaps: boolean; anyLaps: boolean; raceMinutes: number; raceLaps: number };
   /** Pit rejoin: your stop (0 = from the stops seen) and the pit lane time until measured. */
   pitRejoin?: { stopSeconds: number; laneSeconds: number; share: boolean; useShared: boolean };
+  shiftPoints?: { share: boolean; useShared: boolean };
   tyres: { wetThreshold: number; dryThreshold: number; useField: boolean; useCrossover: boolean; crossoverMargin: number };
   battle: { maxGap: number };
   leagues: League[];
