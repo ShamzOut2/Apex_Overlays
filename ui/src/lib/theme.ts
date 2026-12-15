@@ -89,7 +89,16 @@ export const THEME: SettingDef[] = [
     group: 'Transparency',
     help: 'Every overlay’s background as frosted glass: a milky veil with a fine grain and a light edge. Its see-through-ness is the background opacity above',
   },
-  { key: 'frost', when: (v) => v.frosted === true, label: 'Frost', type: 'number', default: 50, min: 0, max: 100, unit: '%', group: 'Transparency', help: 'How milky and grainy the glass is' },
+  { key: 'frost', when: (v) => v.frosted === true, label: 'Frost', type: 'number', default: 50, min: 0, max: 100, unit: '%', group: 'Transparency', help: 'How milky the glass is (and how much it blurs)' },
+  {
+    key: 'frostBlur',
+    when: (v) => v.frosted === true,
+    label: 'Blur the game behind the overlays',
+    type: 'bool',
+    default: true,
+    group: 'Transparency',
+    help: 'Windows blurs what is behind each overlay’s window, on your screen (not in OBS, where nothing is behind a browser source). Off if it costs your PC too much',
+  },
   { key: 'overlayOpacity', label: 'Overlay opacity (all overlays)', type: 'number', default: 100, min: 10, max: 100, unit: '%', group: 'Transparency' },
   { key: 'radius', label: 'Corner radius', type: 'number', default: 6, min: 0, max: 24, unit: 'px', group: 'Shape' },
   { key: 'rowAlt', label: 'Alternate row shading', type: 'number', default: 4, min: 0, max: 30, unit: '%', group: 'Shape' },
@@ -347,7 +356,8 @@ export function applyTheme(stored: Values | undefined, el: HTMLElement, override
   }
   s.setProperty('--radius', `${t.radius}px`);
   // Shading and outlines derive from the text colour so light themes work too.
-  s.setProperty('--row-alt', rgba(text, (t.rowAlt as number) / 100));
+  // Frosted glass: the rows all one, the glass showing through evenly.
+  s.setProperty('--row-alt', t.frosted === true ? 'transparent' : rgba(text, (t.rowAlt as number) / 100));
   s.setProperty('--subtle', rgba(text, 0.06));
   s.setProperty('--track', rgba(text, 0.1));
   s.setProperty('--row-pad', `${t.rowPadding}em`);
@@ -384,7 +394,7 @@ function frostGlass(s: CSSStyleDeclaration, t: Values, bgOpacity: number) {
   const veil = (a: number) => (light ? `rgba(255,255,255,${(a * k * 1.4).toFixed(3)})` : `rgba(255,255,255,${(a * k).toFixed(3)})`);
   s.setProperty(
     '--frost-image',
-    `linear-gradient(180deg, ${veil(0.09 + 0.15 * f)}, ${veil(0.06 + 0.11 * f)} 45%, ${veil(0.05 + 0.09 * f)}), ${grain((0.08 + 0.22 * f) * k)}`,
+    `linear-gradient(180deg, ${veil(0.09 + 0.15 * f)}, ${veil(0.06 + 0.11 * f)} 45%, ${veil(0.05 + 0.09 * f)}), ${grain((0.03 + 0.09 * f) * k)}`,
   );
   s.setProperty('--frost-edge', `inset 0 1px 0 rgba(255,255,255,${(0.08 + 0.14 * f) * k}), inset 0 0 0 1px rgba(255,255,255,${(0.04 + 0.08 * f) * k})`);
   s.setProperty('--frost-filter', `blur(${Math.round(6 + 18 * f)}px) saturate(1.3)`);
