@@ -64,6 +64,10 @@ export interface Session {
   leagueId: number;
   official: boolean;
   subsessionId: number;
+  /** Garage 61, for the car and track now: your best, your optimal lap, your teams' best. */
+  g61Best?: number | null;
+  g61Optimal?: number | null;
+  g61Team?: number | null;
 }
 
 export interface Player {
@@ -128,6 +132,8 @@ export interface Cars {
   sectorTimes: SectorTimes;
   /** Where a car caused a yellow, or was given the meatball (`repair`), until it clears. */
   flags?: FlagMark[];
+  /** Where the Garage 61 reference lap is at your lap's time (ghost car), lap fraction. */
+  ghost?: number;
 }
 
 export interface FlagMark {
@@ -152,6 +158,8 @@ export interface SectorTimes {
   sessionBest?: (number | null)[];
   allTimeBest?: (number | null)[];
   fastest?: (number | null)[];
+  /** The Garage 61 reference lap's sector times. */
+  garage61?: (number | null)[];
 }
 
 export interface Driver {
@@ -311,7 +319,7 @@ export interface Fuel {
   history: number[];
   /** What this car used at this track in earlier sessions. */
   expected: { car: string; track: string; perLap: number; max: number; lapTime: number; laps: number; updated: number } | null;
-  estimateFrom: 'session' | 'history' | 'none';
+  estimateFrom: 'session' | 'history' | 'garage61' | 'none';
   /** The race ahead, before it starts (practice, qualifying, the grid): its laps (exact when
    *  set by laps, else from its time and your lap time), fuel for all of it with your margin,
    *  stops starting with a full tank, and what to start with. */
@@ -440,6 +448,33 @@ export interface G61Reference {
   source: string;
   /** Seconds into the lap at equal steps of lap distance (first = start, last = finish). */
   times: number[];
+  /** Garage 61 laps: what the driver did at the same steps (lists empty when not in its telemetry). */
+  trace?: { speed: number[]; throttle: number[]; brake: number[]; gear: number[] };
+  /** Where the Garage 61 lap braked and got back on the throttle (lap fraction). */
+  markers?: { pct: number; kind: 'brake' | 'throttle' }[];
+}
+
+export interface G61Setup {
+  team: string;
+  teamName: string;
+  packId: string;
+  pack: string;
+  item: string;
+  name: string;
+  comments: string;
+  thisTrack: boolean;
+  installed: boolean;
+}
+
+export interface G61Stats {
+  laps: number;
+  cleanLaps: number;
+  hours: number;
+  events: number;
+  days: number;
+  hereLaps: number;
+  hereCleanLaps: number;
+  hereHours: number;
 }
 
 export interface Garage61 {
@@ -461,6 +496,21 @@ export interface Garage61 {
   referenceNotes: Record<string, string>;
   /** Fastest lap you can see on Garage 61, telemetry or not. */
   worldBest: G61Lap | null;
+  /** Your optimal lap here on Garage 61 (best sectors of your laps put together). */
+  optimal?: number | null;
+  bestSectors?: number[];
+  /** Fuel per lap on your clean laps here (median), and from how many laps. */
+  fuelPerLap?: number | null;
+  fuelLaps?: number;
+  /** Your driving on Garage 61 over the last 12 months. */
+  stats?: G61Stats | null;
+  /** Your analyses with laps in this car here, newest first. */
+  analyses?: { id: string; laps: G61Lap[] }[];
+  /** Your teams' data pack setups for this car. */
+  setups?: G61Setup[];
+  setupsNote?: string;
+  analysesNote?: string;
+  permissions?: string[];
 }
 
 /** Your own reference laps, recorded by the app (`delta` topic). */
@@ -711,9 +761,11 @@ export interface Config {
     includeTeam: boolean;
     refreshMinutes: number;
     period: string;
-    reference: 'personal' | 'team' | 'off';
+    reference: 'personal' | 'team' | 'analysis' | 'off';
     matchConditions: boolean;
     tempRange: number;
+    /** Put the teams' data pack setups for the car into iRacing's setups folder when found. */
+    autoSetups?: boolean;
   };
   savedThemes: SavedTheme[];
   trackCorners: Record<string, Corner[]>;
@@ -1087,7 +1139,9 @@ export interface CornerTimes {
   valid: boolean;
   by: 'corners' | 'sectors' | 'lap' | '';
   segments: { number: number; last: number; name: string }[];
-  vs: { source: 'session' | 'allTime'; lapTime: number; delta: number; deltas: number[] }[];
+  vs: { source: 'session' | 'allTime' | 'garage61'; lapTime: number; delta: number; deltas: number[] }[];
+  /** The Garage 61 reference lap per segment: its lowest speed (m/s) and gear there. */
+  reference?: { minSpeed: number | null; gear: number | null }[];
 }
 
 /** Your next pit stop as set in iRacing's black box. */

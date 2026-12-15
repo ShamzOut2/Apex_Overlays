@@ -299,7 +299,13 @@ impl LapRecorder {
                 let _ = std::fs::write(f, json);
             }
         }
-        let r = |source: &str| Reference { driver: driver.to_string(), lap_time: lap_time as f64, source: source.into(), times: times.clone(), ..Default::default() };
+        let r = |source: &str| Reference {
+            driver: driver.to_string(),
+            lap_time: lap_time as f64,
+            source: source.into(),
+            times: times.clone(),
+            ..Default::default()
+        };
         let lap = lap_time as f64;
         if self.session.as_ref().is_some_and(|s| lap < s.lap_time) {
             self.improved_n += 1;

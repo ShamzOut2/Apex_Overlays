@@ -7,6 +7,8 @@ import * as f from '../lib/format';
 import type { OverlayDef } from '../lib/overlay';
 import type { CornerTimes, Status } from '../lib/types';
 
+const VS_NAME: Record<string, string> = { session: 'your best', allTime: 'your best ever', garage61: 'Garage 61' };
+
 /** Shown while placing the overlay. */
 const SAMPLE: CornerTimes = {
   lapTime: 102.614,
@@ -51,9 +53,18 @@ export const cornerTimes: OverlayDef = {
       options: [
         ['session', 'Your best lap this session'],
         ['allTime', 'Your best lap ever (this car and track)'],
+        ['garage61', 'The Garage 61 reference lap'],
       ],
       group: 'What to show',
-      help: 'Your best as it stood before the lap: a new best shows what made it quicker',
+      help: 'Your best as it stood before the lap: a new best shows what made it quicker. The Garage 61 lap is the one set in Settings → Garage 61 (Lap to compare with live)',
+    },
+    {
+      key: 'g61Corner',
+      label: 'Garage 61 reference: gear and lowest speed per corner',
+      type: 'bool',
+      default: false,
+      group: 'What to show',
+      help: 'Under each corner: the gear the Garage 61 reference lap used at its slowest point, and that speed',
     },
     {
       key: 'show',
@@ -130,11 +141,12 @@ export const cornerTimes: OverlayDef = {
         text(note, '');
         return;
       }
-      const k = JSON.stringify([d.lapTime, vs.source, vs.deltas]);
+      const refs = s.g61Corner ? (d.reference ?? []) : [];
+      const k = JSON.stringify([d.lapTime, vs.source, vs.deltas, refs]);
       if (k === key) return;
       key = k;
       text(lap, f.lapTime(d.lapTime as number));
-      text(gap, `${signed(vs.delta)} vs ${vs.source === 'allTime' ? 'your best ever' : 'your best'}`);
+      text(gap, `${signed(vs.delta)} vs ${VS_NAME[vs.source] ?? 'your best'}`);
       toggle(gap, 'loss', vs.delta > tol);
       toggle(gap, 'gain', vs.delta < -tol);
       text(note, d.valid ? '' : 'off track / pit lane');
@@ -152,6 +164,11 @@ export const cornerTimes: OverlayDef = {
           const bar = h('div', 'ct-bar');
           bar.style.setProperty('--w', `${Math.round((Math.abs(v) / most) * 100)}%`);
           c.append(h('span', 'ct-label', label(d.segments[i])), h('span', 'ct-val', signed(v)), bar);
+          const r = refs[i];
+          if (r?.minSpeed != null) {
+            const sp = Math.round(f.speed(r.minSpeed, ctx.units));
+            c.append(h('span', 'ct-ref', `${r.gear != null ? `G${r.gear} · ` : ''}${sp} ${f.speedUnit(ctx.units)}`));
+          }
           return c;
         }),
       );

@@ -616,11 +616,7 @@ pub fn my_laps_summary(laps: &[Value]) -> (Option<f64>, Vec<f64>, Option<f64>, u
         .filter(|l| !["pitIn", "pitOut", "pitlane", "incomplete", "missing", "offtrack"].iter().any(|k| flag(l, k)))
         .collect();
     let sectors = |l: &Value| -> Option<Vec<f64>> {
-        l.get("sectors")?
-            .as_array()?
-            .iter()
-            .map(|s| if flag(s, "incomplete") { None } else { s.get("sectorTime")?.as_f64().filter(|t| *t > 0.0) })
-            .collect()
+        l.get("sectors")?.as_array()?.iter().map(|s| if flag(s, "incomplete") { None } else { s.get("sectorTime")?.as_f64().filter(|t| *t > 0.0) }).collect()
     };
     let all: Vec<Vec<f64>> = clean.iter().filter_map(|l| sectors(l)).filter(|v| !v.is_empty()).collect();
     // The usual number of sectors (a lap can have one missing).
@@ -632,7 +628,8 @@ pub fn my_laps_summary(laps: &[Value]) -> (Option<f64>, Vec<f64>, Option<f64>, u
         best.iter_mut().zip(v).for_each(|(b, t)| *b = b.min(*t));
     }
     let r3 = |v: f64| (v * 1000.0).round() / 1000.0;
-    let (optimal, best) = if n > 0 && best.iter().all(|t| t.is_finite()) { (Some(r3(best.iter().sum())), best.into_iter().map(r3).collect()) } else { (None, vec![]) };
+    let (optimal, best) =
+        if n > 0 && best.iter().all(|t| t.is_finite()) { (Some(r3(best.iter().sum())), best.into_iter().map(r3).collect()) } else { (None, vec![]) };
     let mut fuel: Vec<f64> = clean
         .iter()
         .filter(|l| l.get("fuelAdded").and_then(|v| v.as_f64()).unwrap_or(0.0) <= 0.0)
@@ -705,7 +702,8 @@ fn analyses(client: &mut Client, car: i64, track: i64, slug: &str) -> Result<Vec
         }
         if !client.analysis_laps.contains_key(&id) {
             let d = client.get(&format!("/analyses/{id}"), &[])?;
-            let laps = d.get("laps").and_then(|l| l.as_array()).map(|a| a.iter().map(|v| id_str(Some(v))).filter(|s| !s.is_empty()).collect()).unwrap_or_default();
+            let laps =
+                d.get("laps").and_then(|l| l.as_array()).map(|a| a.iter().map(|v| id_str(Some(v))).filter(|s| !s.is_empty()).collect()).unwrap_or_default();
             client.analysis_laps.insert(id.clone(), laps);
         }
         let mut laps = vec![];
@@ -848,7 +846,8 @@ fn fetch(client: &mut Client, combo: &Combo, cfg: &Garage61Config, refs: &BTreeS
         client.tracks = Some(Client::items(client.get("/tracks", &[])?));
     }
     let me = client.me.clone().unwrap_or_default();
-    let perms: Vec<String> = me.get("apiPermissions").and_then(|p| p.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+    let perms: Vec<String> =
+        me.get("apiPermissions").and_then(|p| p.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
     // A token without a permission list (older ones) is let try everything.
     let may = |p: &str| perms.is_empty() || perms.iter().any(|x| x == p);
     if !perms.is_empty() && !perms.iter().any(|p| p.contains("driving")) {
@@ -910,10 +909,22 @@ fn fetch(client: &mut Client, combo: &Combo, cfg: &Garage61Config, refs: &BTreeS
         st.leaderboard = vec![pb.clone()];
     }
 
-    // Reference lap for the live delta: the team's best falls back to yours when its
-    // telemetry is not shared.
+    // Your analyses (before the reference lap: it can be one of their laps).
+    if may("analyses") {
+        match analyses(client, car, track, &slug) {
+            Ok(a) => st.analyses = a,
+            Err(e) => st.analyses_note = e,
+        }
+    } else {
+        st.analyses_note = "Apex Overlays may not read your analyses: connect Garage 61 again to allow it".into();
+    }
+
+    // Reference lap for the live delta: the team's best (or an analysis lap) falls back to
+    // yours when its telemetry is not shared.
+    let analysis_lap = st.analyses.first().and_then(|a| a.laps.iter().find(|l| l.telemetry)).cloned();
     let wanted: Vec<(&LapInfo, &str)> = match cfg.reference.as_str() {
         "off" => vec![],
+        "analysis" => analysis_lap.iter().map(|l| (l, "analysis")).chain(st.personal_best.iter().map(|l| (l, "personal"))).collect(),
         "team" => st.team_best.iter().map(|l| (l, "team")).chain(st.personal_best.iter().map(|l| (l, "personal"))).collect(),
         _ => st.personal_best.iter().map(|l| (l, "personal")).collect(),
     };
@@ -958,14 +969,6 @@ fn fetch(client: &mut Client, combo: &Combo, cfg: &Garage61Config, refs: &BTreeS
     }
     st.stats = client.stats.as_ref().map(|(_, rows)| stats_of(rows, car, track));
 
-    if may("analyses") {
-        match analyses(client, car, track, &slug) {
-            Ok(a) => st.analyses = a,
-            Err(e) => st.analyses_note = e,
-        }
-    } else {
-        st.analyses_note = "Apex Overlays may not read your analyses: connect Garage 61 again to allow it".into();
-    }
     if may("team_datapacks_read") {
         if st.teams.is_empty() {
             st.setups_note = "You are not in a Garage 61 team".into();
@@ -1075,6 +1078,8 @@ pub struct Live {
     pub personal_best: Option<f64>,
     pub optimal: Option<f64>,
     pub team_best: Option<f64>,
+    /// Your laps in this car here on Garage 61 (last 12 months).
+    pub here_laps: Option<u64>,
 }
 
 impl Live {
@@ -1087,6 +1092,7 @@ impl Live {
             personal_best: st.personal_best.as_ref().map(|l| l.lap_time),
             optimal: st.optimal,
             team_best: st.team_best.as_ref().map(|l| l.lap_time),
+            here_laps: st.stats.as_ref().map(|s| s.here_laps),
         }
     }
 }

@@ -471,6 +471,10 @@ pub struct SessionOut<'a> {
     pub league_id: i64,
     pub official: bool,
     pub subsession_id: i64,
+    /// Garage 61, for the car and track now: your best, your optimal lap and your teams' best.
+    pub g61_best: Option<f32>,
+    pub g61_optimal: Option<f32>,
+    pub g61_team: Option<f32>,
 }
 
 /// Timed sessions: the laps left at your pace (time left over your lap time), and the lap the
@@ -592,6 +596,9 @@ pub fn session(e: &Engine) -> SessionOut<'_> {
         league_id: e.info.league_id,
         official: e.info.official,
         subsession_id: e.info.subsession_id,
+        g61_best: e.g61().and_then(|g| g.personal_best).map(|v| r3(v as f32)),
+        g61_optimal: e.g61().and_then(|g| g.optimal).map(|v| r3(v as f32)),
+        g61_team: e.g61().and_then(|g| g.team_best).map(|v| r3(v as f32)),
     }
 }
 
@@ -767,6 +774,9 @@ pub struct CarsOut<'a> {
     pub sector_times: SectorTimesOut<'a>,
     /// Where a car has caused a yellow, or was given the meatball, until it clears.
     pub flags: Vec<FlagMark>,
+    /// Where the Garage 61 reference lap is at your lap's time (the ghost car), lap fraction.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ghost: Option<f32>,
 }
 
 /// A flag on the track map: the car (`i`), where it happened (`p`, lap fraction), and
@@ -875,6 +885,12 @@ pub fn cars(e: &Engine) -> CarsOut<'_> {
                 y.into_iter().chain(m)
             })
             .collect(),
+        ghost: e
+            .g61()
+            .and_then(|g| g.reference.as_ref())
+            .filter(|r| r.times.len() > 2 && me == usize::try_from(t.player_idx).ok())
+            .zip(e.laps.lap_clock(t).filter(|c| *c > 0.0))
+            .map(|(r, clock)| round(ref_pct(&r.times, clock), 4)),
     }
 }
 
@@ -1807,7 +1823,13 @@ mod tests {
                 x * 100.0 - ((x - 0.2) / 0.3).clamp(0.0, 1.0)
             })
             .collect();
-        let r = |times: Vec<f32>, lap: f64| crate::garage61::Reference { driver: "Me".into(), lap_time: lap, source: "session".into(), times, ..Default::default() };
+        let r = |times: Vec<f32>, lap: f64| crate::garage61::Reference {
+            driver: "Me".into(),
+            lap_time: lap,
+            source: "session".into(),
+            times,
+            ..Default::default()
+        };
         e.laps.last = Some(crate::engine::laps::LastLap { lap_time: 100.0, valid: true, times: mine, session: Some(r(best, 99.0)), all_time: None });
         e.corners = vec![
             crate::config::Corner { name: "Turn one".into(), number: 1, last: 0, start: 0.2, end: 0.25 },
@@ -3107,6 +3129,7 @@ fn external_more(e: &Engine) -> serde_json::Value {
         "Garage61.PersonalBest": g61.and_then(|g| g.personal_best).map(|v| r3(v as f32)),
         "Garage61.Optimal": g61.and_then(|g| g.optimal).map(|v| r3(v as f32)),
         "Garage61.TeamBest": g61.and_then(|g| g.team_best).map(|v| r3(v as f32)),
+        "Garage61.HereLaps": g61.and_then(|g| g.here_laps),
         "Lap.Current": r3(t.lap_current_time),
         "Lap.Stint": stint,
         "Session.Type": s.session_type,

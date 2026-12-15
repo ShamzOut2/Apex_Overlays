@@ -902,6 +902,7 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ct-column .ct-cell { justify-content: space-between; }
 .ct-label { font-size: 0.8em; font-weight: 700; color: var(--dim); }
 .ct-val { font-weight: 800; font-variant-numeric: tabular-nums; }
+.ct-ref { font-size: 0.72em; font-weight: 600; color: var(--dim); font-variant-numeric: tabular-nums; }
 .ct-cell.gain .ct-val { color: var(--ct-gain); }
 .ct-cell.loss .ct-val { color: var(--ct-loss); }
 .ct-bar { position: absolute; left: 0; bottom: 0; height: 2px; width: var(--w, 0%); background: currentColor; opacity: 0.8; }

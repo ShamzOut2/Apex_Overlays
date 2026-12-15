@@ -828,3 +828,8 @@ button.primary.lb-save.done, button.primary.lb-save.done:hover { background: #2f
 .cpu-badge.cpu-low { color: var(--good); }
 .cpu-badge.cpu-moderate { color: #e0a63a; }
 .cpu-badge.cpu-high { color: var(--bad); }
+
+/* Garage 61 team setups */
+.g61-setups { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.g61-setup { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
+.g61-setup button { flex: none; }

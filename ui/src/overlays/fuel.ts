@@ -335,7 +335,7 @@ export const fuel: OverlayDef = {
             const add = d.fuelToAdd != null && d.fuelToAdd > 0 ? d.fuelToAdd : -atFinish;
             msg = `${d.stops != null && d.stops > 1 ? `${d.stops} STOPS` : 'PIT'} · ADD ${vol(add, 1)}`;
           } else if (state === 'short') msg = 'LOW FUEL';
-          else msg = d.estimateFrom === 'history' ? 'FROM EARLIER SESSIONS' : `${d.lapsSampled} LAPS SAMPLED`;
+          else msg = d.estimateFrom === 'history' ? 'FROM EARLIER SESSIONS' : d.estimateFrom === 'garage61' ? 'FROM GARAGE 61' : `${d.lapsSampled} LAPS SAMPLED`;
           text(pill, msg);
           toggle(pill, 'neutral', state === 'none');
           pill.title = state === 'short' && d.fuelToAdd != null ? 'Includes your safety margin (Strategy → Fuel)' : '';
@@ -343,10 +343,14 @@ export const fuel: OverlayDef = {
         if (tank) text(tank.v, f.fuel(d.level, u()).toFixed(1));
 
         const set = (cells: Record<string, ReturnType<typeof stat>>, k: string, v: string) => cells[k] && text(cells[k].v, v);
-        set(stats, 'perLapAvg', perLap == null ? '–' : `${vol(perLap)}${d.estimateFrom === 'history' ? '*' : ''}`);
+        set(stats, 'perLapAvg', perLap == null ? '–' : `${vol(perLap)}${d.estimateFrom === 'history' || d.estimateFrom === 'garage61' ? '*' : ''}`);
         if (stats.perLapAvg)
           stats.perLapAvg.el.title =
-            d.estimateFrom === 'history' ? 'From your earlier sessions here until you have a clean lap' : `Average of your last ${Math.min(d.avgLaps, d.lapsSampled)} ${d.anyLaps ? '' : 'clean '}laps (set to ${d.avgLaps})`;
+            d.estimateFrom === 'history'
+              ? 'From your earlier sessions here until you have a clean lap'
+              : d.estimateFrom === 'garage61'
+                ? 'From your clean laps here on Garage 61 until you have a clean lap'
+                : `Average of your last ${Math.min(d.avgLaps, d.lapsSampled)} ${d.anyLaps ? '' : 'clean '}laps (set to ${d.avgLaps})`;
         set(stats, 'lapsRemaining', laps(toGo));
         set(stats, 'atFinish', atFinish == null ? '–' : signed(atFinish, true));
 
