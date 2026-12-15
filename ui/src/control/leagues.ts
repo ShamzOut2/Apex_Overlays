@@ -3,6 +3,7 @@
 // from the session you are in, started blank, or imported (Apex Overlays or Apex
 // Commentator files). Applied live to every overlay.
 
+import { classBadge } from '../lib/classBadges';
 import { h } from '../lib/dom';
 import type { ClassRules, DriverOverride, League, LeagueClass, PointsConfig } from '../lib/types';
 import { flagEmoji } from '../overlays/common';
@@ -304,19 +305,32 @@ function classCard(l: League, c: LeagueClass, i: number, rerender: () => void) {
   c.rules.iracingClassNames ??= [];
   const el = h('div', 'lb-class');
   el.style.setProperty('--class', c.color);
-  const bar = h('div', 'lb-class-bar', c.name || 'Unnamed class');
+  const bar = h('div', 'lb-class-bar');
+  const barName = h('span', '', c.name || 'Unnamed class');
+  // Its badge, as the overlays show it (one made from its name when there is none of its own).
+  const badge = h('img', 'lb-class-badge') as HTMLImageElement;
+  badge.alt = '';
+  const drawBadge = () => {
+    const url = c.name.trim() ? classBadge(c.name, `lg${c.id}`, c.color, [], 'match', drawBadge) : null;
+    badge.hidden = !url;
+    if (url && badge.getAttribute('src') !== url) badge.src = url;
+  };
+  bar.append(badge, barName);
+  drawBadge();
   const row = h('div', 'lb-class-row');
   const name = h('input') as HTMLInputElement;
   name.value = c.name;
   name.placeholder = 'Class name';
   name.oninput = () => {
     c.name = name.value;
-    bar.textContent = c.name || 'Unnamed class';
+    barName.textContent = c.name || 'Unnamed class';
+    drawBadge();
     save();
   };
   const colour = colourInput(c.color, (hex) => {
     c.color = hex;
     el.style.setProperty('--class', hex);
+    drawBadge();
     save();
   }, { title: 'Class colour' });
   const ir = listInput(c.rules.iracingClassNames, 'text', 'e.g. GT3, LMP2', (v) => {

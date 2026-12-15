@@ -1,6 +1,8 @@
 // Class badges (GT3, LMP2, TCR, ...): one SVG template per class, coloured to match the
 // class colour iRacing (or the league) gives the class. Templates and the badge palette
-// live in /assets/classes/badges.json, fetched once when first needed.
+// live in /assets/classes/badges.json, fetched once when first needed. A class with none of
+// its own gets one made from its name in the same style (the letters, Poppins Bold as the
+// badges have them, from /assets/classes/glyphs.json).
 
 import { rgb } from './theme';
 
@@ -10,16 +12,32 @@ interface BadgeData {
   badges: Record<string, string>;
 }
 
+interface Glyphs {
+  height: number;
+  baseline: number;
+  margin: number;
+  spacing: number;
+  stroke: number;
+  slant: number;
+  glyphs: Record<string, { d: string; adv: number; x0: number | null; x1: number | null }>;
+}
+
 let data: BadgeData | null = null;
+let glyphs: Glyphs | null = null;
 let loading: Promise<void> | null = null;
 const waiting = new Set<() => void>();
 
 function load(onReady: () => void) {
   waiting.add(onReady);
-  loading ??= fetch('/assets/classes/badges.json')
-    .then((r) => r.json())
-    .then((d: BadgeData) => {
+  loading ??= Promise.all([
+    fetch('/assets/classes/badges.json').then((r) => r.json() as Promise<BadgeData>),
+    fetch('/assets/classes/glyphs.json')
+      .then((r) => r.json() as Promise<Glyphs>)
+      .catch(() => null),
+  ])
+    .then(([d, g]) => {
       data = d;
+      glyphs = g;
       waiting.forEach((f) => f());
       waiting.clear();
     })
@@ -92,8 +110,9 @@ const RULES: [RegExp, string][] = [
 
 /**
  * The badge for a class, from its name (exact, then word by word) or keywords in it and its cars.
- * League classes (ids starting "lg") are named by the league, so only their name is used: a
- * "Division 1" of GT3 cars is not shown as GT3.
+ * League classes (ids starting "lg") are named by the league: one of the badges only when the
+ * name is just that badge ("Pro-Am"); any other name gets a badge made from it (`makeBadge`),
+ * so "Silver Cup" reads Silver Cup, not CUP, and a "Division 1" of GT3 cars is not shown as GT3.
  */
 export function badgeFor(className: string, cars: string[] = [], classId = ''): string | null {
   if (!data) return null;
@@ -101,6 +120,7 @@ export function badgeFor(className: string, cars: string[] = [], classId = ''): 
   const n = norm(className);
   const exact = ids.find((id) => norm(id) === n);
   if (exact) return exact;
+  if (classId.startsWith('lg') && glyphs) return null;
   const rule = (hay: string) => RULES.find(([re, id]) => re.test(hay.toLowerCase()) && ids.includes(id))?.[1] ?? null;
   const byName = rule(className);
   if (byName) return byName;
@@ -160,6 +180,51 @@ export function nearestBadgeColor(classColor: string): string {
   return best;
 }
 
+/** Made badges: the class name (in capitals) → its SVG template ({bg}, {fg}), null when its
+ *  letters cannot be drawn. */
+const made = new Map<string, string | null>();
+
+/**
+ * A badge for `name` in the style of the others: its letters (capitals) in Poppins Bold on a
+ * slanted plate, as long as the name needs. Letters the badges have no shape for are left out;
+ * null when none are left.
+ */
+export function makeBadge(name: string): string | null {
+  const text = name.trim().replace(/\s+/g, ' ').toUpperCase();
+  if (!glyphs || !text) return null;
+  const cached = made.get(text);
+  if (cached !== undefined) return cached;
+  const g = glyphs;
+  const parts: string[] = [];
+  let x = 0;
+  let lo = Infinity;
+  let hi = -Infinity;
+  let drawn = 0;
+  for (const ch of text) {
+    const gl = g.glyphs[ch];
+    if (!gl) continue;
+    if (gl.x0 != null && gl.x1 != null && gl.d) {
+      parts.push(`<path transform="translate(${x.toFixed(2)},0)" d="${gl.d}"/>`);
+      lo = Math.min(lo, x + gl.x0);
+      hi = Math.max(hi, x + gl.x1);
+      drawn++;
+    }
+    x += gl.adv + g.spacing;
+  }
+  if (!drawn) {
+    made.set(text, null);
+    return null;
+  }
+  const w = hi - lo + 2 * g.margin;
+  const f = (v: number) => v.toFixed(2);
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f(w)} ${f(g.height)}" width="${Math.round(w)}" height="${g.height}">` +
+    `<polygon points="${f(g.slant)},0 ${f(w)},0 ${f(w - g.slant)},${f(g.height)} 0,${f(g.height)}" fill="{bg}"/>` +
+    `<g transform="translate(${f(g.margin - lo)},${f(g.baseline)})" fill="{fg}" stroke="{fg}" stroke-width="${g.stroke}" stroke-linejoin="round">${parts.join('')}</g></svg>`;
+  made.set(text, svg);
+  return svg;
+}
+
 const urls = new Map<string, string>();
 
 /**
@@ -173,7 +238,9 @@ export function classBadge(className: string, classId: string, classColor: strin
     return null;
   }
   const id = badgeFor(className, cars, classId);
-  if (!id) return null;
+  // None of its own: one made from its name.
+  const template = id ? data.badges[id] : makeBadge(className);
+  if (!template) return null;
   let bg: string;
   let fg: string;
   if (colorMode === 'exact' && rgb(classColor)) {
@@ -184,10 +251,10 @@ export function classBadge(className: string, classId: string, classColor: strin
     const p = data.palette[colorMode] ?? data.palette[nearestBadgeColor(classColor)] ?? data.palette.white;
     ({ bg, fg } = p);
   }
-  const key = `${id}|${bg}|${fg}`;
+  const key = `${id ?? `made:${className.trim().toUpperCase()}`}|${bg}|${fg}`;
   let url = urls.get(key);
   if (!url) {
-    const svg = data.badges[id].replaceAll('{bg}', bg).replaceAll('{fg}', fg);
+    const svg = template.replaceAll('{bg}', bg).replaceAll('{fg}', fg);
     url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     urls.set(key, url);
   }
