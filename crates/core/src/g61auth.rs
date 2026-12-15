@@ -13,8 +13,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 /// The Apex Overlays application's client id on Garage 61 (garage61.net → Developer → My
-/// applications): not a secret. Empty until the application is registered and approved.
-pub const CLIENT_ID: &str = "";
+/// applications): not a secret.
+pub const CLIENT_ID: &str = "01M9WQBTZXXADGJWTGMV4YF662";
 pub const AUTH_URL: &str = "https://garage61.net/app/account/oauth";
 pub const TOKEN_URL: &str = "https://garage61.net/api/oauth/token";
 /// What is asked for: driving data (laps and their telemetry), as the integration uses.
