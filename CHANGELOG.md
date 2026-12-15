@@ -5,7 +5,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 (plus `### Performance` or `### Removed` when needed).
 - Overlay update rate (Settings → General → Performance), each mode tuned by measuring it: Light now also slows the pit lane, radar, car settings, tyres, fuel, session and other slow numbers, and halves again the overlays' own slower rates (data box, weather, delta, Garage 61); Every tick keeps driving aids and the map at 60 a second but the standings, relative, battle and safety tables at 30, where a full table redraw 60 times a second cost about three times as much and showed nothing more
 
-## Unreleased
+## 1.9.8
 
 ### New features
 - Garage 61: Connect Garage 61 (Settings → Garage 61): sign in on garage61.net and allow Apex Overlays, no token to make; the app renews the sign-in itself. Your password never reaches the app. A personal access token still works
