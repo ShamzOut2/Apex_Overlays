@@ -45,7 +45,9 @@ const TAB_MEMBERS: &str = r#"
             {
                 try
                 {
-                    var path = LogoPath();
+                    // SimHub draws its menu icons from their shape (white, tinted when picked):
+                    // the Apex mark alone, white on clear.
+                    var path = Path.Combine(Path.GetDirectoryName(LogoPath()), "ApexOverlays.menu.png");
                     if (!File.Exists(path)) return null;
                     var bmp = new System.Windows.Media.Imaging.BitmapImage();
                     bmp.BeginInit();
@@ -602,6 +604,8 @@ pub fn install(data_dir: &Path, actions: &[(String, String)]) -> Result<String, 
     put(PathBuf::from(PLUGIN_DLL), &std::fs::read(&out).map_err(|e| e.to_string())?)?;
     // The logo, beside it: its tab's icon and the idle page's.
     put(PathBuf::from("ApexOverlays.logo.png"), include_bytes!("../../../ui/static/assets/brand/apex-overlays-icon-256.png"))?;
+    // SimHub's left menu: the mark alone, white on clear (SimHub colours it as its own icons).
+    put(PathBuf::from("ApexOverlays.menu.png"), include_bytes!("../../../data/simhub/menu-icon.png"))?;
     for (dash, d, meta, png, ressources) in crate::simhubdash::dashboards() {
         let dir = PathBuf::from("DashTemplates").join(dash);
         put(dir.join(format!("{dash}.djson")), d.to_string().as_bytes())?;

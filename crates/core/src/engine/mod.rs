@@ -850,6 +850,13 @@ impl Engine {
     pub fn set_session(&mut self, info: SessionInfo) {
         let track_changed = info.track_id != self.info.track_id;
         let league_changed = info.league_id != self.info.league_id;
+        // The track's rubber as the game gives it for each session, in the log whenever it
+        // changes: what the track state field shows, checked against the game.
+        let rubber = |i: &SessionInfo| i.sessions.iter().map(|s| format!("{} {}: {}", s.num, s.kind, if s.rubber.trim().is_empty() { "-" } else { s.rubber.trim() })).collect::<Vec<_>>().join(", ");
+        let now = rubber(&info);
+        if !info.sessions.is_empty() && now != rubber(&self.info) {
+            log::info!("track rubber by session (as the game gives it): {now}");
+        }
         self.info = info;
         if league_changed {
             self.resolver = Resolver::new(self.pick_league());
