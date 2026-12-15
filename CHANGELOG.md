@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 2.0.0
 
 ### New features
 - Delta bar: compare with your fastest lap in conditions like now (Compare with → My fastest lap in conditions like now (Garage 61)): from the laps your Garage 61 settings cover (and your teams' with the team leaderboard on), the fastest with the track temperature within your range, the same dry or wet track and about as much rubber. With none, it searches wider (without the rubber, then twice the temperature range), and it looks again when the conditions change. The bar says which conditions it found the lap in. Also for the second line
