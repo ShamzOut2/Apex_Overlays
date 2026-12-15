@@ -259,7 +259,7 @@ listen((t) => {
     drawVisible();
   }
   if (t === 'config') render();
-  // Garage 61's page follows what the app finds there (sign-in, laps, setups installed), not
+  // Garage 61's page follows what the app finds there (sign-in, laps, analyses), not
   // while you are typing or picking in it.
   if (t === 'garage61' && current().id === 'garage61') {
     const k = JSON.stringify(state.garage61);

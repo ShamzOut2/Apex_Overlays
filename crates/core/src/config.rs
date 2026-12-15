@@ -861,9 +861,6 @@ pub struct Garage61Config {
     /// the same dry / wet track.
     pub match_conditions: bool,
     pub temp_range: f32,
-    /// Put your teams' data pack setups for the car into iRacing's setups folder as soon as
-    /// they are found (Documents\iRacing\setups\<car>\Garage 61\<data pack>).
-    pub auto_setups: bool,
 }
 
 impl Default for Garage61Config {
@@ -881,7 +878,6 @@ impl Default for Garage61Config {
             reference: "personal".into(),
             match_conditions: false,
             temp_range: 6.0,
-            auto_setups: false,
         }
     }
 }

@@ -17,7 +17,7 @@ export const garage61: OverlayDef = {
   cpu: 'moderate',
   name: 'Garage 61',
   description:
-    'Your Garage 61 laps for the car and track: a live delta to your best (or your team’s), sector by sector, your best, optimal lap and team best, your teams’ leaderboard, fuel per lap, stats and setups. Connect Garage 61 in Settings → Garage 61.',
+    'Your Garage 61 laps for the car and track: a live delta to your best (or your team’s), sector by sector, your best, optimal lap and team best, your teams’ leaderboard, fuel per lap and stats. Connect Garage 61 in Settings → Garage 61.',
   topics: ['garage61', 'player', 'trackmap'],
   rates: { player: 20 },
   size: [300, 230],
@@ -57,7 +57,6 @@ export const garage61: OverlayDef = {
     { key: 'showTarget', label: 'Target: the team’s best and the gap to it', type: 'bool', default: true, group: 'Targets' },
     { key: 'showFuel', label: 'Fuel per lap (my clean laps here)', type: 'bool', default: false, group: 'Targets' },
     { key: 'showStats', label: 'My driving stats (last 12 months, and in this car here)', type: 'bool', default: false, group: 'Layout' },
-    { key: 'showSetups', label: 'Team setups for this car (data packs)', type: 'bool', default: false, group: 'Layout', help: 'Install them on the Garage 61 settings page, or have them installed automatically' },
   ],
   commonDefaults: { autoHeight: true },
   create(root, ctx) {
@@ -97,8 +96,7 @@ export const garage61: OverlayDef = {
     const filters = h('div', 'g61-filters dim');
     const list = h('div', 'g61-list');
     const stats = h('div', 'g61-filters dim');
-    const setups = h('div', 'g61-list');
-    root.append(header, status, delta, pb, filters, list, stats, setups);
+    root.append(header, status, delta, pb, filters, list, stats);
     let g: Garage61 | null = null;
     let best: number | null = null;
     let starts: number[] = [0, 1 / 3, 2 / 3];
@@ -207,15 +205,6 @@ export const garage61: OverlayDef = {
       const st = g.stats;
       show(stats, !!s.showStats && !!st);
       if (st) text(stats, `12 months: ${st.laps} laps · ${st.hours} h · ${st.events} events — here: ${st.hereLaps} laps · ${st.hereHours} h`);
-      const sx = s.showSetups ? (g.setups ?? []) : [];
-      show(setups, sx.length > 0);
-      setups.replaceChildren(
-        ...sx.slice(0, 6).map((x) => {
-          const r = h('div', 'g61-row');
-          r.append(h('span', 'p', x.installed ? '✓' : '•'), h('span', 'n', `${x.name}`), h('span', 'gap dim', x.pack));
-          return r;
-        }),
-      );
       const rows = g.leaderboard.slice(0, s.rows as number);
       const top = rows[0]?.lapTime;
       while (list.children.length < rows.length) {

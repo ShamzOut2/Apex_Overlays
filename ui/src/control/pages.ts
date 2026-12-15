@@ -1329,7 +1329,7 @@ const garage61Page: Page = {
         h(
           'p',
           'dim',
-          'Your Garage 61 laps in the overlays: a live delta and ghost car against your best (or your team’s), braking points, targets, fuel per lap and your teams’ setups. Connect your account: you sign in on garage61.net and allow Apex Overlays; your password never reaches the app.',
+          'Your Garage 61 laps in the overlays: a live delta and ghost car against your best (or your team’s), braking points, targets, fuel per lap, stats and your analyses. Connect your account: you sign in on garage61.net and allow Apex Overlays; your password never reaches the app.',
         ),
         connRow,
         statusLine,
@@ -1377,13 +1377,6 @@ const garage61Page: Page = {
             },
             { key: 'tempRange', label: 'Track temperature within ±', type: 'number', default: 6, min: 1, max: 30, unit: '°C', help: 'For similar conditions here, and for the delta bar’s “conditions like now” lap' },
             { key: 'refreshMinutes', label: 'Refresh every', type: 'number', default: 5, min: 1, max: 60, unit: 'min' },
-            {
-              key: 'autoSetups',
-              label: 'Install my teams’ setups automatically',
-              type: 'bool',
-              default: false,
-              help: 'Setups in your teams’ Garage 61 data packs for the car you drive go into iRacing’s setups folder (Documents\\iRacing\\setups\\<car>\\Garage 61\\<data pack>) as soon as they are found. Off: install them one by one below',
-            },
           ],
           g as unknown as Record<string, unknown>,
           (k, v) => {
@@ -1392,7 +1385,7 @@ const garage61Page: Page = {
           },
         ),
       ),
-      ...(ok ? [g61SetupsCard(status), g61AnalysesCard(status)] : []),
+      ...(ok ? [g61AnalysesCard(status)] : []),
       g61WhereCard(),
       card('Personal access token', h('p', 'dim small', 'Instead of connecting: a token made on garage61.net (Developer → My applications) with the driving data permission.'), tokRow),
     );
@@ -1403,7 +1396,7 @@ const garage61Page: Page = {
 function g61WhereCard(): HTMLElement {
   const c = card('Where it shows');
   const rows: [string, string][] = [
-    ['Garage 61 overlay', 'Live delta, sectors, your best, optimal, team best, fuel, stats and setups (Overlays → Add overlay → Garage 61)'],
+    ['Garage 61 overlay', 'Live delta, sectors, your best, optimal, team best, fuel and stats (Overlays → Add overlay → Garage 61)'],
     ['Delta bar', 'Compare with → My fastest lap in conditions like now (Garage 61)'],
     ['Track map', 'Garage 61 → Ghost car and braking / throttle points; Sectors → measured against the Garage 61 reference lap'],
     ['Input graph, driver inputs', 'Trace → Garage 61 reference lap’s pedals'],
@@ -1439,34 +1432,6 @@ function g61Summary(g: Garage61): HTMLElement[] {
       ),
     );
   return out;
-}
-
-/** Your teams' data pack setups for this car: install one into iRacing's setups folder. */
-function g61SetupsCard(g: Garage61): HTMLElement {
-  const c = card('Team setups (Garage 61 data packs)');
-  const setups = g.setups ?? [];
-  if (!setups.length) {
-    c.append(h('p', 'dim small', g.setupsNote || 'No setups for this car in your teams’ data packs.'));
-    return c;
-  }
-  if (g.setupsNote) c.append(h('p', 'dim small', g.setupsNote));
-  const list = h('div', 'g61-setups');
-  for (const x of setups) {
-    const row = h('div', 'g61-setup');
-    const what = h('div', '');
-    what.append(h('b', '', x.name), h('span', 'dim small', ` · ${x.pack} · ${x.teamName}${x.thisTrack ? '' : ' · any track'}`));
-    if (x.comments) what.append(h('div', 'dim small', x.comments));
-    const b = button(x.installed ? 'Installed ✓' : 'Install', async () => {
-      b.disabled = true;
-      b.textContent = 'Installing…';
-      await fetch('/api/garage61/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ packId: x.packId, item: x.item }) });
-    });
-    if (x.installed) b.title = 'In iRacing’s setups folder under Garage 61 — install again to update it';
-    row.append(what, b);
-    list.append(row);
-  }
-  c.append(list, h('p', 'dim small', 'Setups go into Documents\\iRacing\\setups\\<car>\\Garage 61\\<data pack>: pick them in iRacing’s garage.'));
-  return c;
 }
 
 /** Your Garage 61 analyses with laps in this car here. */

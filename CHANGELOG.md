@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Removed
+- Garage 61 team setups (data packs): the app no longer asks Garage 61 for your teams' data packs, and the setups list, its Install buttons and the automatic install are gone. Setups already installed stay in iRacing's setups folder. Connecting Garage 61 now asks for your driving data and your analyses only
+
 ## 2.0.0
 
 ### New features

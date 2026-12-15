@@ -454,18 +454,6 @@ export interface G61Reference {
   markers?: { pct: number; kind: 'brake' | 'throttle' }[];
 }
 
-export interface G61Setup {
-  team: string;
-  teamName: string;
-  packId: string;
-  pack: string;
-  item: string;
-  name: string;
-  comments: string;
-  thisTrack: boolean;
-  installed: boolean;
-}
-
 export interface G61Stats {
   laps: number;
   cleanLaps: number;
@@ -506,9 +494,6 @@ export interface Garage61 {
   stats?: G61Stats | null;
   /** Your analyses with laps in this car here, newest first. */
   analyses?: { id: string; laps: G61Lap[] }[];
-  /** Your teams' data pack setups for this car. */
-  setups?: G61Setup[];
-  setupsNote?: string;
   analysesNote?: string;
   permissions?: string[];
   /** The conditions the "like now" reference lap was found in, e.g. "26–38 °C · dry". */
@@ -766,8 +751,6 @@ export interface Config {
     reference: 'personal' | 'team' | 'analysis' | 'off';
     matchConditions: boolean;
     tempRange: number;
-    /** Put the teams' data pack setups for the car into iRacing's setups folder when found. */
-    autoSetups?: boolean;
   };
   savedThemes: SavedTheme[];
   trackCorners: Record<string, Corner[]>;

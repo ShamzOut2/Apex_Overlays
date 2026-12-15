@@ -17,10 +17,10 @@ use std::time::{Duration, Instant, SystemTime};
 pub const CLIENT_ID: &str = "01M9WQBTZXXADGJWTGMV4YF662";
 pub const AUTH_URL: &str = "https://garage61.net/app/account/oauth";
 pub const TOKEN_URL: &str = "https://garage61.net/api/oauth/token";
-/// What is asked for: driving data (laps and their telemetry), your analyses and your teams'
-/// data packs (setups). Garage 61 approves each for an application; when it turns down the
-/// extra ones the sign-in starts again with [`SCOPE_BASIC`].
-pub const SCOPE: &str = "driving_data analyses team_datapacks_read";
+/// What is asked for: driving data (laps and their telemetry) and your analyses. Garage 61
+/// approves each for an application; when it turns down analyses the sign-in starts again with
+/// [`SCOPE_BASIC`].
+pub const SCOPE: &str = "driving_data analyses";
 pub const SCOPE_BASIC: &str = "driving_data";
 /// Where Garage 61 sends the user back to, on the app's own address.
 pub const CALLBACK_PATH: &str = "/garage61/callback";
