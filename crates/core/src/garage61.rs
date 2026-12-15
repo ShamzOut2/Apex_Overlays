@@ -191,18 +191,17 @@ pub fn wanted_refs(c: &Config) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for o in c.overlays.iter().filter(|o| o.kind == "delta" && o.enabled) {
         let get = |k: &str| o.settings.get(k).and_then(|v| v.as_str()).unwrap_or("");
-        match get("reference") {
-            "" | "allTime" | "g61Personal" => out.insert("personal".to_string()),
-            "g61Teams" => out.insert("teams".to_string()),
-            "g61Team" if !get("team").is_empty() => out.insert(format!("team:{}", get("team"))),
-            "g61World" => out.insert("world".to_string()),
-            "g61Conditions" => out.insert("conditions".to_string()),
-            "g61Analysis" => out.insert("analysis".to_string()),
-            _ => false,
-        };
-        // The second line of the delta bar can compare with it too.
-        if get("reference2") == "g61Conditions" {
-            out.insert("conditions".to_string());
+        // Both lines of the bar (the main one and the second).
+        for key in ["reference", "reference2"] {
+            match get(key) {
+                "g61Personal" => out.insert("personal".to_string()),
+                "g61Teams" => out.insert("teams".to_string()),
+                "g61Team" if !get("team").is_empty() => out.insert(format!("team:{}", get("team"))),
+                "g61World" => out.insert("world".to_string()),
+                "g61Conditions" => out.insert("conditions".to_string()),
+                "g61Analysis" => out.insert("analysis".to_string()),
+                _ => false,
+            };
         }
     }
     out
@@ -970,7 +969,7 @@ fn fetch(client: &mut Client, combo: &Combo, cfg: &Garage61Config, refs: &BTreeS
             } else {
                 st.analyses_note.clone()
             }),
-            "analysis" => Ok(st.analyses[0].laps.iter().find(|l| l.telemetry).cloned()),
+            "analysis" => Ok(analysis_lap.clone()),
             "conditions" => {
                 // The period chosen (the conditions are searched here, whatever the filter).
                 let period = lap_filters(&Garage61Config { match_conditions: false, ..cfg.clone() }, combo).0;
@@ -1238,6 +1237,7 @@ mod tests {
         let c = Config {
             overlays: vec![
                 bar(true, json!({})),
+                bar(true, json!({ "reference": "allTime", "reference2": "g61Personal" })),
                 bar(true, json!({ "reference": "g61Team", "team": "fast-crew" })),
                 bar(true, json!({ "reference": "g61World" })),
                 bar(true, json!({ "reference": "session" })),

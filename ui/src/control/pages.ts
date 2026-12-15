@@ -6,10 +6,11 @@ import { essentials, isFolded, masterOf, type SettingNode, sectionOf, setFolded,
 import { applyUiTheme, PRESETS, THEME, themeValues } from '../lib/theme';
 import type { DashSignal, Garage61, OverlayInstance, Player, SavedLayout, ScreenMonitor, SimhubState } from '../lib/types';
 import { colourInput } from './colorPicker';
-import { byKind, hiddenKind, OVERLAYS } from '../overlays/registry';
+import { byKind, CATEGORIES, categoryIcon, categoryOf, hiddenKind, OVERLAYS } from '../overlays/registry';
 import { CHOICES, field, form } from './form';
 import { buttonInput, hotkeyInput } from './hotkey';
 import { releaseHistory } from './releaseNotes';
+import { newBadge, showWhatsNew, startTour } from './whatsNew';
 import { STATS } from '../lib/monitorStats';
 import { client, download, fetchOnce, listen, save, state, uid, upload } from './state';
 import { pageActions } from './chrome';
@@ -158,7 +159,7 @@ document.addEventListener('click', (e) => {
 });
 
 /** Editor state that survives the page being redrawn. */
-const ui = { tab: new Map<string, string>(), query: '', changedOnly: false, focus: '' };
+const ui = { tab: new Map<string, string>(), query: '', changedOnly: false, focus: '', listQuery: '' };
 /** The General page's tab, search and filters, kept while it is drawn again. */
 const gen = { tab: 'Essentials', query: '', changedOnly: false, setOnly: false };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -731,35 +732,75 @@ function placeFor(kind: string, existing: OverlayInstance[]): [number, number] {
   return [x, y];
 }
 
-/** Pick an overlay to add, with what each one does. */
+/** Pick an overlay to add, with what each one does: by group, with a search. */
 function addOverlayDialog(onAdd: (kind: string) => void) {
   const back = h('div', 'modal-back');
-  const dlg = h('div', 'modal');
+  const dlg = h('div', 'modal add-dialog');
   const close = () => back.remove();
   back.onclick = (e) => {
     if (e.target === back) close();
   };
   const head = h('div', 'modal-head');
   head.append(h('h2', '', 'Add an overlay'), button('✕', close, 'subtle'));
-  const grid = h('div', 'gallery');
+  const search = h('input') as HTMLInputElement;
+  search.type = 'search';
+  search.placeholder = 'Search overlays…';
+  search.className = 'add-search';
+  const chips = h('div', 'add-chips');
+  const body = h('div', 'add-body');
   const count = (kind: string) => state.config!.overlays.filter((o) => o.kind === kind).length;
-  for (const d of OVERLAYS.filter((x) => !otherGameOnly(x, state.config!.layoutGame))) {
-    const card = h('button', 'gallery-item');
-    const n = count(d.kind);
-    const gname = h('span', 'g-name', d.name);
-    gname.append(...overlayBadges(d));
-    card.append(gname, h('span', 'g-desc', d.description));
-    if (n) card.append(h('span', 'g-count', n === 1 ? '✓ In your layout' : `✓ ${n} in your layout`));
-    card.onclick = (e) => {
+  const offered = OVERLAYS.filter((x) => !otherGameOnly(x, state.config!.layoutGame));
+  let group = 'all';
+  const draw = () => {
+    const q = search.value.trim().toLowerCase();
+    body.replaceChildren();
+    for (const c of CATEGORIES) {
+      if (group !== 'all' && group !== c.id) continue;
+      const items = offered.filter((d) => categoryOf(d.kind).id === c.id && (!q || `${d.name} ${d.description}`.toLowerCase().includes(q)));
+      if (!items.length) continue;
+      const sec = h('div', 'add-group');
+      const title = h('div', 'add-group-head');
+      title.append(categoryIcon(c), h('span', '', c.name), h('span', 'dim small', String(items.length)));
+      const grid = h('div', 'gallery');
+      for (const d of items) {
+        const card = h('button', 'gallery-item');
+        card.style.setProperty('--cat', c.color);
+        const n = count(d.kind);
+        const gname = h('span', 'g-name', d.name);
+        gname.append(...newBadge(d.since, 'This overlay'), ...overlayBadges(d));
+        card.append(gname, h('span', 'g-desc', d.description));
+        if (n) card.append(h('span', 'g-count', n === 1 ? '✓ In your layout' : `✓ ${n} in your layout`));
+        card.onclick = (e) => {
+          e.preventDefault();
+          close();
+          onAdd(d.kind);
+        };
+        grid.append(card);
+      }
+      sec.append(title, grid);
+      body.append(sec);
+    }
+    if (!body.children.length) body.append(h('p', 'dim', 'No overlay matches that.'));
+  };
+  const chip = (id: string, name: string, cat?: (typeof CATEGORIES)[number]) => {
+    const b = h('button', `add-chip${group === id ? ' on' : ''}`);
+    if (cat) b.append(categoryIcon(cat));
+    b.append(name);
+    b.onclick = (e) => {
       e.preventDefault();
-      close();
-      onAdd(d.kind);
+      group = id;
+      chips.querySelectorAll('.add-chip').forEach((x) => x.classList.toggle('on', x === b));
+      draw();
     };
-    grid.append(card);
-  }
-  dlg.append(head, h('p', 'dim', 'You can add any overlay more than once — each copy has its own settings, size and position.'), grid);
+    return b;
+  };
+  chips.append(chip('all', 'All'), ...CATEGORIES.filter((c) => offered.some((d) => categoryOf(d.kind).id === c.id)).map((c) => chip(c.id, c.name, c)));
+  search.oninput = draw;
+  draw();
+  dlg.append(head, h('p', 'dim', 'You can add any overlay more than once — each copy has its own settings, size and position.'), search, chips, body);
   back.append(dlg);
   document.body.append(back);
+  search.focus();
 }
 
 const overlaysPage: Page = {
@@ -981,53 +1022,85 @@ const overlaysPage: Page = {
         rerender,
       ),
     );
-    for (const o of cfg.overlays.filter(listed)) {
-      const d = byKind(o.kind);
-      const item = h('div', `ov-item${o.id === selected ? ' sel' : ''}${o.enabled ? '' : ' off'}`);
-      item.tabIndex = 0;
-      item.dataset.id = o.id;
-      // Hovering an overlay lights it on the screen map (and the other way round).
-      item.onmouseenter = () => hot(o.id, true);
-      item.onmouseleave = () => hot(o.id, false);
-      const names = h('span', 'ov-names');
-      const oname = h('span', 'ov-name', o.name || d?.name || o.kind);
-      oname.append(...overlayBadges(d));
-      names.append(oname);
-      // What it is and its size: "Relative · 600 × 320".
-      names.append(h('span', 'ov-kind', `${d?.name ?? o.kind} · ${o.width} × ${o.height}`));
-      // Why it may not be on screen: its own visibility settings, in the list.
-      const st = o.settings as Record<string, unknown>;
-      const tags = [st.hideInPits === true && 'Hidden in pits', st.hideWhenNotDriving === true && 'In the car only', st.raceOnly === true && 'Races only'].filter(Boolean) as string[];
-      if (tags.length) {
-        const t = h('span', 'ov-tags');
-        t.append(...tags.map((x) => h('span', 'ov-tag', x)));
-        names.append(t);
-      }
-      const sw = h('input');
-      sw.type = 'checkbox';
-      sw.className = 'switch small';
-      sw.checked = o.enabled;
-      sw.title = o.enabled ? 'Shown — click to switch off' : 'Off — click to show';
-      sw.onclick = (e) => e.stopPropagation();
-      sw.onchange = () => {
-        o.enabled = sw.checked;
-        save();
-        rerender();
+    // Grouped by what they are for, with how many are on and (with several) a search.
+    const shownList = cfg.overlays.filter(listed);
+    const on = shownList.filter((o) => o.enabled).length;
+    const listHead = h('div', 'ov-list-head');
+    listHead.append(h('span', 'ov-list-title', 'Your overlays'), h('span', 'ov-list-count', `${on} of ${shownList.length} on`));
+    list.append(listHead);
+    if (shownList.length > 6) {
+      const q = h('input') as HTMLInputElement;
+      q.type = 'search';
+      q.className = 'ov-search';
+      q.placeholder = 'Find an overlay…';
+      q.value = ui.listQuery ?? '';
+      q.oninput = () => {
+        ui.listQuery = q.value;
+        const t = q.value.trim().toLowerCase();
+        list.querySelectorAll<HTMLElement>('.ov-item').forEach((el) => (el.hidden = !!t && !(el.dataset.search ?? '').includes(t)));
+        list.querySelectorAll<HTMLElement>('.ov-group').forEach((g) => (g.hidden = !g.querySelector('.ov-item:not([hidden])')));
       };
-      item.append(names, sw);
-      const pick = () => {
-        selected = o.id;
-        ui.query = '';
-        rerender();
-      };
-      item.onclick = pick;
-      item.onkeydown = (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          pick();
+      list.append(q);
+      queueMicrotask(() => q.oninput?.(new Event('input')));
+    }
+    for (const cat of CATEGORIES) {
+      const items = shownList.filter((o) => categoryOf(o.kind).id === cat.id);
+      if (!items.length) continue;
+      const group = h('div', 'ov-group');
+      group.style.setProperty('--cat', cat.color);
+      const gh = h('div', 'ov-group-head');
+      gh.append(categoryIcon(cat), h('span', '', cat.name), h('span', 'ov-group-count', `${items.filter((o) => o.enabled).length}/${items.length}`));
+      group.append(gh);
+      for (const o of items) {
+        const d = byKind(o.kind);
+        const item = h('div', `ov-item${o.id === selected ? ' sel' : ''}${o.enabled ? '' : ' off'}`);
+        item.tabIndex = 0;
+        item.dataset.id = o.id;
+        // Hovering an overlay lights it on the screen map (and the other way round).
+        item.onmouseenter = () => hot(o.id, true);
+        item.onmouseleave = () => hot(o.id, false);
+        const names = h('span', 'ov-names');
+        const oname = h('span', 'ov-name', o.name || d?.name || o.kind);
+        oname.append(...newBadge(d?.since, 'This overlay'), ...overlayBadges(d));
+        names.append(oname);
+        // What it is (when renamed) and its size: "Relative · 600 × 320".
+        names.append(h('span', 'ov-kind', o.name && o.name !== d?.name ? `${d?.name ?? o.kind} · ${o.width} × ${o.height}` : `${o.width} × ${o.height}`));
+        // Why it may not be on screen: its own visibility settings, in the list.
+        const st = o.settings as Record<string, unknown>;
+        const tags = [st.hideInPits === true && 'Hidden in pits', st.hideWhenNotDriving === true && 'In the car only', st.raceOnly === true && 'Races only'].filter(Boolean) as string[];
+        if (tags.length) {
+          const t = h('span', 'ov-tags');
+          t.append(...tags.map((x) => h('span', 'ov-tag', x)));
+          names.append(t);
         }
-      };
-      list.append(item);
+        const sw = h('input');
+        sw.type = 'checkbox';
+        sw.className = 'switch small';
+        sw.checked = o.enabled;
+        sw.title = o.enabled ? 'Shown — click to switch off' : 'Off — click to show';
+        sw.onclick = (e) => e.stopPropagation();
+        sw.onchange = () => {
+          o.enabled = sw.checked;
+          save();
+          rerender();
+        };
+        item.append(names, sw);
+        const pick = () => {
+          selected = o.id;
+          ui.query = '';
+          rerender();
+        };
+        item.onclick = pick;
+        item.onkeydown = (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            pick();
+          }
+        };
+        item.dataset.search = `${o.name} ${d?.name ?? o.kind}`.toLowerCase();
+        group.append(item);
+      }
+      list.append(group);
     }
     list.append(button('＋ Add overlay', () => addOverlayDialog(addOverlay), 'add-btn'));
     const sel = cfg.overlays.find((o) => o.id === selected);
@@ -1628,7 +1701,10 @@ function updatesCard(): HTMLElement {
     save();
   };
   auto.append(cb, ' Check for updates when the app starts (and offer them in a pop-up)');
-  c.append(status, bar, auto);
+  // This version's changes, and the tour that points them out.
+  const wn = h('div', 'toolbar');
+  wn.append(button(`What’s new in ${state.status?.version ?? 'this version'}`, () => void showWhatsNew()), button('Show me the changes', () => void startTour()));
+  c.append(status, bar, auto, wn);
   const pp = cfg.updatePostpone;
   if (pp?.version) {
     const until = pp.until == null ? `Version ${pp.version} is skipped — the pop-up won't offer it again.` : `The pop-up for version ${pp.version} is postponed until ${new Date(pp.until * 1000).toLocaleString()}.`;

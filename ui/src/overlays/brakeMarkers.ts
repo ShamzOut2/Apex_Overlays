@@ -49,6 +49,7 @@ export function refCorners(ref: G61Reference | null | undefined): RefCorner[] {
 export const brakeMarkers: OverlayDef = {
   kind: 'brakeMarkers',
   game: 'iracing',
+  since: '2.0.1',
   cpu: 'low',
   name: 'Braking points',
   description:

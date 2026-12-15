@@ -769,6 +769,8 @@ export interface Config {
   autoCheckUpdates: boolean;
   /** "Remind me later" / "skip this version" from the update pop-up (until: unix seconds, null = skip). */
   updatePostpone: { version: string; until: number | null } | null;
+  /** The "What's new" screen: the version it was last shown for, and the one before it. */
+  whatsNew?: { seen: string; from: string };
   penalties: Penalty[];
   moveAllTogether: boolean;
   shortClassNames: boolean;

@@ -94,6 +94,16 @@ pub struct Config {
     pub startup_splash: bool,
     /// "Remind me later" / "skip this version" for the update pop-up.
     pub update_postpone: Option<UpdatePostpone>,
+    /// The "What's new" screen: the version it was last shown for, and the version before it
+    /// (what is new since, for the NEW marks).
+    pub whats_new: WhatsNew,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WhatsNew {
+    pub seen: String,
+    pub from: String,
 }
 
 /// A penalty given by hand (iRacing does not say which penalty a black flag means).
@@ -214,6 +224,7 @@ impl Default for Config {
             move_all_together: false,
             short_class_names: true,
             update_postpone: None,
+            whats_new: WhatsNew::default(),
             track_outline: "iracing".into(),
             update_rate: "balanced".into(),
             game: "auto".into(),

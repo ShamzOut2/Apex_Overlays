@@ -6,6 +6,7 @@ import { teamsPage } from './control/teams';
 import { raceControlPage } from './control/racecontrol';
 import { marketPage } from './control/market';
 import { renderUpdatePrompt } from './control/updatePrompt';
+import { whatsNewOnStart } from './control/whatsNew';
 import { renderClosePrompt } from './control/closePrompt';
 import { gameName, PAGES, type Page } from './control/pages';
 import { client, listen, onSaved, pageTopics, save, state } from './control/state';
@@ -253,7 +254,13 @@ let leagueKey = '';
 let wasInVr = false;
 let lastGame = '';
 let lastG61 = '';
+// "What's new": once per new version, when the settings open (not in the small pop-ups).
+let whatsNewChecked = false;
 listen((t) => {
+  if (!whatsNewChecked && !promptMode && (t === 'status' || t === 'config') && state.status?.version && state.config) {
+    whatsNewChecked = true;
+    whatsNewOnStart();
+  }
   if (t === 'config' || t === 'status') {
     drawGameSwitch();
     drawVisible();

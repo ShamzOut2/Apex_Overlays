@@ -4,13 +4,21 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 2.0.1
 
 ### New features
+- What's new: the first time a new version opens, a screen with its key changes, everything in it, and Show me the changes: a short tour that goes to each change in the app and points it out (Back, Next, or End tour). Also from Settings → General → Updates. What came in the version is marked NEW in the overlay lists and beside its settings, with a tooltip
+- Delta bar: compare with your Garage 61 best, the fastest lap in your Garage 61 teams or your Garage 61 analysis lap (Compare with, and the second line)
+- Data box: Garage 61 fields: your best here, your optimal lap, your teams' best, and your best against your teams'
 - Braking points (new overlay): counts down to where the Garage 61 reference lap brakes for the next corner, as the boards beside a track (3, 2, 1, then BRAKE) or the distance, with the gear and lowest speed the reference lap takes through the corner. How far before it shows, braking earlier or later than the reference, and Modern or Classic look
 - Speed trace (new overlay): your speed round the lap against the Garage 61 reference lap's, your last lap shaded red where you were slower and green where faster, the lap under way on top and where you are. The whole lap or the stretch around you, with a speed scale and your own colours
 - Garage 61: the reference lap into iRacing too (Settings → Garage 61 → Put the reference lap into iRacing too): its ghost lap file goes into iRacing's lap files as G61-<driver>, so iRacing's own delta can compare with it (Options → Split time delta). Your own best lap file is left alone, and the app's iRacing best keeps reading yours
 - Garage 61 analyses: pick the lap to drive against (Settings → Garage 61 → Analyses): every lap of your recent analyses in the car and track you drive, each with Drive against, or Automatic (the fastest in your latest analysis). The lap picked becomes the live delta, the ghost car, the braking points, the reference pedals and the Garage 61 corner times and sector colours; at another car or track the automatic choice is used. Laps whose telemetry is not shared are marked and cannot be picked
+
+### Improvements
+- Overlay list: grouped by what the overlays are for (Timing, Driving, Track & session, Car & strategy, Garage 61, Stream & tools), each group with its icon and how many of its overlays are on, a coloured edge for each overlay, and a search once you have more than six
+- Add overlay: the same groups, with a search and a chip to jump to each group
+- Garage 61 overlay redesigned: the live delta leads with the lap it predicts (Delta → The lap it predicts), your best, session best, optimal lap, teams' best and fuel per lap as tiles with the gap to your best, the leaderboard with the leader and your row marked, and the stats in a footer; in the Modern and Classic looks
 
 ### Removed
 - Garage 61 team setups (data packs): the app no longer asks Garage 61 for your teams' data packs, and the setups list, its Install buttons and the automatic install are gone. Setups already installed stay in iRacing's setups folder. Connecting Garage 61 now asks for your driving data and your analyses only

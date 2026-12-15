@@ -13,6 +13,7 @@ const N = 501;
 export const speedTrace: OverlayDef = {
   kind: 'speedTrace',
   game: 'iracing',
+  since: '2.0.1',
   cpu: 'moderate',
   fill: true,
   name: 'Speed trace',
