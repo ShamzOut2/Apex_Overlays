@@ -253,6 +253,10 @@ pub fn find(car: &str, track: &str, user_id: i64) -> (Option<Found>, Option<Foun
     let cache = cache.get_or_insert_with(Default::default);
     for (p, when) in lap_files() {
         let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        // A Garage 61 lap put here by the app (`ghost_file`): not yours.
+        if name.starts_with(GHOST_PREFIX) {
+            continue;
+        }
         let (who, what) = name.split_once('_').unwrap_or(("", name.as_str()));
         if user_id > 0 && who.parse::<i64>().is_ok_and(|w| w != user_id) {
             continue;
@@ -277,6 +281,42 @@ pub fn find(car: &str, track: &str, user_id: i64) -> (Option<Found>, Option<Foun
         }
     }
     (best, optimal)
+}
+
+/// Lap files the app puts in from Garage 61 start with this (so they are told from yours).
+pub const GHOST_PREFIX: &str = "G61-";
+
+/// Where a Garage 61 ghost lap goes for a car (iRacing's car folder name) at a track (iRacing's
+/// TrackName): the folder your lap files for the track are in (else lapfiles\<track>), named
+/// "G61-<driver>_<car>.blap" so iRacing lists it with the car's laps. The ghost laps the app put
+/// there before for the car are removed (one at a time).
+pub fn ghost_file(car: &str, track: &str, driver: &str) -> Option<PathBuf> {
+    if car.is_empty() || track.is_empty() {
+        return None;
+    }
+    let track_k = key(track);
+    let dir = lap_files()
+        .into_iter()
+        .filter_map(|(p, _)| {
+            let d = p.parent()?.to_path_buf();
+            let by_content = header(&p).is_some_and(|(_, t)| key(&t) == track_k);
+            (by_content || key(&d.to_string_lossy()).ends_with(&track_k)).then_some(d)
+        })
+        .next()
+        .or_else(|| roots().into_iter().next().map(|r| r.join(track)))
+        .or_else(|| documents().map(|d| d.join("iRacing").join("lapfiles").join(track)))?;
+    let safe = |s: &str| s.chars().filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-').collect::<String>().trim().to_string();
+    let suffix = format!("_{}.", car.to_lowercase());
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            if n.starts_with(&GHOST_PREFIX.to_lowercase()) && n.contains(&suffix) && (n.ends_with(".blap") || n.ends_with(".olap")) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    let who = safe(driver);
+    Some(dir.join(format!("{GHOST_PREFIX}{}_{car}.blap", if who.is_empty() { "Garage 61".into() } else { who })))
 }
 
 /// What the telemetry thread tells the reader: the car folder, iRacing's TrackName, your id.

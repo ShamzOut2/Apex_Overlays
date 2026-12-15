@@ -1321,6 +1321,7 @@ const garage61Page: Page = {
               : `Live delta: ${status.referenceNote || 'off'}`,
           ),
           ...g61Summary(status),
+          ...(g.ghostToIracing && status.ghostNote ? [h('p', 'dim small', `iRacing: ${status.ghostNote}`)] : []),
         ]
       : [];
     el.replaceChildren(
@@ -1377,6 +1378,13 @@ const garage61Page: Page = {
             },
             { key: 'tempRange', label: 'Track temperature within ±', type: 'number', default: 6, min: 1, max: 30, unit: '°C', help: 'For similar conditions here, and for the delta bar’s “conditions like now” lap' },
             { key: 'refreshMinutes', label: 'Refresh every', type: 'number', default: 5, min: 1, max: 60, unit: 'min' },
+            {
+              key: 'ghostToIracing',
+              label: 'Put the reference lap into iRacing too',
+              type: 'bool',
+              default: false,
+              help: 'Its ghost lap file goes into iRacing’s lap files (Documents\\iRacing\\lapfiles, named G61-<driver>), so iRacing’s own delta can compare with it: in iRacing, Options → Split time delta → pick the G61 lap, then the delta page that says “vs. Comparison Lap”. Your own best lap file is left alone',
+            },
           ],
           g as unknown as Record<string, unknown>,
           (k, v) => {
@@ -1397,6 +1405,9 @@ function g61WhereCard(): HTMLElement {
   const c = card('Where it shows');
   const rows: [string, string][] = [
     ['Garage 61 overlay', 'Live delta, sectors, your best, optimal, team best, fuel and stats (Overlays → Add overlay → Garage 61)'],
+    ['Braking points', 'A countdown to the reference lap’s next braking point, with its gear and speed in the corner (Overlays → Add overlay → Braking points)'],
+    ['Speed trace', 'Your speed round the lap against the reference lap’s (Overlays → Add overlay → Speed trace)'],
+    ['iRacing’s own delta', 'Put the reference lap into iRacing too (above), then in iRacing: Options → Split time delta → the G61 lap'],
     ['Delta bar', 'Compare with → My fastest lap in conditions like now (Garage 61)'],
     ['Track map', 'Garage 61 → Ghost car and braking / throttle points; Sectors → measured against the Garage 61 reference lap'],
     ['Input graph, driver inputs', 'Trace → Garage 61 reference lap’s pedals'],

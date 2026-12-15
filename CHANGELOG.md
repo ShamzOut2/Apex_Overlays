@@ -7,6 +7,9 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### New features
+- Braking points (new overlay): counts down to where the Garage 61 reference lap brakes for the next corner, as the boards beside a track (3, 2, 1, then BRAKE) or the distance, with the gear and lowest speed the reference lap takes through the corner. How far before it shows, braking earlier or later than the reference, and Modern or Classic look
+- Speed trace (new overlay): your speed round the lap against the Garage 61 reference lap's, your last lap shaded red where you were slower and green where faster, the lap under way on top and where you are. The whole lap or the stretch around you, with a speed scale and your own colours
+- Garage 61: the reference lap into iRacing too (Settings → Garage 61 → Put the reference lap into iRacing too): its ghost lap file goes into iRacing's lap files as G61-<driver>, so iRacing's own delta can compare with it (Options → Split time delta). Your own best lap file is left alone, and the app's iRacing best keeps reading yours
 - Garage 61 analyses: pick the lap to drive against (Settings → Garage 61 → Analyses): every lap of your recent analyses in the car and track you drive, each with Drive against, or Automatic (the fastest in your latest analysis). The lap picked becomes the live delta, the ghost car, the braking points, the reference pedals and the Garage 61 corner times and sector colours; at another car or track the automatic choice is used. Laps whose telemetry is not shared are marked and cannot be picked
 
 ### Removed

@@ -42,8 +42,10 @@ pub struct Combo {
     pub wet: bool,
     /// How rubbered in the track is, as Garage 61 has it (per cent), from the game's rubber state.
     pub track_usage: Option<f32>,
-    /// iRacing's folder name for the car (setups go in Documents\iRacing\setups\<car_path>).
+    /// iRacing's folder name for the car.
     pub car_path: String,
+    /// iRacing's name for the track (its lap files folder).
+    pub track_folder: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
@@ -53,6 +55,9 @@ pub struct LapInfo {
     pub id: String,
     /// Its telemetry may be downloaded (only such a lap can be compared with).
     pub telemetry: bool,
+    /// Garage 61 has its iRacing ghost lap file.
+    #[serde(skip)]
+    pub ghost: bool,
     pub driver: String,
     pub lap_time: f64,
     pub date: String,
@@ -168,6 +173,11 @@ pub struct G61State {
     pub analyses_note: String,
     /// What the token may do (Garage 61's permission names).
     pub permissions: Vec<String>,
+    /// The reference lap on Garage 61 (for its ghost file).
+    #[serde(skip)]
+    pub reference_lap: Option<LapInfo>,
+    /// The reference lap in iRacing's lap files: where it went, or why not.
+    pub ghost_note: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
@@ -240,6 +250,13 @@ impl Client {
         self.call(path, &[])?.into_string().map_err(|e| e.to_string())
     }
 
+    fn bytes(&self, path: &str) -> Result<Vec<u8>, String> {
+        use std::io::Read;
+        let mut out = vec![];
+        self.call(path, &[])?.into_reader().take(16 << 20).read_to_end(&mut out).map_err(|e| e.to_string())?;
+        Ok(out)
+    }
+
     fn items(v: Value) -> Vec<Value> {
         match v.get("items") {
             Some(Value::Array(a)) => a.clone(),
@@ -304,6 +321,7 @@ fn lap_info(v: &Value, me_slug: &str) -> Option<LapInfo> {
     Some(LapInfo {
         id: id_str(v.get("id")),
         telemetry: v.get("canViewTelemetry").and_then(|b| b.as_bool()).unwrap_or(true),
+        ghost: v.get("ghostAvailable").and_then(|b| b.as_bool()).unwrap_or(false),
         driver: format!("{first} {last}").trim().to_string(),
         lap_time: v.get("lapTime")?.as_f64()?,
         date: v.get("startTime").and_then(|v| v.as_str()).unwrap_or("").chars().take(10).collect(),
@@ -440,6 +458,12 @@ pub fn reference_trace(csv: &str) -> Option<Trace> {
         gear: series(&["Gear"], true).into_iter().map(|g| g.round().clamp(-1.0, 12.0) as i8).collect(),
     };
     (!t.is_empty()).then_some(t)
+}
+
+/// A lap time as m:ss.mmm.
+pub fn lap_text(secs: f64) -> String {
+    let ms = (secs * 1000.0).round().max(0.0) as u64;
+    format!("{}:{:02}.{:03}", ms / 60_000, ms / 1000 % 60, ms % 1000)
 }
 
 /// Where a lap brakes for each corner, and where it gets back on the throttle after.
@@ -890,6 +914,7 @@ fn fetch(client: &mut Client, combo: &Combo, cfg: &Garage61Config, refs: &BTreeS
         match reference_lap(client, lap, source, cache) {
             Ok(r) => {
                 st.reference = Some(r);
+                st.reference_lap = Some(lap.clone());
                 break;
             }
             Err(e) => notes.push(format!("{}’s lap: {e}", lap.driver)),
@@ -1024,6 +1049,23 @@ fn token_now(config: &ConfigStore, cfg: &Garage61Config) -> Result<String, Strin
     }
 }
 
+/// Puts the reference lap's ghost file into iRacing's lap files (for iRacing's own delta).
+fn install_ghost(client: &Client, lap: &LapInfo, combo: &Combo) -> Result<PathBuf, String> {
+    if !lap.ghost {
+        return Err(format!("Garage 61 has no ghost lap file for {}’s lap", lap.driver));
+    }
+    let file = crate::lapfiles::ghost_file(&combo.car_path, &combo.track_folder, &lap.driver).ok_or("iRacing’s lap files folder was not found")?;
+    let data = client.bytes(&format!("/laps/{}/ghost.bin", lap.id))?;
+    if data.len() < 4 || (&data[..4] != b"BLAP" && &data[..4] != b"OLAP") {
+        return Err("Garage 61 sent something that is not an iRacing lap file".into());
+    }
+    // An optimal lap file keeps iRacing's extension for it.
+    let file = if &data[..4] == b"OLAP" { file.with_extension("olap") } else { file };
+    std::fs::create_dir_all(file.parent().ok_or("bad lap file path")?).map_err(|e| e.to_string())?;
+    std::fs::write(&file, data).map_err(|e| e.to_string())?;
+    Ok(file)
+}
+
 /// What the engine uses from Garage 61 for the car and track it was fetched for: corner times
 /// and the map's sectors against the reference lap, fuel per lap before a lap is driven, and
 /// the times for other apps.
@@ -1069,6 +1111,8 @@ pub fn spawn(hub: Arc<Hub>, config: ConfigStore, combo: Arc<Mutex<Combo>>, data_
             // The last fetch and what the engine was last sent.
             let mut state: Option<(G61State, Combo)> = None;
             let mut sent = Live::default();
+            // The ghost lap put into iRacing's lap files: (lap id, what it says).
+            let mut ghost: Option<(String, String)> = None;
             loop {
                 let (cfg, wanted) = config.read(|c| (c.garage61.clone(), wanted_refs(c)));
                 // The sign-in's token (renewed as needed) or the personal access token.
@@ -1139,6 +1183,36 @@ pub fn spawn(hub: Arc<Hub>, config: ConfigStore, combo: Arc<Mutex<Combo>>, data_
                 }
                 if last.is_none() {
                     state = None;
+                }
+                // The reference lap's ghost file into iRacing's lap files, once per lap.
+                if let (Some(c), Some((st, at)), true) = (client.as_ref(), state.as_mut(), cfg.ghost_to_iracing) {
+                    if let Some(lap) = st.reference_lap.clone() {
+                        if ghost.as_ref().is_none_or(|(id, _)| *id != lap.id) {
+                            let note = match install_ghost(c, &lap, at) {
+                                Ok(f) => {
+                                    log::info!("Garage 61: ghost lap in iRacing's lap files: {}", f.display());
+                                    format!(
+                                        "{}’s lap {} is in iRacing’s lap files ({})",
+                                        lap.driver,
+                                        crate::garage61::lap_text(lap.lap_time),
+                                        f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+                                    )
+                                }
+                                Err(e) => {
+                                    log::warn!("Garage 61: ghost lap: {e}");
+                                    e
+                                }
+                            };
+                            ghost = Some((lap.id.clone(), note));
+                        }
+                    }
+                }
+                if let Some((st, _)) = state.as_mut() {
+                    let note = if cfg.ghost_to_iracing { ghost.as_ref().map(|g| g.1.clone()).unwrap_or_default() } else { String::new() };
+                    if st.status == "ok" && st.ghost_note != note {
+                        st.ghost_note = note;
+                        publish(st);
+                    }
                 }
                 // The engine: the reference lap and numbers for this car here.
                 let live = state.as_ref().map(|(st, c)| Live::of(st, c)).unwrap_or_default();
@@ -1363,6 +1437,13 @@ mod tests {
             ..Default::default()
         };
         assert!(wanted_refs(&c).contains("conditions"));
+    }
+
+    #[test]
+    fn lap_times_as_text() {
+        assert_eq!(lap_text(137.9), "2:17.900");
+        assert_eq!(lap_text(59.9996), "1:00.000");
+        assert_eq!(lap_text(83.05), "1:23.050");
     }
 
     #[test]

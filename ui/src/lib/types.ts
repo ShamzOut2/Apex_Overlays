@@ -500,6 +500,8 @@ export interface Garage61 {
   analyses?: { id: string; laps: G61Lap[] }[];
   analysesNote?: string;
   permissions?: string[];
+  /** The reference lap in iRacing's lap files: where it went, or why not. */
+  ghostNote?: string;
   /** The conditions the "like now" reference lap was found in, e.g. "26–38 °C · dry". */
   conditions?: string;
 }
@@ -757,6 +759,8 @@ export interface Config {
     tempRange: number;
     /** The analysis lap to compare with (Garage 61 lap id); empty: the fastest in the latest analysis. */
     analysisLap?: string;
+    /** Put the reference lap's ghost file into iRacing's lap files (iRacing's own delta). */
+    ghostToIracing?: boolean;
   };
   savedThemes: SavedTheme[];
   trackCorners: Record<string, Corner[]>;

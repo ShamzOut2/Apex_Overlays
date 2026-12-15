@@ -450,6 +450,7 @@ fn run(
                         track_name: e.info.track_display_name.clone(),
                         track_config: e.info.track_config.clone(),
                         car_path: me.map(|d| d.car_path.clone()).unwrap_or_default(),
+                        track_folder: e.info.track_name.clone(),
                         ..c.clone()
                     };
                 }

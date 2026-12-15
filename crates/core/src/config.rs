@@ -864,6 +864,9 @@ pub struct Garage61Config {
     /// The analysis lap to compare with (Garage 61 lap id) when `reference` is "analysis"; empty:
     /// the fastest lap in your latest analysis with laps in the car and track.
     pub analysis_lap: String,
+    /// Put the reference lap's ghost file into iRacing's lap files, for iRacing's own delta
+    /// (Options → Split time delta → the comparison lap).
+    pub ghost_to_iracing: bool,
 }
 
 impl Default for Garage61Config {
@@ -882,6 +885,7 @@ impl Default for Garage61Config {
             match_conditions: false,
             temp_range: 6.0,
             analysis_lap: String::new(),
+            ghost_to_iracing: false,
         }
     }
 }
