@@ -25,6 +25,7 @@ const cpuOf=pid=>{const f=fs.readFileSync(`/proc/${pid}/stat`,'utf8').split(') '
   const cfg=JSON.parse(JSON.stringify(base));
   cfg.overlays=[{id:'m',kind,name:'',enabled:true,x:0,y:0,width:+(process.env['W_'+kind]||600),height:+(process.env['H_'+kind]||300),settings}];
   if(theme) cfg.theme=Object.assign({},cfg.theme||{},theme);
+  if(process.env.MODE) cfg.updateRate=process.env.MODE;
   await fetch(`http://127.0.0.1:${PORT}/api/config`,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(cfg)});
   const p=await b.newPage({viewport:{width:cfg.overlays[0].width,height:cfg.overlays[0].height}});
   const s=await p.context().newCDPSession(p);await s.send('Performance.enable');

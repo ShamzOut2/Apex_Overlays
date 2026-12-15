@@ -561,7 +561,7 @@ fn publish(e: &Engine, hub: &Hub, keys: &mut Keys, force: bool) {
         }
         // Spread the slower topics over different ticks.
         let every = match rate {
-            "full" => 1,
+            "full" => t.every_full(),
             "fast" => t.every_fast(),
             _ => t.every(),
         };

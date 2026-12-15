@@ -149,13 +149,26 @@ impl Topic {
     /// The "fast" update rate, the lightest on CPU and frame rate: inputs, spotter and pit
     /// 30/s, track map 20/s, relative and safety alert 10/s, standings and battle 5/s.
     /// Telemetry is still read at 60/s, so nothing is missed, only shown less often.
+    /// Light (least CPU): the driving aids at 30 a second, the tables and the slow numbers
+    /// (fuel, tyres, the session, car settings) a few times a second.
     pub fn every_fast(self) -> u64 {
         match self {
-            Topic::Player | Topic::Spotter | Topic::Pit => 2,
-            Topic::Cars => 3,
-            Topic::Relative | Topic::Safety => 6,
-            Topic::Standings | Topic::Battle => 12,
+            Topic::Player | Topic::Spotter => 2,
+            Topic::Cars | Topic::Radar => 3,
+            Topic::Pit | Topic::Relative | Topic::Safety => 6,
+            Topic::Standings | Topic::Battle | Topic::CarSettings | Topic::PitPlan => 12,
+            Topic::Session | Topic::Fuel | Topic::Tyres | Topic::Incidents | Topic::Laptimes | Topic::Energy | Topic::TyreData | Topic::PitRejoin | Topic::Rival => 30,
+            Topic::Stint => 60,
             t => t.every(),
+        }
+    }
+
+    /// Every tick: everything 60 a second, but the tables (standings, relative, battle,
+    /// safety) 30: redrawing a whole table faster costs a lot and shows nothing more.
+    pub fn every_full(self) -> u64 {
+        match self {
+            Topic::Standings | Topic::Relative | Topic::Battle | Topic::Safety => 2,
+            _ => 1,
         }
     }
 

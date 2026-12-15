@@ -2645,9 +2645,9 @@ const generalPage: Page = {
               options: [
                 ['fast', 'Light (least CPU and FPS impact)'],
                 ['balanced', 'Balanced (recommended)'],
-                ['full', 'Every tick (60/s, most CPU)'],
+                ['full', 'Every tick (most CPU)'],
               ],
-              help: 'Light: least CPU and FPS impact. Balanced: smooth driving aids, timing tables a little less often. Every tick: everything 60 times a second.',
+              help: 'Light: the least CPU and FPS impact: driving aids (inputs, delta, map, spotter) 30 times a second, tables and slow numbers (fuel, tyres, session) a few times a second. Balanced: smooth driving aids at 60, standings 10 and relative 20 times a second. Every tick: driving aids and the map 60 times a second, tables 30 (faster shows nothing more).',
               group: 'Performance',
             },
             {

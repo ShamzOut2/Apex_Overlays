@@ -3,6 +3,7 @@
 The section for each version is shown in the in-app update pop-up and on the GitHub release.
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
+- Overlay update rate (Settings → General → Performance), each mode tuned by measuring it: Light now also slows the pit lane, radar, car settings, tyres, fuel, session and other slow numbers, and halves again the overlays' own slower rates (data box, weather, delta, Garage 61); Every tick keeps driving aids and the map at 60 a second but the standings, relative, battle and safety tables at 30, where a full table redraw 60 times a second cost about three times as much and showed nothing more
 
 ## Unreleased
 
