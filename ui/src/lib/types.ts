@@ -354,6 +354,8 @@ export interface Battle {
   myLastLap: number | null;
   myBestLap: number | null;
   maxGap: number;
+  /** A team event (drivers share cars). */
+  teamRacing?: boolean;
 }
 
 export type TyreRecommendation = 'stayOut' | 'considerWets' | 'boxForWets' | 'considerSlicks' | 'boxForSlicks' | 'noWets';
@@ -1033,6 +1035,8 @@ export interface RejoinCar {
   idx: number;
   number: string;
   name: string;
+  team?: string;
+  teamShort?: string;
   classColor: string;
   sameClass: boolean;
   /** Seconds from you on track after the stop (ahead positive). */
@@ -1043,6 +1047,8 @@ export interface RejoinCar {
 
 /** Where you would rejoin if you pitted now. */
 export interface PitRejoin {
+  /** A team event (drivers share cars). */
+  teamRacing?: boolean;
   ready: boolean;
   inPits: boolean;
   race: boolean;
@@ -1104,6 +1110,8 @@ export interface RivalCar {
   idx: number;
   number: string;
   name: string;
+  team?: string;
+  teamShort?: string;
   classColor: string;
   pos: number;
   classPos: number;
@@ -1120,6 +1128,8 @@ export interface RivalCar {
 }
 
 export interface RivalData {
+  /** A team event (drivers share cars). */
+  teamRacing?: boolean;
   sectors: number;
   me: RivalCar | null;
   ahead: RivalCar | null;

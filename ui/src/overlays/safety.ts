@@ -4,7 +4,7 @@ import type { OverlayDef } from '../lib/overlay';
 import { NAME_STYLES } from '../lib/settings';
 import { chip } from '../lib/table';
 import type { Approach, Driver, Extras, Hazard, Overtake, Safety, Status } from '../lib/types';
-import { flagEmoji, iratingCell, NUMBER_COLOR_SETTING, numberChip, privateQualifyingSetting } from './common';
+import { flagEmoji, iratingCell, nameWithTeam, NUMBER_COLOR_SETTING, numberChip, privateQualifyingSetting, teamNameSettings } from './common';
 
 const driverSample = (d: Partial<Driver & Extras>): Driver & Extras => ({
   idx: 0, number: '', name: '', abbrev: '', team: '', car: '', classId: '', className: '', classColor: '#888888', class2Id: '', class2Name: '', class2Color: '', userId: 0, carId: 0,
@@ -134,6 +134,7 @@ export const safety: OverlayDef = {
     { key: 'behindSeconds', when: (v) => v.showApproach !== false, label: 'Look this far behind', type: 'number', default: 5, min: 1, max: 30, step: 0.5, unit: 's', group: 'Faster class behind' },
     { key: 'maxApproach', when: (v) => v.showApproach !== false, label: 'Cars shown at once', type: 'number', default: 1, min: 1, max: 4, group: 'Faster class behind' },
     { key: 'nameStyle', label: 'Driver name', type: 'select', default: 'full', options: NAME_STYLES, group: 'What to show' },
+    ...teamNameSettings('What to show'),
     { key: 'showNumber', label: 'Car number', type: 'bool', default: true, group: 'What to show' },
     { ...NUMBER_COLOR_SETTING, when: (v) => v.showNumber !== false, group: 'What to show' },
     { key: 'showCountry', label: 'Country flag', type: 'bool', default: true, group: 'What to show' },
@@ -174,7 +175,7 @@ export const safety: OverlayDef = {
       const nat = s.showCountry ? flagEmoji(d.country) : '';
       text(c.nat, nat);
       show(c.nat, !!nat);
-      text(c.name, f.name(d.name, s.nameStyle as string));
+      text(c.name, nameWithTeam(d.name, d.team, d.teamShort, s, s.nameStyle as string));
       const lic = s.showLicense && d.license ? `${d.license.split(' ')[0]} ${(d.license.split(' ')[1] ?? '').slice(0, 3)}` : '';
       show(c.lic, !!lic);
       if (lic) chip(c.lic, lic, d.licenseColor);

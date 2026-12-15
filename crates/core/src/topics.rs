@@ -1525,6 +1525,8 @@ pub struct BattleOut {
     pub my_last_lap: Option<f32>,
     pub my_best_lap: Option<f32>,
     pub max_gap: f32,
+    /// A team event (drivers share cars).
+    pub team_racing: bool,
 }
 
 pub fn battle_out(e: &Engine) -> BattleOut {
@@ -1536,6 +1538,7 @@ pub fn battle_out(e: &Engine) -> BattleOut {
         my_last_lap: None,
         my_best_lap: None,
         max_gap: e.cfg.battle.max_gap,
+        team_racing: e.info.team_racing,
     };
     let Some(focus) = t.focus_idx() else { return out };
     out.my_last_lap = e.last_lap(focus).map(r3);
@@ -2268,6 +2271,9 @@ pub struct RejoinCar {
     pub idx: usize,
     pub number: String,
     pub name: String,
+    /// Its team (team events), and the team's short name (Team builder), "" for none.
+    pub team: String,
+    pub team_short: String,
     pub class_color: String,
     pub same_class: bool,
     /// Seconds from you on track after the stop (ahead positive).
@@ -2306,6 +2312,8 @@ pub struct PitRejoinOut {
     pub behind: Option<RejoinCar>,
     /// Lap fraction you would rejoin at (where you will be when the stop is done).
     pub ghost_pct: Option<f32>,
+    /// A team event (drivers share cars).
+    pub team_racing: bool,
 }
 
 /// Seconds into the lap at lap fraction `x` on a reference lap.
@@ -2361,6 +2369,7 @@ pub fn pit_rejoin(e: &Engine) -> PitRejoinOut {
     let after = now - shift;
     let race = e.is_race();
     let mut out = PitRejoinOut {
+        team_racing: e.info.team_racing,
         ready: true,
         in_pits: e.tel.cars[me].on_pit_road,
         race,
@@ -2415,6 +2424,8 @@ pub fn pit_rejoin(e: &Engine) -> PitRejoinOut {
             idx: i,
             number: s.number.clone(),
             name: s.abbrev.clone(),
+            team: s.team.clone(),
+            team_short: s.team_short.clone(),
             class_color: hex(s.class.color),
             same_class: s.class.id == my.class.id,
             gap: round((w * reference as f64) as f32, 1),
@@ -3244,6 +3255,9 @@ pub struct RivalCar {
     pub idx: usize,
     pub number: String,
     pub name: String,
+    /// Its team (team events), and the team's short name (Team builder), "" for none.
+    pub team: String,
+    pub team_short: String,
     pub class_color: String,
     pub pos: i32,
     pub class_pos: i32,
@@ -3269,6 +3283,8 @@ pub struct RivalOut {
     pub behind: Option<RivalCar>,
     /// The rival you picked, when in the session.
     pub rival: Option<RivalCar>,
+    /// A team event (drivers share cars).
+    pub team_racing: bool,
 }
 
 pub fn rival(e: &Engine) -> RivalOut {
@@ -3290,6 +3306,8 @@ pub fn rival(e: &Engine) -> RivalOut {
             idx: i,
             number: s.number.clone(),
             name: s.abbrev.clone(),
+            team: s.team.clone(),
+            team_short: s.team_short.clone(),
             class_color: hex(s.class.color),
             pos: row.map_or(0, |r| r.pos),
             class_pos: row.map_or(0, |r| r.class_pos),
@@ -3309,6 +3327,7 @@ pub fn rival(e: &Engine) -> RivalOut {
         ahead: e.class_neighbour(-1).and_then(car),
         behind: e.class_neighbour(1).and_then(car),
         rival: pinned.filter(|&i| i != me).and_then(car),
+        team_racing: e.info.team_racing,
     }
 }
 
