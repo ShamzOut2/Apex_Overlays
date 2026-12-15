@@ -38,6 +38,8 @@ pub struct Combo {
     /// "similar conditions" filter.
     pub track_temp: i32,
     pub wet: bool,
+    /// How rubbered in the track is, as Garage 61 has it (per cent), from the game's rubber state.
+    pub track_usage: Option<f32>,
     /// iRacing's folder name for the car (setups go in Documents\iRacing\setups\<car_path>).
     pub car_path: String,
 }
@@ -164,6 +166,8 @@ pub struct G61State {
     pub references: BTreeMap<String, Reference>,
     /// Why one of those has no reference lap.
     pub reference_notes: BTreeMap<String, String>,
+    /// The conditions the "like now" lap was found in, e.g. "26–38 °C · dry · moderate rubber".
+    pub conditions: String,
     /// Fastest lap you can see on Garage 61, telemetry or not.
     pub world_best: Option<LapInfo>,
     /// Your optimal lap here on Garage 61: your best sectors (from your laps) put together.
@@ -201,9 +205,14 @@ pub fn wanted_refs(c: &Config) -> BTreeSet<String> {
             "g61Teams" => out.insert("teams".to_string()),
             "g61Team" if !get("team").is_empty() => out.insert(format!("team:{}", get("team"))),
             "g61World" => out.insert("world".to_string()),
+            "g61Conditions" => out.insert("conditions".to_string()),
             "g61Analysis" => out.insert("analysis".to_string()),
             _ => false,
         };
+        // The second line of the delta bar can compare with it too.
+        if get("reference2") == "g61Conditions" {
+            out.insert("conditions".to_string());
+        }
     }
     out
 }
@@ -691,6 +700,80 @@ fn is_here(lap: &Value, car: i64, track: i64) -> bool {
     id("car") == Some(car) && id("track") == Some(track)
 }
 
+/// Garage 61's track usage (per cent rubbered in) for the game's rubber state ("moderate
+/// usage"…); None when it does not say.
+pub fn usage_pct(state: &str) -> Option<f32> {
+    let s = state.to_lowercase();
+    let pct = if s.contains("clean") {
+        0.0
+    } else if s.contains("slight") {
+        12.0
+    } else if s.contains("moderately low") {
+        37.0
+    } else if s.contains("moderately high") {
+        62.0
+    } else if s.contains("low") {
+        25.0
+    } else if s.contains("moderate") {
+        50.0
+    } else if s.contains("extensive") || s.contains("maximum") {
+        95.0
+    } else if s.contains("high") {
+        75.0
+    } else {
+        return None;
+    };
+    Some(pct)
+}
+
+/// The searches for a lap in conditions like now, closest first: the track temperature within
+/// the range set, the same dry / wet track and about as much rubber; then without the rubber;
+/// then twice the temperature range. Each with its description.
+pub fn condition_steps(cfg: &Garage61Config, combo: &Combo) -> Vec<(Vec<(&'static str, String)>, String)> {
+    let r = cfg.temp_range.max(0.5);
+    let wet: (&'static str, String) = if combo.wet { ("minConditionsTrackWetness", "3".into()) } else { ("maxConditionsTrackWetness", "2".into()) };
+    let surface = if combo.wet { "wet" } else { "dry" };
+    let temps = |r: f32| {
+        let (lo, hi) = (combo.track_temp as f32 - r, combo.track_temp as f32 + r);
+        (vec![("minConditionsTrackTemp", format!("{lo}")), ("maxConditionsTrackTemp", format!("{hi}"))], format!("{lo:.0}–{hi:.0} °C"))
+    };
+    let mut out = vec![];
+    let (t, td) = temps(r);
+    if let Some(u) = combo.track_usage {
+        let (lo, hi) = ((u - 15.0).max(0.0), (u + 15.0).min(100.0));
+        let q = [t.clone(), vec![wet.clone(), ("minConditionsTrackUsage", format!("{lo}")), ("maxConditionsTrackUsage", format!("{hi}"))]].concat();
+        out.push((q, format!("{td} · {surface} · {lo:.0}–{hi:.0} % rubber")));
+    }
+    out.push(([t, vec![wet.clone()]].concat(), format!("{td} · {surface}")));
+    let (t2, td2) = temps(r * 2.0);
+    out.push(([t2, vec![wet]].concat(), format!("{td2} · {surface}")));
+    out
+}
+
+/// The fastest lap you may compare with in conditions like now: yours and, with the team
+/// leaderboard on, your teams', from the laps your period covers. With what was searched.
+fn conditions_lap(
+    client: &Client,
+    base: &[(&'static str, String)],
+    cfg: &Garage61Config,
+    combo: &Combo,
+    teams: &[String],
+    slug: &str,
+) -> Result<Option<(LapInfo, String)>, String> {
+    let who: Vec<(&'static str, String)> =
+        if cfg.include_team && !teams.is_empty() { vec![("drivers", "me".into()), ("teams", teams.join(","))] } else { vec![("drivers", "me".into())] };
+    for (cond, desc) in condition_steps(cfg, combo) {
+        let q = [base, &who, &cond, &[("limit", "10".into())]].concat();
+        let laps = Client::items(client.get("/laps", &q)?);
+        let mut found: Vec<LapInfo> = laps.iter().filter_map(|l| lap_info(l, slug)).filter(|l| l.telemetry).collect();
+        found.sort_by(|a, b| a.lap_time.total_cmp(&b.lap_time));
+        if let Some(l) = found.into_iter().next() {
+            return Ok(Some((l, desc)));
+        }
+    }
+    Ok(None)
+}
+
 /// Your newest analyses that have laps in this car here (each with those laps, fastest first).
 fn analyses(client: &mut Client, car: i64, track: i64, slug: &str) -> Result<Vec<AnalysisOut>, String> {
     let list = Client::items(client.get("/analyses", &[("types", "laps".into()), ("limit", "10".into())])?);
@@ -1001,6 +1084,19 @@ fn fetch(client: &mut Client, combo: &Combo, cfg: &Garage61Config, refs: &BTreeS
                 st.analyses_note.clone()
             }),
             "analysis" => Ok(st.analyses[0].laps.iter().find(|l| l.telemetry).cloned()),
+            "conditions" => {
+                // The period chosen (the conditions are searched here, whatever the filter).
+                let period = lap_filters(&Garage61Config { match_conditions: false, ..cfg.clone() }, combo).0;
+                let b = [vec![("cars", car.to_string()), ("tracks", track.to_string()), ("group", "driver".to_string())], period].concat();
+                match conditions_lap(client, &b, cfg, combo, &teams, &slug) {
+                    Ok(Some((l, desc))) => {
+                        st.conditions = desc;
+                        Ok(Some(l))
+                    }
+                    Ok(None) => Err("no lap with telemetry in conditions like now (even with twice the temperature range)".to_string()),
+                    Err(e) => Err(e),
+                }
+            }
             k => match k.strip_prefix("team:") {
                 Some(t) if teams.iter().any(|x| x == t) => fastest(client, &[("teams", t.to_string()), telemetry.clone()]),
                 Some(_) => Err("you are no longer in that team".to_string()),
@@ -1131,7 +1227,10 @@ pub fn spawn(hub: Arc<Hub>, config: ConfigStore, combo: Arc<Mutex<Combo>>, data_
                         || k.match_conditions != cfg.match_conditions
                         || k.temp_range != cfg.temp_range
                         || c.car_path != cur.car_path
-                        || cfg.match_conditions && (c.wet != cur.wet || (c.track_temp - cur.track_temp).abs() as f32 > cfg.temp_range / 2.0)
+                        || (cfg.match_conditions || wanted.contains("conditions"))
+                            && (c.wet != cur.wet
+                                || (c.track_temp - cur.track_temp).abs() as f32 > cfg.temp_range / 2.0
+                                || wanted.contains("conditions") && c.track_usage != cur.track_usage)
                 });
                 if !cfg.enabled {
                     publish(&G61State { status: "disabled".into(), message: "Enable Garage 61 in Settings → Garage 61".into(), ..Default::default() });
@@ -1387,6 +1486,36 @@ mod tests {
         let s = stats_of(&rows, 1, 2);
         assert_eq!((s.laps, s.clean_laps, s.hours, s.events, s.days), (19, 15, 2.0, 4, 2));
         assert_eq!((s.here_laps, s.here_clean_laps, s.here_hours), (14, 10, 1.5));
+    }
+
+    #[test]
+    fn searches_conditions_like_now_then_wider() {
+        let cfg = Garage61Config { temp_range: 5.0, ..Default::default() };
+        let combo = Combo { track_temp: 30, wet: false, track_usage: usage_pct("Moderately High Usage"), ..Default::default() };
+        assert_eq!(combo.track_usage, Some(62.0));
+        let steps = condition_steps(&cfg, &combo);
+        assert_eq!(steps.len(), 3);
+        assert_eq!(steps[0].1, "25–35 °C · dry · 47–77 % rubber");
+        assert!(steps[0].0.contains(&("minConditionsTrackUsage", "47".into())) && steps[0].0.contains(&("maxConditionsTrackWetness", "2".into())));
+        assert_eq!(steps[1].1, "25–35 °C · dry");
+        assert_eq!(steps[2].1, "20–40 °C · dry");
+        // Without a rubber state: the temperature and surface, then wider.
+        let steps = condition_steps(&cfg, &Combo { wet: true, track_usage: None, ..combo });
+        assert_eq!(steps.iter().map(|s| s.1.as_str()).collect::<Vec<_>>(), vec!["25–35 °C · wet", "20–40 °C · wet"]);
+        assert_eq!(usage_pct("clean"), Some(0.0));
+        assert_eq!(usage_pct("moderately low usage"), Some(37.0));
+        assert_eq!(usage_pct("low usage"), Some(25.0));
+        assert_eq!(usage_pct("carry over"), None);
+        let c = Config {
+            overlays: vec![crate::config::OverlayInstance {
+                kind: "delta".into(),
+                enabled: true,
+                settings: json!({ "reference": "session", "reference2": "g61Conditions" }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert!(wanted_refs(&c).contains("conditions"));
     }
 
     #[test]

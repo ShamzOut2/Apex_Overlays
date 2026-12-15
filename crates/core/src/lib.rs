@@ -456,9 +456,10 @@ fn run(
                 // Conditions for Garage 61's "similar conditions" lap search.
                 let (temp, wet) = (e.tel.track_temp.round() as i32, e.tel.track_wetness >= 3);
                 if e.tel.tick % 60 == 0 {
+                    let usage = garage61::usage_pct(e.info.rubber_state(e.tel.session_num));
                     let mut c = combo.lock().unwrap();
-                    if (c.track_temp, c.wet) != (temp, wet) {
-                        (c.track_temp, c.wet) = (temp, wet);
+                    if (c.track_temp, c.wet, c.track_usage) != (temp, wet, usage) {
+                        (c.track_temp, c.wet, c.track_usage) = (temp, wet, usage);
                     }
                 }
                 // Session layouts: when a new event or a different kind of session starts, switch

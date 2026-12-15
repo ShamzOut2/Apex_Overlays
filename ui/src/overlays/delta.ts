@@ -1,17 +1,18 @@
 import { h, show, style, text, toggle } from '../lib/dom';
 import * as f from '../lib/format';
 import type { OverlayDef } from '../lib/overlay';
-import type { DeltaRefs, G61Reference, Player, Status } from '../lib/types';
+import type { DeltaRefs, G61Reference, Garage61, Player, Status } from '../lib/types';
 
 const REF_OPTIONS: [string, string][] = [
   ['session', 'My best lap this session'],
   ['allTime', 'My all-time best for this car and track'],
   ['iracing', 'My fastest lap on iRacing (this car and track)'],
   ['iracingOptimal', 'My optimal lap on iRacing (best sectors)'],
+  ['g61Conditions', 'My fastest lap in conditions like now (Garage 61)'],
 ];
 
 /** Short names for the second line. */
-const SHORT: Record<string, string> = { session: 'SESSION', allTime: 'BEST', iracing: 'IR BEST', iracingOptimal: 'IR OPT' };
+const SHORT: Record<string, string> = { session: 'SESSION', allTime: 'BEST', iracing: 'IR BEST', iracingOptimal: 'IR OPT', g61Conditions: 'G61 NOW' };
 
 /** Reference lap time at a lap distance (0–1), interpolated. */
 function refAt(ref: G61Reference, pct: number): number {
@@ -35,6 +36,7 @@ export const delta: OverlayDef = {
   description:
     'Live delta to your best lap (this session or all time): the gap, a bar, your predicted lap time and whether you are gaining or losing. Your optimal lap from clean laps, and a flash when you beat your best.',
   topics: ['player', 'delta', 'status'],
+  extraTopics: (v) => (v.reference === 'g61Conditions' || v.reference2 === 'g61Conditions' ? (['garage61'] as const) : []),
   // The delta and its bar: 30 a second is smooth (the bar eases between them), half the work.
   rates: { player: 30 },
   size: [420, 112],
@@ -47,7 +49,7 @@ export const delta: OverlayDef = {
       default: 'allTime',
       options: REF_OPTIONS,
       group: 'Reference lap',
-      help: 'All-time bests are laps you drove with Apex Overlays running, kept per car and track. iRacing: your fastest lap from iRacing’s own lap files (Documents\\iRacing\\lapfiles), read with no setup and timed every 2 m round the lap. With no lap file, the time from iRacing’s records (needs the iRacing login), its shape taken from your own best lap here, or an even pace. Optimal: iRacing’s best sectors joined into one lap',
+      help: 'All-time bests are laps you drove with Apex Overlays running, kept per car and track. iRacing: your fastest lap from iRacing’s own lap files (Documents\\iRacing\\lapfiles), read with no setup and timed every 2 m round the lap. With no lap file, the time from iRacing’s records (needs the iRacing login), its shape taken from your own best lap here, or an even pace. Optimal: iRacing’s best sectors joined into one lap. Conditions like now: your fastest lap on Garage 61 (and your teams’, with the team leaderboard on) from the laps your Garage 61 settings cover, with the track temperature within the range set there, the same dry or wet track and about as much rubber; searched wider (without the rubber, then twice the temperature range) when there is none, and again when the conditions change',
     },
     {
       key: 'reference2',
@@ -120,6 +122,7 @@ export const delta: OverlayDef = {
     show(ref, !!s.showRef);
 
     let mine: DeltaRefs | null = null;
+    let g61: Garage61 | null = null;
     /** The best-lap flash: the last improvement seen, and until when it shows. */
     let seenImproved: number | null = null;
     let flashUntil = 0;
@@ -153,6 +156,12 @@ export const delta: OverlayDef = {
     const history: [number, number][] = [];
 
     const pick = (which = s.reference as string): Pick => {
+      if (which === 'g61Conditions') {
+        const ref = g61?.status === 'ok' ? (g61.references?.conditions ?? null) : null;
+        const note = ref ? '' : g61?.status === 'ok' ? (g61.referenceNotes?.conditions ?? 'searching Garage 61…') : g61?.message || 'Garage 61 is not connected (Settings → Garage 61)';
+        const who = ref && ref.driver && g61?.personalBest?.driver !== ref.driver && ref.driver !== g61?.user ? ` ${ref.driver}` : '';
+        return { ref, label: `G61 like now${who}${g61?.conditions ? ` (${g61.conditions})` : ''}`, note };
+      }
       if (which === 'iracingOptimal') {
         const ref = mine?.iracingOptimal ?? null;
         return { ref, label: 'My iRacing optimal', note: ref ? '' : 'no iRacing optimal lap file for this car and track' };
@@ -261,6 +270,7 @@ export const delta: OverlayDef = {
     return {
       update(topic, data) {
         if (topic === 'delta') onRefs(data as DeltaRefs);
+        if (topic === 'garage61') g61 = data as Garage61;
         if (topic === 'status') editing = !!(data as Status).editMode;
         if (topic === 'player') onPlayer(data as Player);
         sample();

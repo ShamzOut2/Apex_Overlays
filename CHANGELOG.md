@@ -7,6 +7,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### New features
+- Delta bar: compare with your fastest lap in conditions like now (Compare with → My fastest lap in conditions like now (Garage 61)): from the laps your Garage 61 settings cover (and your teams' with the team leaderboard on), the fastest with the track temperature within your range, the same dry or wet track and about as much rubber. With none, it searches wider (without the rubber, then twice the temperature range), and it looks again when the conditions change. The bar says which conditions it found the lap in. Also for the second line
 - Garage 61: ghost car on the track map, where the Garage 61 reference lap was at this point of your lap (Track map → Garage 61 → Ghost car)
 - Garage 61: the reference lap's braking points (red) and back-on-the-throttle points (green) on the track map (Track map → Garage 61)
 - Garage 61: the reference lap's throttle and brake drawn fainter under yours in the input graph and driver inputs (Trace → Garage 61 reference lap’s pedals)

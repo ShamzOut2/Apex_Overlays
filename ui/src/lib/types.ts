@@ -511,6 +511,8 @@ export interface Garage61 {
   setupsNote?: string;
   analysesNote?: string;
   permissions?: string[];
+  /** The conditions the "like now" reference lap was found in, e.g. "26–38 °C · dry". */
+  conditions?: string;
 }
 
 /** Your own reference laps, recorded by the app (`delta` topic). */
