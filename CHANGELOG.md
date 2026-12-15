@@ -8,6 +8,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### New features
+- Shift lights: the best rpm to change up in each gear, learned for each car from your own driving: at full throttle on the straights the app measures how hard the car pulls at each rpm in each gear, and the lights flash where the next gear would pull harder (Shift point: Best for each gear, learned). Until a gear is learned, a few laps, the car's own point. The SimHub dashboards' shift lights use it too
 - Icons for the session details: in the relative and standings headers (Header → Icons beside the session details) and in the session info overlay (Layout → Show icons), a small icon for each (a clock for the time of day, thermometers for the temperatures, a drop for the wetness…), each on or off
 - SimHub: the Apex Overlays entry in SimHub's left menu shows the Apex mark (it showed as a white square). Install the SimHub plugin again
 - Each overlay says how much of your PC it takes (Low, Moderate or High CPU, beside its name when adding one and in its settings), measured overlay by overlay on live race data; the theme's frosted glass, blur and text shadow say so too

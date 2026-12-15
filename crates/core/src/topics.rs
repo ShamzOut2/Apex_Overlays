@@ -601,6 +601,8 @@ pub struct PlayerOut {
     pub steering_max: f32,
     pub abs: bool,
     pub shift_rpm: f32,
+    /// The best rpm to change up in this gear, learned from your driving (None until it is).
+    pub shift_learned: Option<f32>,
     pub redline: f32,
     pub lap: i32,
     pub lap_pct: f32,
@@ -648,6 +650,7 @@ pub fn player(e: &Engine) -> PlayerOut {
         steering_max: r3(t.steering_max),
         abs: t.abs_active,
         shift_rpm: e.info.shift_rpm,
+        shift_learned: usize::try_from(t.gear - 1).ok().and_then(|g| e.shift.table().get(g).copied().flatten()),
         redline: e.info.redline_rpm,
         lap: t.lap,
         lap_pct: round(t.lap_dist_pct, 4),
@@ -2833,7 +2836,10 @@ fn external_car(e: &Engine) -> serde_json::Value {
         "Car.SpeedMph": round(t.speed * 2.236_94, 1),
         "Car.Gear": t.gear,
         "Car.Rpm": t.rpm.round(),
-        "Car.ShiftRpm": e.info.shift_rpm.round(),
+        // The best change-up point for the gear: learned from your driving where it is (the
+        // dashboards' shift lights flash at it), else the car's own.
+        "Car.ShiftRpm": usize::try_from(t.gear - 1).ok().and_then(|g| e.shift.table().get(g).copied().flatten()).unwrap_or(e.info.shift_rpm).round(),
+        "Car.ShiftRpmGame": e.info.shift_rpm.round(),
         "Car.RedlineRpm": e.info.redline_rpm.round(),
         "Car.Throttle": r3(t.throttle),
         "Car.Brake": r3(t.brake),

@@ -78,6 +78,8 @@ export interface Player {
   steeringMax: number;
   abs: boolean;
   shiftRpm: number;
+  /** The best rpm to change up in this gear, learned from your driving (null until it is). */
+  shiftLearned?: number | null;
   redline: number;
   lap: number;
   lapPct: number;

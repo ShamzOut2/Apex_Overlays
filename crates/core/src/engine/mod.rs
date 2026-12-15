@@ -13,6 +13,7 @@ pub mod race;
 pub mod radar;
 pub mod ratings;
 pub mod sectors;
+pub mod shiftpoints;
 pub mod trackmap;
 pub mod tyres;
 pub mod weather;
@@ -438,6 +439,8 @@ pub struct Engine {
     /// Fuel use per car/track combination from earlier sessions.
     pub fuel_history: fuel::History,
     fuel_combo: String,
+    /// The best rpm to change up in each gear, learned per car from the player's driving.
+    pub shift: shiftpoints::ShiftPoints,
     pub weather: weather::WeatherTracker,
     pub battle: battle::BattleTracker,
     pub map: trackmap::Recorder,
@@ -521,6 +524,7 @@ impl Engine {
             fuel: Default::default(),
             energy: Default::default(),
             fuel_history: fuel::History::load(data_dir.as_ref().map(|d| d.join("fuel-history.json"))),
+            shift: shiftpoints::ShiftPoints::load(data_dir.as_ref().map(|d| d.join("shift-points.json"))),
             fuel_combo: String::new(),
             weather: Default::default(),
             battle: Default::default(),
@@ -1257,6 +1261,9 @@ impl Engine {
             }
         }
         self.weather.update(&self.tel);
+        // The player's own car (its path names it), learning where to change up.
+        let car = self.info.driver(self.info.player_car_idx.max(0) as usize).map(|d| d.car_path.clone()).unwrap_or_default();
+        self.shift.update(&self.tel, &car);
         // Le Mans Ultimate publishes where the cars are: its source builds the outline from that
         // (see source::lmu::map) instead of reckoning it from the player's heading.
         if self.source != "lmu" {
