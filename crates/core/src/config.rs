@@ -844,6 +844,12 @@ pub struct Garage61Config {
     pub enabled: bool,
     /// Personal access token from garage61.net → Developer → My applications.
     pub token: String,
+    /// Connected with a Garage 61 sign-in (g61auth): the access token, the refresh token
+    /// that renews it, when it runs out (Unix seconds) and whose account it is.
+    pub oauth_access: String,
+    pub oauth_refresh: String,
+    pub oauth_expires: u64,
+    pub oauth_name: String,
     pub include_team: bool,
     pub refresh_minutes: u32,
     /// Laps searched: "all", "season" (current iRacing season), "seasons2" (current and
@@ -862,6 +868,10 @@ impl Default for Garage61Config {
         Self {
             enabled: false,
             token: String::new(),
+            oauth_access: String::new(),
+            oauth_refresh: String::new(),
+            oauth_expires: 0,
+            oauth_name: String::new(),
             include_team: true,
             refresh_minutes: 5,
             period: "all".into(),

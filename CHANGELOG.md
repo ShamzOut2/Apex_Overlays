@@ -8,6 +8,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### New features
+- Garage 61: Connect Garage 61 (Settings → Garage 61): sign in on garage61.net and allow Apex Overlays, no token to make; the app renews the sign-in itself. Your password never reaches the app. A personal access token still works
 - Track map: sector colours measured against your best this session, your best ever in the car and track, or the fastest anyone in your class has driven each sector this session (Sectors → Sectors measured against)
 - Short team names: without one from the Team builder, one is made from the full name (Team, Racing, Esports and the like left out: "Williams Esports" → Williams, "Mercedes-AMG Team Petronas Esports" → Mercedes-AMG)
 - Team names with driver names: the relative, standings, battle box, rival, pit rejoin and safety overlays can show the team then the driver (Team Redline · Max Verstappen), or the team alone, always or only in team races (Driver column shows / Names show), with full or short team names (Team builder) and your own separator

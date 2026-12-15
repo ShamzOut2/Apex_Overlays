@@ -9,6 +9,7 @@ pub mod controllers;
 pub mod corners;
 pub mod countries;
 pub mod engine;
+pub mod g61auth;
 pub mod garage61;
 pub mod hub;
 pub mod iracing_api;

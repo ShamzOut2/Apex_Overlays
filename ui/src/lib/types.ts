@@ -703,6 +703,11 @@ export interface Config {
   garage61: {
     enabled: boolean;
     token: string;
+    /** Connected with a Garage 61 sign-in: the tokens (masked as "__keep__") and whose account. */
+    oauthAccess?: string;
+    oauthRefresh?: string;
+    oauthExpires?: number;
+    oauthName?: string;
     includeTeam: boolean;
     refreshMinutes: number;
     period: string;

@@ -104,6 +104,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/action/{id}", axum::routing::post(action))
         .route("/api/external", get(external))
         .route("/api/simhub-dash", get(simhub_dash_get).put(simhub_dash_put))
+        .route("/api/garage61/connect", axum::routing::post(g61_connect))
+        .route("/api/garage61/disconnect", axum::routing::post(g61_disconnect))
+        .route(crate::g61auth::CALLBACK_PATH, get(g61_callback))
         .route("/api/licence", get(licence_status).post(licence_set).delete(licence_remove))
         .route("/api/licence/check", axum::routing::post(licence_check))
         .route("/api/team-logo", axum::routing::post(upload_team_logo).layer(axum::extract::DefaultBodyLimit::max(TEAM_LOGO_MAX)))
@@ -164,6 +167,92 @@ async fn action(s: State<AppState>, headers: axum::http::HeaderMap, Path(id): Pa
     } else {
         StatusCode::NOT_FOUND.into_response()
     }
+}
+
+/// Connect Garage 61: the sign-in page opened in the browser (and its address sent back, for a
+/// settings page open in a browser to open itself). Only from the app's own address.
+async fn g61_connect(s: State<AppState>, headers: axum::http::HeaderMap) -> Response {
+    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+    let local = host.split(':').next().is_some_and(|h| h == "127.0.0.1" || h == "localhost");
+    if !local {
+        return (StatusCode::FORBIDDEN, Json(serde_json::json!({ "error": "Connect Garage 61 from Apex Overlays on this PC" }))).into_response();
+    }
+    match crate::g61auth::start(&format!("http://{host}")) {
+        Ok(url) => {
+            s.hub.host(HostEvent::OpenUrl { url: url.clone() });
+            Json(serde_json::json!({ "url": url })).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": e }))).into_response(),
+    }
+}
+
+async fn g61_disconnect(s: State<AppState>) -> StatusCode {
+    s.config.update(|c| {
+        let g = &mut c.garage61;
+        (g.oauth_access, g.oauth_refresh, g.oauth_expires, g.oauth_name) = (String::new(), String::new(), 0, String::new());
+    });
+    log::info!("Garage 61: disconnected");
+    StatusCode::NO_CONTENT
+}
+
+#[derive(serde::Deserialize)]
+struct G61Back {
+    code: Option<String>,
+    state: Option<String>,
+    error: Option<String>,
+    error_description: Option<String>,
+}
+
+/// Back from Garage 61's sign-in: the code traded for tokens, kept in the settings, and a page
+/// saying so (the browser tab can be closed).
+async fn g61_callback(s: State<AppState>, q: axum::extract::Query<G61Back>) -> Response {
+    let q = q.0;
+    let result: Result<String, String> = match (q.code, q.state, q.error) {
+        (_, _, Some(e)) => Err(q.error_description.unwrap_or(e)),
+        (Some(code), Some(state), None) => {
+            let config = s.config.clone();
+            tokio::task::spawn_blocking(move || {
+                let t = crate::g61auth::finish(&code, &state)?;
+                let name = crate::garage61::account_name(&t.access).unwrap_or_default();
+                config.update(|c| {
+                    let g = &mut c.garage61;
+                    g.oauth_access = t.access.clone();
+                    g.oauth_refresh = t.refresh.clone();
+                    g.oauth_expires = t.expires_at;
+                    g.oauth_name = name.clone();
+                    g.enabled = true;
+                });
+                Ok(name)
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()))
+        }
+        _ => Err("Garage 61 sent no sign-in code".into()),
+    };
+    let (title, body) = match &result {
+        Ok(name) => {
+            log::info!("Garage 61: connected{}", if name.is_empty() { String::new() } else { format!(" as {name}") });
+            (
+                "Garage 61 connected",
+                format!(
+                    "Apex Overlays is connected to Garage 61{}. You can close this tab.",
+                    if name.is_empty() { String::new() } else { format!(" as {}", html_escape(name)) }
+                ),
+            )
+        }
+        Err(e) => {
+            log::warn!("Garage 61: sign-in failed: {e}");
+            ("Garage 61 not connected", format!("Garage 61 could not be connected: {}. Close this tab and try Connect again in Apex Overlays.", html_escape(e)))
+        }
+    };
+    let page = format!(
+        "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>{title}</title><body style='margin:0;min-height:100vh;display:grid;place-items:center;background:#0d1016;color:#e8ebf1;font:16px system-ui,sans-serif'><div style='max-width:460px;padding:24px;text-align:center'><h1 style='font-size:22px'>{title}</h1><p style='color:#8d97a8;line-height:1.5'>{body}</p></div>"
+    );
+    ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-store")], page).into_response()
+}
+
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
 /// The SimHub dashboards' settings (Settings → App → SimHub race dashboard), for the SimHub
@@ -350,7 +439,7 @@ fn mime_for(path: &str) -> &'static str {
 /// Config as sent to browsers: the Garage 61 token is never echoed back.
 pub fn redacted(c: &Config) -> serde_json::Value {
     let mut v = serde_json::to_value(c).unwrap_or_default();
-    for p in ["/garage61/token", "/iracingApi/clientSecretMasked", "/iracingApi/passwordMasked"] {
+    for p in ["/garage61/token", "/garage61/oauthAccess", "/garage61/oauthRefresh", "/iracingApi/clientSecretMasked", "/iracingApi/passwordMasked"] {
         if let Some(t) = v.pointer_mut(p) {
             if t.as_str().is_some_and(|s| !s.is_empty()) {
                 *t = KEEP_TOKEN.into();
@@ -365,6 +454,10 @@ fn merge_incoming(store: &ConfigStore, mut incoming: Config) {
     if incoming.garage61.token == KEEP_TOKEN {
         incoming.garage61.token = cur.garage61.token;
     }
+    // The sign-in's tokens are the app's own (connect / disconnect change them): kept as they are.
+    let g = &mut incoming.garage61;
+    (g.oauth_access, g.oauth_refresh, g.oauth_expires, g.oauth_name) =
+        (cur.garage61.oauth_access.clone(), cur.garage61.oauth_refresh.clone(), cur.garage61.oauth_expires, cur.garage61.oauth_name.clone());
     let api = &mut incoming.iracing_api;
     if api.client_secret_masked == KEEP_TOKEN {
         api.client_secret_masked = cur.iracing_api.client_secret_masked;

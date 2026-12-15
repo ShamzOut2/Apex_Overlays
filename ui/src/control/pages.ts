@@ -1261,14 +1261,47 @@ const garage61Page: Page = {
       save(true);
     };
     const tokRow = h('label', 'field');
-    tokRow.append(h('span', 'field-label', 'Access token'), token);
+    tokRow.append(h('span', 'field-label', 'Or a personal access token'), token);
+    // Connect with a Garage 61 sign-in (the browser opens Garage 61; the app is told when done).
+    const connected = !!g.oauthRefresh || !!g.oauthAccess;
+    const connRow = h('div', 'field g61-connect');
+    const connNote = h('span', 'dim small');
+    if (connected) {
+      const off = h('button', 'subtle', 'Disconnect');
+      off.type = 'button';
+      off.onclick = async () => {
+        await fetch('/api/garage61/disconnect', { method: 'POST' });
+      };
+      connRow.append(h('span', 'field-label', g.oauthName ? `Connected to Garage 61 as ${g.oauthName}` : 'Connected to Garage 61'), off);
+    } else {
+      const on = h('button', 'primary', 'Connect Garage 61');
+      on.type = 'button';
+      on.onclick = async () => {
+        connNote.textContent = 'Opening Garage 61 in your browser…';
+        try {
+          const r = await fetch('/api/garage61/connect', { method: 'POST' });
+          const d = (await r.json()) as { url?: string; error?: string };
+          if (!r.ok || !d.url) throw new Error(d.error || 'Garage 61 could not be opened');
+          // The app opens it in your browser; should it not, the link does.
+          const link = h('a', '', 'open the sign-in page');
+          link.href = d.url;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          connNote.replaceChildren('Sign in to Garage 61 and allow Apex Overlays; this page updates once you are back. No browser opened? ', link, '.');
+        } catch (e) {
+          connNote.textContent = (e as Error).message;
+        }
+      };
+      connRow.append(h('span', 'field-label', 'Your Garage 61 account'), on);
+    }
+    connRow.append(connNote);
     el.replaceChildren(
       card(
         'Garage 61',
         h(
           'p',
           'dim',
-          'Live delta to your Garage 61 best (or your team’s), sector by sector, plus your team’s leaderboard. Make a personal access token on garage61.net (Developer → My applications) and paste it below.',
+          'Live delta to your Garage 61 best (or your team’s), sector by sector, plus your team’s leaderboard. Connect your Garage 61 account (you sign in on garage61.net and allow Apex Overlays to read your driving data; your password never reaches the app), or paste a personal access token from garage61.net (Developer → My applications).',
         ),
         form(
           [
@@ -1316,6 +1349,7 @@ const garage61Page: Page = {
             save();
           },
         ),
+        connRow,
         tokRow,
         statusLine,
         ...(status?.status === 'ok'
