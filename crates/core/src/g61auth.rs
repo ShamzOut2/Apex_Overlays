@@ -17,8 +17,11 @@ use std::time::{Duration, Instant, SystemTime};
 pub const CLIENT_ID: &str = "01M9WQBTZXXADGJWTGMV4YF662";
 pub const AUTH_URL: &str = "https://garage61.net/app/account/oauth";
 pub const TOKEN_URL: &str = "https://garage61.net/api/oauth/token";
-/// What is asked for: driving data (laps and their telemetry), as the integration uses.
-pub const SCOPE: &str = "driving_data";
+/// What is asked for: driving data (laps and their telemetry), your analyses and your teams'
+/// data packs (setups). Garage 61 approves each for an application; when it turns down the
+/// extra ones the sign-in starts again with [`SCOPE_BASIC`].
+pub const SCOPE: &str = "driving_data analyses team_datapacks_read";
+pub const SCOPE_BASIC: &str = "driving_data";
 /// Where Garage 61 sends the user back to, on the app's own address.
 pub const CALLBACK_PATH: &str = "/garage61/callback";
 
@@ -28,6 +31,8 @@ struct Pending {
     verifier: String,
     redirect: String,
     at: Instant,
+    /// Asked for more than driving data ([`SCOPE`]).
+    full: bool,
 }
 
 static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
@@ -76,17 +81,27 @@ pub fn start(origin: &str) -> Result<String, String> {
     if CLIENT_ID.is_empty() {
         return Err("Connecting with a Garage 61 sign-in is not set up in this version yet: use a personal access token for now".into());
     }
+    begin(format!("{origin}{CALLBACK_PATH}"), true)
+}
+
+/// The sign-in again with driving data only, when Garage 61 turned down the extra permissions
+/// of the one under way (None: it already asked for driving data only, or none is under way).
+pub fn retry_basic() -> Option<String> {
+    let redirect = PENDING.lock().unwrap().as_ref().filter(|p| p.full).map(|p| p.redirect.clone())?;
+    begin(redirect, false).ok()
+}
+
+fn begin(redirect: String, full: bool) -> Result<String, String> {
     let (state, verifier) = (random()?, random()?);
-    let redirect = format!("{origin}{CALLBACK_PATH}");
     let url = format!(
         "{AUTH_URL}?response_type=code&client_id={}&redirect_uri={}&scope={}&state={}&code_challenge={}&code_challenge_method=S256",
         enc(CLIENT_ID),
         enc(&redirect),
-        enc(SCOPE),
+        enc(if full { SCOPE } else { SCOPE_BASIC }),
         enc(&state),
         enc(&challenge(&verifier))
     );
-    *PENDING.lock().unwrap() = Some(Pending { state, verifier, redirect, at: Instant::now() });
+    *PENDING.lock().unwrap() = Some(Pending { state, verifier, redirect, at: Instant::now(), full });
     Ok(url)
 }
 

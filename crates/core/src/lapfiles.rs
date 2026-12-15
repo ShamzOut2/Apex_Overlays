@@ -111,6 +111,7 @@ impl LapFile {
             lap_time: self.lap_time as f64,
             source: if self.optimal { "iracingOptimal" } else { "iracingFile" }.into(),
             times,
+            ..Default::default()
         }
     }
 }
@@ -122,7 +123,7 @@ fn key(s: &str) -> String {
 
 /// The Documents folder as Windows has it set (it can be moved: another drive, OneDrive, a
 /// name in another language), from the registry; read once.
-fn documents() -> Option<PathBuf> {
+pub(crate) fn documents() -> Option<PathBuf> {
     static DOCS: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     DOCS.get_or_init(|| {
         #[cfg(windows)]
@@ -310,7 +311,7 @@ pub fn spawn(hub: Arc<Hub>, wanted: Wanted) {
                 o.as_ref().map(|l| l.lap_time),
                 roots()
             );
-            hub.command(Command::SetIracingLaps { best: b.map(|l| l.reference("iRacing best lap")), optimal: o.map(|l| l.reference("iRacing optimal lap")) });
+            hub.command(Command::SetIracingLaps(Box::new((b.map(|l| l.reference("iRacing best lap")), o.map(|l| l.reference("iRacing optimal lap"))))));
         }
     });
 }
