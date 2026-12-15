@@ -1,5 +1,6 @@
 // Renders forms from a settings schema (see lib/settings.ts).
 
+import { newBadge } from './whatsNew';
 import { lmuBadge } from '../lib/badges';
 import { h } from '../lib/dom';
 import { colourInput, normHex } from './colorPicker';
@@ -443,6 +444,7 @@ export function field(s: SettingDef, values: Values, onChange: OnChange): HTMLEl
     const lab = h('span', 'field-label');
     const name = h('span', 'field-name', s.label);
     if (s.lmu) name.append(lmuBadge());
+    name.append(...newBadge(s.since, 'This setting'));
     lab.append(name);
     if (s.help) lab.append(h('small', 'help', s.help));
     const reset = h('button', 'reset', '↺');

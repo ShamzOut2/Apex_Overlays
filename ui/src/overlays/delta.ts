@@ -8,11 +8,21 @@ const REF_OPTIONS: [string, string][] = [
   ['allTime', 'My all-time best for this car and track'],
   ['iracing', 'My fastest lap on iRacing (this car and track)'],
   ['iracingOptimal', 'My optimal lap on iRacing (best sectors)'],
+  ['g61Personal', 'My best lap on Garage 61'],
+  ['g61Teams', 'The fastest lap in my Garage 61 teams'],
+  ['g61Analysis', 'My Garage 61 analysis lap (picked in Settings → Garage 61)'],
   ['g61Conditions', 'My fastest lap in conditions like now (Garage 61)'],
 ];
 
+/** The Garage 61 choices: the reference lap they ask the app for, and their names. */
+const G61: Record<string, { key: string; label: string; short: string }> = {
+  g61Personal: { key: 'personal', label: 'My Garage 61 best', short: 'G61 BEST' },
+  g61Teams: { key: 'teams', label: 'Team best', short: 'G61 TEAM' },
+  g61Analysis: { key: 'analysis', label: 'Analysis lap', short: 'G61 LAP' },
+};
+
 /** Short names for the second line. */
-const SHORT: Record<string, string> = { session: 'SESSION', allTime: 'BEST', iracing: 'IR BEST', iracingOptimal: 'IR OPT', g61Conditions: 'G61 NOW' };
+const SHORT: Record<string, string> = { session: 'SESSION', allTime: 'BEST', iracing: 'IR BEST', iracingOptimal: 'IR OPT', g61Conditions: 'G61 NOW', g61Personal: 'G61 BEST', g61Teams: 'G61 TEAM', g61Analysis: 'G61 LAP' };
 
 /** Reference lap time at a lap distance (0–1), interpolated. */
 function refAt(ref: G61Reference, pct: number): number {
@@ -36,7 +46,7 @@ export const delta: OverlayDef = {
   description:
     'Live delta to your best lap (this session or all time): the gap, a bar, your predicted lap time and whether you are gaining or losing. Your optimal lap from clean laps, and a flash when you beat your best.',
   topics: ['player', 'delta', 'status'],
-  extraTopics: (v) => (v.reference === 'g61Conditions' || v.reference2 === 'g61Conditions' ? (['garage61'] as const) : []),
+  extraTopics: (v) => (String(v.reference).startsWith('g61') || String(v.reference2).startsWith('g61') ? (['garage61'] as const) : []),
   // The delta and its bar: 30 a second is smooth (the bar eases between them), half the work.
   rates: { player: 30 },
   size: [420, 112],
@@ -156,6 +166,13 @@ export const delta: OverlayDef = {
     const history: [number, number][] = [];
 
     const pick = (which = s.reference as string): Pick => {
+      const g = G61[which];
+      if (g) {
+        const ref = g61?.status === 'ok' ? (g61.references?.[g.key] ?? null) : null;
+        const note = ref ? '' : g61?.status === 'ok' ? (g61.referenceNotes?.[g.key] ?? 'searching Garage 61…') : g61?.message || 'Garage 61 is not connected (Settings → Garage 61)';
+        const who = ref && ref.driver && ref.driver !== g61?.user ? ` · ${ref.driver}` : '';
+        return { ref, label: `${g.label}${which === 'g61Personal' ? '' : who}`, note };
+      }
       if (which === 'g61Conditions') {
         const ref = g61?.status === 'ok' ? (g61.references?.conditions ?? null) : null;
         const note = ref ? '' : g61?.status === 'ok' ? (g61.referenceNotes?.conditions ?? 'searching Garage 61…') : g61?.message || 'Garage 61 is not connected (Settings → Garage 61)';

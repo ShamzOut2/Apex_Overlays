@@ -829,10 +829,64 @@ button.primary.lb-save.done, button.primary.lb-save.done:hover { background: #2f
 .cpu-badge.cpu-moderate { color: #e0a63a; }
 .cpu-badge.cpu-high { color: var(--bad); }
 
-/* Garage 61 team setups */
-.g61-setups { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
-.g61-setup { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
-.g61-setup button { flex: none; }
 .g61-where { display: grid; gap: 6px; }
 .g61-where-row { display: grid; grid-template-columns: minmax(150px, 210px) 1fr; gap: 12px; align-items: baseline; }
 @media (max-width: 640px) { .g61-where-row { grid-template-columns: 1fr; gap: 2px; } }
+.g61-picks { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.g61-pick { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
+.g61-pick.on { box-shadow: inset 3px 0 0 var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.g61-pick button { flex: none; }
+.g61-pick-head { margin-top: 6px; text-transform: uppercase; letter-spacing: 0.06em; }
+
+/* Overlay list: grouped by what the overlays are for. */
+.ov-list-head { display: flex; align-items: baseline; justify-content: space-between; padding: 2px 4px 0; }
+.ov-list-title { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.ov-list-count { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+input.ov-search { width: 100%; box-sizing: border-box; }
+.ov-group { display: flex; flex-direction: column; gap: 4px; }
+.ov-group[hidden], .ov-item[hidden] { display: none; }
+.ov-group-head { display: flex; align-items: center; gap: 7px; margin: 8px 2px 1px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+.ov-group-head .ov-group-count { margin-left: auto; font-weight: 500; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.ov-group .ov-item { border-left: 3px solid color-mix(in srgb, var(--cat) 70%, transparent); padding-left: 10px; }
+.ov-group .ov-item.off { border-left-color: var(--line); }
+.ov-kind { font-size: 11.5px; color: var(--dim); }
+.cat-icon { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 6px; color: var(--cat); background: color-mix(in srgb, var(--cat) 16%, transparent); }
+.cat-icon svg { width: 15px; height: 15px; }
+
+/* Add an overlay: groups, a search and group chips. */
+.add-dialog { width: min(1000px, 100%); }
+input.add-search { width: 100%; box-sizing: border-box; margin: 6px 0 10px; }
+.add-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+button.add-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px 5px 6px; border-radius: 999px; font-size: 13px; }
+button.add-chip:not(:has(.cat-icon)) { padding-left: 11px; }
+button.add-chip.on { border-color: var(--accent); background: var(--soft); color: var(--text); }
+.add-chip .cat-icon { width: 20px; height: 20px; }
+.add-group { margin-top: 14px; }
+.add-group-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 700; }
+.add-dialog .gallery-item { border-top: 3px solid color-mix(in srgb, var(--cat, var(--accent)) 75%, transparent); }
+
+/* NEW: what came in this version. */
+.new-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; vertical-align: 1px; color: #fff; background: linear-gradient(90deg, #ff3b6b, #b84dff); cursor: help; }
+
+/* What's new. */
+.whats-new { width: min(720px, 100%); }
+.wn-head { display: flex; justify-content: space-between; align-items: flex-start; }
+.wn-kicker { display: inline-block; margin-bottom: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #fff; background: linear-gradient(90deg, #ff3b6b, #b84dff); }
+.wn-head h2 { margin: 4px 0 10px; }
+.wn-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin: 6px 0 14px; }
+.wn-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.wn-card b { display: block; margin-bottom: 4px; }
+.wn-card p { margin: 0; line-height: 1.45; }
+.wn-bar { margin-bottom: 10px; }
+.wn-all summary { cursor: pointer; color: var(--dim); margin: 6px 0; }
+
+/* The tour: the change pointed out, and what it is. */
+.tour { position: fixed; inset: 0; z-index: 80; pointer-events: none; }
+.tour-spot { position: fixed; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(5, 8, 12, 0.62), 0 0 0 2px var(--accent), 0 0 24px 4px color-mix(in srgb, var(--accent) 50%, transparent); transition: all 0.3s cubic-bezier(0.2, 0.7, 0.3, 1); }
+.tour-tip { position: fixed; width: min(340px, calc(100vw - 24px)); padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: 0 18px 50px -8px var(--shade); pointer-events: auto; transition: left 0.3s, top 0.3s, opacity 0.2s; }
+.tour-tip.moving { opacity: 0; }
+.tour-tip h3 { margin: 4px 0 6px; font-size: 16px; }
+.tour-tip p { margin: 0 0 12px; line-height: 1.5; color: var(--dim); }
+.tour-count { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.tour-bar { display: flex; gap: 6px; justify-content: flex-end; }
+.tour-bar .tour-skip { margin-right: auto; }

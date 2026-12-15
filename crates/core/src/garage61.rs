@@ -5,8 +5,8 @@
 //!
 //! Also from Garage 61: the reference lap's driving (speed, pedals, gear, where it brakes and
 //! gets back on the throttle) for the ghost car, the map's markers and the input graph; your
-//! optimal lap and fuel per lap from your laps here; your driving statistics; your analyses;
-//! and your teams' data pack setups for the car (installed into iRacing's setups folder).
+//! optimal lap and fuel per lap from your laps here; your driving statistics; and your
+//! analyses.
 //!
 //! Auth is the "Connect Garage 61" sign-in (see `g61auth`) or a personal access token, sent as
 //! `Authorization: Bearer <token>`.
@@ -42,18 +42,22 @@ pub struct Combo {
     pub wet: bool,
     /// How rubbered in the track is, as Garage 61 has it (per cent), from the game's rubber state.
     pub track_usage: Option<f32>,
-    /// iRacing's folder name for the car (setups go in Documents\iRacing\setups\<car_path>).
+    /// iRacing's folder name for the car.
     pub car_path: String,
+    /// iRacing's name for the track (its lap files folder).
+    pub track_folder: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LapInfo {
-    #[serde(skip)]
+    /// Garage 61's lap id (to pick an analysis lap by).
     pub id: String,
-    /// Its telemetry may be downloaded.
-    #[serde(skip)]
+    /// Its telemetry may be downloaded (only such a lap can be compared with).
     pub telemetry: bool,
+    /// Garage 61 has its iRacing ghost lap file.
+    #[serde(skip)]
+    pub ghost: bool,
     pub driver: String,
     pub lap_time: f64,
     pub date: String,
@@ -127,23 +131,6 @@ pub struct AnalysisOut {
     pub laps: Vec<LapInfo>,
 }
 
-/// A setup for this car in one of your teams' data packs.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct SetupOut {
-    pub team: String,
-    pub team_name: String,
-    pub pack_id: String,
-    pub pack: String,
-    pub item: String,
-    pub name: String,
-    pub comments: String,
-    /// For this track (the data pack lists it), not only the car.
-    pub this_track: bool,
-    /// Already in iRacing's setups folder.
-    pub installed: bool,
-}
-
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct G61State {
@@ -182,13 +169,15 @@ pub struct G61State {
     pub stats: Option<Stats>,
     /// Your analyses with laps in this car here, newest first (needs the analyses permission).
     pub analyses: Vec<AnalysisOut>,
-    /// Your teams' data pack setups for this car (needs the data packs permission).
-    pub setups: Vec<SetupOut>,
-    /// Why there are no setups / analyses: the permission is missing, or an error.
-    pub setups_note: String,
+    /// Why there are no analyses: the permission is missing, or an error.
     pub analyses_note: String,
     /// What the token may do (Garage 61's permission names).
     pub permissions: Vec<String>,
+    /// The reference lap on Garage 61 (for its ghost file).
+    #[serde(skip)]
+    pub reference_lap: Option<LapInfo>,
+    /// The reference lap in iRacing's lap files: where it went, or why not.
+    pub ghost_note: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
@@ -202,18 +191,17 @@ pub fn wanted_refs(c: &Config) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for o in c.overlays.iter().filter(|o| o.kind == "delta" && o.enabled) {
         let get = |k: &str| o.settings.get(k).and_then(|v| v.as_str()).unwrap_or("");
-        match get("reference") {
-            "" | "allTime" | "g61Personal" => out.insert("personal".to_string()),
-            "g61Teams" => out.insert("teams".to_string()),
-            "g61Team" if !get("team").is_empty() => out.insert(format!("team:{}", get("team"))),
-            "g61World" => out.insert("world".to_string()),
-            "g61Conditions" => out.insert("conditions".to_string()),
-            "g61Analysis" => out.insert("analysis".to_string()),
-            _ => false,
-        };
-        // The second line of the delta bar can compare with it too.
-        if get("reference2") == "g61Conditions" {
-            out.insert("conditions".to_string());
+        // Both lines of the bar (the main one and the second).
+        for key in ["reference", "reference2"] {
+            match get(key) {
+                "g61Personal" => out.insert("personal".to_string()),
+                "g61Teams" => out.insert("teams".to_string()),
+                "g61Team" if !get("team").is_empty() => out.insert(format!("team:{}", get("team"))),
+                "g61World" => out.insert("world".to_string()),
+                "g61Conditions" => out.insert("conditions".to_string()),
+                "g61Analysis" => out.insert("analysis".to_string()),
+                _ => false,
+            };
         }
     }
     out
@@ -230,24 +218,12 @@ struct Client {
     /// Lap ids of an analysis, and a lap's details, by id (they do not change).
     analysis_laps: HashMap<String, Vec<String>>,
     lap_meta: HashMap<String, Value>,
-    /// A data pack's details by id, with the modification time they are for.
-    packs: HashMap<String, (String, Value)>,
 }
 
 impl Client {
     fn new(token: &str) -> Self {
         let agent = crate::net::agent();
-        Self {
-            agent,
-            token: token.to_string(),
-            cars: None,
-            tracks: None,
-            me: None,
-            stats: None,
-            analysis_laps: HashMap::new(),
-            lap_meta: HashMap::new(),
-            packs: HashMap::new(),
-        }
+        Self { agent, token: token.to_string(), cars: None, tracks: None, me: None, stats: None, analysis_laps: HashMap::new(), lap_meta: HashMap::new() }
     }
 
     fn call(&self, path: &str, query: &[(&str, String)]) -> Result<ureq::Response, String> {
@@ -276,7 +252,7 @@ impl Client {
     fn bytes(&self, path: &str) -> Result<Vec<u8>, String> {
         use std::io::Read;
         let mut out = vec![];
-        self.call(path, &[])?.into_reader().take(4 << 20).read_to_end(&mut out).map_err(|e| e.to_string())?;
+        self.call(path, &[])?.into_reader().take(16 << 20).read_to_end(&mut out).map_err(|e| e.to_string())?;
         Ok(out)
     }
 
@@ -344,6 +320,7 @@ fn lap_info(v: &Value, me_slug: &str) -> Option<LapInfo> {
     Some(LapInfo {
         id: id_str(v.get("id")),
         telemetry: v.get("canViewTelemetry").and_then(|b| b.as_bool()).unwrap_or(true),
+        ghost: v.get("ghostAvailable").and_then(|b| b.as_bool()).unwrap_or(false),
         driver: format!("{first} {last}").trim().to_string(),
         lap_time: v.get("lapTime")?.as_f64()?,
         date: v.get("startTime").and_then(|v| v.as_str()).unwrap_or("").chars().take(10).collect(),
@@ -480,6 +457,12 @@ pub fn reference_trace(csv: &str) -> Option<Trace> {
         gear: series(&["Gear"], true).into_iter().map(|g| g.round().clamp(-1.0, 12.0) as i8).collect(),
     };
     (!t.is_empty()).then_some(t)
+}
+
+/// A lap time as m:ss.mmm.
+pub fn lap_text(secs: f64) -> String {
+    let ms = (secs * 1000.0).round().max(0.0) as u64;
+    format!("{}:{:02}.{:03}", ms / 60_000, ms / 1000 % 60, ms % 1000)
 }
 
 /// Where a lap brakes for each corner, and where it gets back on the throttle after.
@@ -818,114 +801,6 @@ fn analyses(client: &mut Client, car: i64, track: i64, slug: &str) -> Result<Vec
     Ok(out)
 }
 
-/// Text safe as a file or folder name on Windows.
-fn file_name(s: &str) -> String {
-    let t: String = s.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c }).collect();
-    let t = t.trim().trim_end_matches('.').trim().to_string();
-    if t.is_empty() {
-        "Setup".into()
-    } else {
-        t.chars().take(80).collect()
-    }
-}
-
-/// Where a data pack setup goes: Documents\iRacing\setups\<car>\Garage 61\<data pack>\<name>.sto.
-pub fn setup_file(car_path: &str, pack: &str, name: &str) -> Option<PathBuf> {
-    if car_path.is_empty() {
-        return None;
-    }
-    let docs = crate::lapfiles::documents().or_else(|| std::env::var_os("USERPROFILE").map(|h| Path::new(&h).join("Documents")))?;
-    let name = name.strip_suffix(".sto").unwrap_or(name);
-    Some(docs.join("iRacing").join("setups").join(file_name(car_path)).join("Garage 61").join(file_name(pack)).join(format!("{}.sto", file_name(name))))
-}
-
-/// Your teams' data pack setups for the car, for this track or any.
-fn team_setups(client: &mut Client, teams: &[TeamOut], car: i64, track: i64, car_path: &str) -> (Vec<SetupOut>, String) {
-    let mut out = vec![];
-    let mut notes = vec![];
-    let ids = |v: Option<&Value>| -> Vec<i64> { v.and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default() };
-    for t in teams {
-        let packs = match client.get(&format!("/teams/{}/datapacks", t.slug), &[]) {
-            Ok(v) => Client::items(v),
-            // Only those who manage the team's data packs may read them.
-            Err(e) if e == NOT_ALLOWED => {
-                notes.push(format!("{}: only its data pack managers can share its setups here", t.name));
-                continue;
-            }
-            Err(e) => {
-                notes.push(format!("{}: {e}", t.name));
-                continue;
-            }
-        };
-        for p in packs.iter().take(30) {
-            let (cars, tracks) = (ids(p.get("cars")), ids(p.get("tracks")));
-            if !cars.is_empty() && !cars.contains(&car) || !tracks.is_empty() && !tracks.contains(&track) {
-                continue;
-            }
-            let id = id_str(p.get("id"));
-            let modified = p.get("modifiedAt").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            if client.packs.get(&id).is_none_or(|(m, _)| *m != modified) {
-                match client.get(&format!("/teams/{}/datapacks/{id}", t.slug), &[]) {
-                    Ok(d) => {
-                        client.packs.insert(id.clone(), (modified, d));
-                    }
-                    Err(e) => {
-                        notes.push(format!("{}: {e}", t.name));
-                        continue;
-                    }
-                }
-            }
-            let d = &client.packs[&id].1;
-            let pack = p.get("name").or(d.get("name")).and_then(|v| v.as_str()).unwrap_or("Data pack").to_string();
-            for c in d.get("content").and_then(|c| c.as_array()).into_iter().flatten() {
-                if c.get("type").and_then(|v| v.as_str()) != Some("setup") || c.get("car").and_then(|v| v.as_i64()).is_some_and(|c| c != car) {
-                    continue;
-                }
-                let name = c.get("name").and_then(|v| v.as_str()).unwrap_or("Setup").to_string();
-                out.push(SetupOut {
-                    team: t.slug.clone(),
-                    team_name: t.name.clone(),
-                    pack_id: id.clone(),
-                    item: id_str(c.get("id")),
-                    comments: c.get("comments").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                    this_track: tracks.contains(&track),
-                    installed: setup_file(car_path, &pack, &name).is_some_and(|f| f.exists()),
-                    pack: pack.clone(),
-                    name,
-                });
-            }
-        }
-    }
-    out.sort_by(|a, b| b.this_track.cmp(&a.this_track).then(a.pack.cmp(&b.pack)).then(a.name.cmp(&b.name)));
-    (out, notes.join("; "))
-}
-
-/// Downloads a data pack setup into iRacing's setups folder.
-fn install(client: &Client, s: &SetupOut, car_path: &str) -> Result<PathBuf, String> {
-    let file = setup_file(car_path, &s.pack, &s.name).ok_or("iRacing’s setups folder was not found")?;
-    let data = client.bytes(&format!("/teams/{}/datapacks/{}/content/{}/setup.sto", s.team, s.pack_id, s.item))?;
-    if data.is_empty() {
-        return Err("Garage 61 sent an empty setup".into());
-    }
-    std::fs::create_dir_all(file.parent().ok_or("bad setup path")?).map_err(|e| e.to_string())?;
-    std::fs::write(&file, data).map_err(|e| e.to_string())?;
-    Ok(file)
-}
-
-/// A data pack setup to install (from Settings or the Garage 61 overlay).
-#[derive(Debug, Clone, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct InstallRequest {
-    pub pack_id: String,
-    pub item: String,
-}
-
-static INSTALLS: Mutex<Vec<InstallRequest>> = Mutex::new(Vec::new());
-
-pub fn request_install(r: InstallRequest) {
-    INSTALLS.lock().unwrap().push(r);
-}
-
 fn fetch(client: &mut Client, combo: &Combo, cfg: &Garage61Config, refs: &BTreeSet<String>, cache: &Path) -> Result<G61State, String> {
     if client.me.is_none() {
         client.me = Some(client.get("/me", &[])?);
@@ -1013,14 +888,22 @@ fn fetch(client: &mut Client, combo: &Combo, cfg: &Garage61Config, refs: &BTreeS
 
     // Reference lap for the live delta: the team's best (or an analysis lap) falls back to
     // yours when its telemetry is not shared.
-    let analysis_lap = st.analyses.first().and_then(|a| a.laps.iter().find(|l| l.telemetry)).cloned();
+    // The analysis lap picked in Settings → Garage 61, else the fastest in your latest analysis.
+    let picked = (!cfg.analysis_lap.is_empty())
+        .then(|| st.analyses.iter().flat_map(|a| a.laps.iter()).find(|l| l.id == cfg.analysis_lap && l.telemetry))
+        .flatten()
+        .cloned();
+    let picked_note = (cfg.reference == "analysis" && !cfg.analysis_lap.is_empty() && picked.is_none()).then(|| {
+        "the analysis lap you picked is not for this car and track (or its telemetry is not shared): using the fastest in your latest analysis".to_string()
+    });
+    let analysis_lap = picked.or_else(|| st.analyses.first().and_then(|a| a.laps.iter().find(|l| l.telemetry)).cloned());
     let wanted: Vec<(&LapInfo, &str)> = match cfg.reference.as_str() {
         "off" => vec![],
         "analysis" => analysis_lap.iter().map(|l| (l, "analysis")).chain(st.personal_best.iter().map(|l| (l, "personal"))).collect(),
         "team" => st.team_best.iter().map(|l| (l, "team")).chain(st.personal_best.iter().map(|l| (l, "personal"))).collect(),
         _ => st.personal_best.iter().map(|l| (l, "personal")).collect(),
     };
-    let mut notes = vec![];
+    let mut notes: Vec<String> = picked_note.into_iter().collect();
     let mut tried = vec![];
     for (lap, source) in wanted {
         if tried.contains(&lap.id) {
@@ -1030,10 +913,14 @@ fn fetch(client: &mut Client, combo: &Combo, cfg: &Garage61Config, refs: &BTreeS
         match reference_lap(client, lap, source, cache) {
             Ok(r) => {
                 st.reference = Some(r);
+                st.reference_lap = Some(lap.clone());
                 break;
             }
             Err(e) => notes.push(format!("{}’s lap: {e}", lap.driver)),
         }
+    }
+    if cfg.reference == "analysis" && analysis_lap.is_none() {
+        notes.push(if st.analyses_note.is_empty() { "none of your Garage 61 analyses has a lap in this car here".into() } else { st.analyses_note.clone() });
     }
     if cfg.reference != "off" && st.reference.is_none() && notes.is_empty() {
         notes.push("No lap to compare with yet".into());
@@ -1061,16 +948,6 @@ fn fetch(client: &mut Client, combo: &Combo, cfg: &Garage61Config, refs: &BTreeS
     }
     st.stats = client.stats.as_ref().map(|(_, rows)| stats_of(rows, car, track));
 
-    if may("team_datapacks_read") {
-        if st.teams.is_empty() {
-            st.setups_note = "You are not in a Garage 61 team".into();
-        } else {
-            (st.setups, st.setups_note) = team_setups(client, &st.teams, car, track, &combo.car_path);
-        }
-    } else {
-        st.setups_note = "Apex Overlays may not read your teams’ data packs: connect Garage 61 again to allow it (team managers can share data packs)".into();
-    }
-
     // References for the delta bars. Only laps whose telemetry you may see can be compared
     // with, so the searches ask for those.
     let fastest = |client: &Client, extra: &[(&'static str, String)]| -> Result<Option<LapInfo>, String> {
@@ -1092,7 +969,7 @@ fn fetch(client: &mut Client, combo: &Combo, cfg: &Garage61Config, refs: &BTreeS
             } else {
                 st.analyses_note.clone()
             }),
-            "analysis" => Ok(st.analyses[0].laps.iter().find(|l| l.telemetry).cloned()),
+            "analysis" => Ok(analysis_lap.clone()),
             "conditions" => {
                 // The period chosen (the conditions are searched here, whatever the filter).
                 let period = lap_filters(&Garage61Config { match_conditions: false, ..cfg.clone() }, combo).0;
@@ -1171,6 +1048,23 @@ fn token_now(config: &ConfigStore, cfg: &Garage61Config) -> Result<String, Strin
     }
 }
 
+/// Puts the reference lap's ghost file into iRacing's lap files (for iRacing's own delta).
+fn install_ghost(client: &Client, lap: &LapInfo, combo: &Combo) -> Result<PathBuf, String> {
+    if !lap.ghost {
+        return Err(format!("Garage 61 has no ghost lap file for {}’s lap", lap.driver));
+    }
+    let file = crate::lapfiles::ghost_file(&combo.car_path, &combo.track_folder, &lap.driver).ok_or("iRacing’s lap files folder was not found")?;
+    let data = client.bytes(&format!("/laps/{}/ghost.bin", lap.id))?;
+    if data.len() < 4 || (&data[..4] != b"BLAP" && &data[..4] != b"OLAP") {
+        return Err("Garage 61 sent something that is not an iRacing lap file".into());
+    }
+    // An optimal lap file keeps iRacing's extension for it.
+    let file = if &data[..4] == b"OLAP" { file.with_extension("olap") } else { file };
+    std::fs::create_dir_all(file.parent().ok_or("bad lap file path")?).map_err(|e| e.to_string())?;
+    std::fs::write(&file, data).map_err(|e| e.to_string())?;
+    Ok(file)
+}
+
 /// What the engine uses from Garage 61 for the car and track it was fetched for: corner times
 /// and the map's sectors against the reference lap, fuel per lap before a lap is driven, and
 /// the times for other apps.
@@ -1213,10 +1107,11 @@ pub fn spawn(hub: Arc<Hub>, config: ConfigStore, combo: Arc<Mutex<Combo>>, data_
             let publish = |s: &G61State| {
                 hub.publish("garage61", &serde_json::to_string(s).unwrap_or_default());
             };
-            // The last fetch (for installing its setups) and what the engine was last sent.
+            // The last fetch and what the engine was last sent.
             let mut state: Option<(G61State, Combo)> = None;
             let mut sent = Live::default();
-            let mut failed: BTreeSet<String> = BTreeSet::new();
+            // The ghost lap put into iRacing's lap files: (lap id, what it says).
+            let mut ghost: Option<(String, String)> = None;
             loop {
                 let (cfg, wanted) = config.read(|c| (c.garage61.clone(), wanted_refs(c)));
                 // The sign-in's token (renewed as needed) or the personal access token.
@@ -1235,6 +1130,7 @@ pub fn spawn(hub: Arc<Hub>, config: ConfigStore, combo: Arc<Mutex<Combo>>, data_
                         || k.reference != cfg.reference
                         || k.match_conditions != cfg.match_conditions
                         || k.temp_range != cfg.temp_range
+                        || k.analysis_lap != cfg.analysis_lap
                         || c.car_path != cur.car_path
                         || (cfg.match_conditions || wanted.contains("conditions"))
                             && (c.wet != cur.wet
@@ -1287,31 +1183,33 @@ pub fn spawn(hub: Arc<Hub>, config: ConfigStore, combo: Arc<Mutex<Combo>>, data_
                 if last.is_none() {
                     state = None;
                 }
-                // Setups asked for, and (when set) every setup not yet in iRacing's folder.
-                let asked = std::mem::take(&mut *INSTALLS.lock().unwrap());
-                if let (Some(c), Some((st, at))) = (client.as_ref(), state.as_mut()) {
-                    let mut changed = false;
-                    for x in st.setups.iter_mut() {
-                        let key = format!("{}/{}", x.pack_id, x.item);
-                        let wanted = asked.iter().any(|r| r.pack_id == x.pack_id && r.item == x.item);
-                        if !wanted && !(cfg.auto_setups && !x.installed && !failed.contains(&key)) {
-                            continue;
+                // The reference lap's ghost file into iRacing's lap files, once per lap.
+                if let (Some(c), Some((st, at)), true) = (client.as_ref(), state.as_mut(), cfg.ghost_to_iracing) {
+                    if let Some(lap) = st.reference_lap.clone() {
+                        if ghost.as_ref().is_none_or(|(id, _)| *id != lap.id) {
+                            let note = match install_ghost(c, &lap, at) {
+                                Ok(f) => {
+                                    log::info!("Garage 61: ghost lap in iRacing's lap files: {}", f.display());
+                                    format!(
+                                        "{}’s lap {} is in iRacing’s lap files ({})",
+                                        lap.driver,
+                                        crate::garage61::lap_text(lap.lap_time),
+                                        f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+                                    )
+                                }
+                                Err(e) => {
+                                    log::warn!("Garage 61: ghost lap: {e}");
+                                    e
+                                }
+                            };
+                            ghost = Some((lap.id.clone(), note));
                         }
-                        match install(c, x, &at.car_path) {
-                            Ok(f) => {
-                                log::info!("Garage 61: setup installed: {}", f.display());
-                                x.installed = true;
-                                failed.remove(&key);
-                            }
-                            Err(e) => {
-                                log::warn!("Garage 61: setup {} ({}): {e}", x.name, x.pack);
-                                st.setups_note = format!("{}: {e}", x.name);
-                                failed.insert(key);
-                            }
-                        }
-                        changed = true;
                     }
-                    if changed {
+                }
+                if let Some((st, _)) = state.as_mut() {
+                    let note = if cfg.ghost_to_iracing { ghost.as_ref().map(|g| g.1.clone()).unwrap_or_default() } else { String::new() };
+                    if st.status == "ok" && st.ghost_note != note {
+                        st.ghost_note = note;
                         publish(st);
                     }
                 }
@@ -1339,6 +1237,7 @@ mod tests {
         let c = Config {
             overlays: vec![
                 bar(true, json!({})),
+                bar(true, json!({ "reference": "allTime", "reference2": "g61Personal" })),
                 bar(true, json!({ "reference": "g61Team", "team": "fast-crew" })),
                 bar(true, json!({ "reference": "g61World" })),
                 bar(true, json!({ "reference": "session" })),
@@ -1541,9 +1440,14 @@ mod tests {
     }
 
     #[test]
-    fn setup_file_names_are_safe() {
-        assert_eq!(file_name("Race: wet/dry?"), "Race_ wet_dry_");
-        assert_eq!(file_name("  ..  "), "Setup");
+    fn lap_times_as_text() {
+        assert_eq!(lap_text(137.9), "2:17.900");
+        assert_eq!(lap_text(59.9996), "1:00.000");
+        assert_eq!(lap_text(83.05), "1:23.050");
+    }
+
+    #[test]
+    fn laps_are_matched_to_the_car_and_track() {
         assert!(is_here(&json!({"car": {"id": 4}, "track": {"id": 9}}), 4, 9));
         assert!(!is_here(&json!({"car": {"id": 4}, "track": {"id": 8}}), 4, 9));
     }

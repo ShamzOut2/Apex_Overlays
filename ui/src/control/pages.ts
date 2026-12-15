@@ -6,10 +6,11 @@ import { essentials, isFolded, masterOf, type SettingNode, sectionOf, setFolded,
 import { applyUiTheme, PRESETS, THEME, themeValues } from '../lib/theme';
 import type { DashSignal, Garage61, OverlayInstance, Player, SavedLayout, ScreenMonitor, SimhubState } from '../lib/types';
 import { colourInput } from './colorPicker';
-import { byKind, hiddenKind, OVERLAYS } from '../overlays/registry';
+import { byKind, CATEGORIES, categoryIcon, categoryOf, hiddenKind, OVERLAYS } from '../overlays/registry';
 import { CHOICES, field, form } from './form';
 import { buttonInput, hotkeyInput } from './hotkey';
 import { releaseHistory } from './releaseNotes';
+import { newBadge, showWhatsNew, startTour } from './whatsNew';
 import { STATS } from '../lib/monitorStats';
 import { client, download, fetchOnce, listen, save, state, uid, upload } from './state';
 import { pageActions } from './chrome';
@@ -158,7 +159,7 @@ document.addEventListener('click', (e) => {
 });
 
 /** Editor state that survives the page being redrawn. */
-const ui = { tab: new Map<string, string>(), query: '', changedOnly: false, focus: '' };
+const ui = { tab: new Map<string, string>(), query: '', changedOnly: false, focus: '', listQuery: '' };
 /** The General page's tab, search and filters, kept while it is drawn again. */
 const gen = { tab: 'Essentials', query: '', changedOnly: false, setOnly: false };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -731,35 +732,75 @@ function placeFor(kind: string, existing: OverlayInstance[]): [number, number] {
   return [x, y];
 }
 
-/** Pick an overlay to add, with what each one does. */
+/** Pick an overlay to add, with what each one does: by group, with a search. */
 function addOverlayDialog(onAdd: (kind: string) => void) {
   const back = h('div', 'modal-back');
-  const dlg = h('div', 'modal');
+  const dlg = h('div', 'modal add-dialog');
   const close = () => back.remove();
   back.onclick = (e) => {
     if (e.target === back) close();
   };
   const head = h('div', 'modal-head');
   head.append(h('h2', '', 'Add an overlay'), button('✕', close, 'subtle'));
-  const grid = h('div', 'gallery');
+  const search = h('input') as HTMLInputElement;
+  search.type = 'search';
+  search.placeholder = 'Search overlays…';
+  search.className = 'add-search';
+  const chips = h('div', 'add-chips');
+  const body = h('div', 'add-body');
   const count = (kind: string) => state.config!.overlays.filter((o) => o.kind === kind).length;
-  for (const d of OVERLAYS.filter((x) => !otherGameOnly(x, state.config!.layoutGame))) {
-    const card = h('button', 'gallery-item');
-    const n = count(d.kind);
-    const gname = h('span', 'g-name', d.name);
-    gname.append(...overlayBadges(d));
-    card.append(gname, h('span', 'g-desc', d.description));
-    if (n) card.append(h('span', 'g-count', n === 1 ? '✓ In your layout' : `✓ ${n} in your layout`));
-    card.onclick = (e) => {
+  const offered = OVERLAYS.filter((x) => !otherGameOnly(x, state.config!.layoutGame));
+  let group = 'all';
+  const draw = () => {
+    const q = search.value.trim().toLowerCase();
+    body.replaceChildren();
+    for (const c of CATEGORIES) {
+      if (group !== 'all' && group !== c.id) continue;
+      const items = offered.filter((d) => categoryOf(d.kind).id === c.id && (!q || `${d.name} ${d.description}`.toLowerCase().includes(q)));
+      if (!items.length) continue;
+      const sec = h('div', 'add-group');
+      const title = h('div', 'add-group-head');
+      title.append(categoryIcon(c), h('span', '', c.name), h('span', 'dim small', String(items.length)));
+      const grid = h('div', 'gallery');
+      for (const d of items) {
+        const card = h('button', 'gallery-item');
+        card.style.setProperty('--cat', c.color);
+        const n = count(d.kind);
+        const gname = h('span', 'g-name', d.name);
+        gname.append(...newBadge(d.since, 'This overlay'), ...overlayBadges(d));
+        card.append(gname, h('span', 'g-desc', d.description));
+        if (n) card.append(h('span', 'g-count', n === 1 ? '✓ In your layout' : `✓ ${n} in your layout`));
+        card.onclick = (e) => {
+          e.preventDefault();
+          close();
+          onAdd(d.kind);
+        };
+        grid.append(card);
+      }
+      sec.append(title, grid);
+      body.append(sec);
+    }
+    if (!body.children.length) body.append(h('p', 'dim', 'No overlay matches that.'));
+  };
+  const chip = (id: string, name: string, cat?: (typeof CATEGORIES)[number]) => {
+    const b = h('button', `add-chip${group === id ? ' on' : ''}`);
+    if (cat) b.append(categoryIcon(cat));
+    b.append(name);
+    b.onclick = (e) => {
       e.preventDefault();
-      close();
-      onAdd(d.kind);
+      group = id;
+      chips.querySelectorAll('.add-chip').forEach((x) => x.classList.toggle('on', x === b));
+      draw();
     };
-    grid.append(card);
-  }
-  dlg.append(head, h('p', 'dim', 'You can add any overlay more than once — each copy has its own settings, size and position.'), grid);
+    return b;
+  };
+  chips.append(chip('all', 'All'), ...CATEGORIES.filter((c) => offered.some((d) => categoryOf(d.kind).id === c.id)).map((c) => chip(c.id, c.name, c)));
+  search.oninput = draw;
+  draw();
+  dlg.append(head, h('p', 'dim', 'You can add any overlay more than once — each copy has its own settings, size and position.'), search, chips, body);
   back.append(dlg);
   document.body.append(back);
+  search.focus();
 }
 
 const overlaysPage: Page = {
@@ -981,53 +1022,85 @@ const overlaysPage: Page = {
         rerender,
       ),
     );
-    for (const o of cfg.overlays.filter(listed)) {
-      const d = byKind(o.kind);
-      const item = h('div', `ov-item${o.id === selected ? ' sel' : ''}${o.enabled ? '' : ' off'}`);
-      item.tabIndex = 0;
-      item.dataset.id = o.id;
-      // Hovering an overlay lights it on the screen map (and the other way round).
-      item.onmouseenter = () => hot(o.id, true);
-      item.onmouseleave = () => hot(o.id, false);
-      const names = h('span', 'ov-names');
-      const oname = h('span', 'ov-name', o.name || d?.name || o.kind);
-      oname.append(...overlayBadges(d));
-      names.append(oname);
-      // What it is and its size: "Relative · 600 × 320".
-      names.append(h('span', 'ov-kind', `${d?.name ?? o.kind} · ${o.width} × ${o.height}`));
-      // Why it may not be on screen: its own visibility settings, in the list.
-      const st = o.settings as Record<string, unknown>;
-      const tags = [st.hideInPits === true && 'Hidden in pits', st.hideWhenNotDriving === true && 'In the car only', st.raceOnly === true && 'Races only'].filter(Boolean) as string[];
-      if (tags.length) {
-        const t = h('span', 'ov-tags');
-        t.append(...tags.map((x) => h('span', 'ov-tag', x)));
-        names.append(t);
-      }
-      const sw = h('input');
-      sw.type = 'checkbox';
-      sw.className = 'switch small';
-      sw.checked = o.enabled;
-      sw.title = o.enabled ? 'Shown — click to switch off' : 'Off — click to show';
-      sw.onclick = (e) => e.stopPropagation();
-      sw.onchange = () => {
-        o.enabled = sw.checked;
-        save();
-        rerender();
+    // Grouped by what they are for, with how many are on and (with several) a search.
+    const shownList = cfg.overlays.filter(listed);
+    const on = shownList.filter((o) => o.enabled).length;
+    const listHead = h('div', 'ov-list-head');
+    listHead.append(h('span', 'ov-list-title', 'Your overlays'), h('span', 'ov-list-count', `${on} of ${shownList.length} on`));
+    list.append(listHead);
+    if (shownList.length > 6) {
+      const q = h('input') as HTMLInputElement;
+      q.type = 'search';
+      q.className = 'ov-search';
+      q.placeholder = 'Find an overlay…';
+      q.value = ui.listQuery ?? '';
+      q.oninput = () => {
+        ui.listQuery = q.value;
+        const t = q.value.trim().toLowerCase();
+        list.querySelectorAll<HTMLElement>('.ov-item').forEach((el) => (el.hidden = !!t && !(el.dataset.search ?? '').includes(t)));
+        list.querySelectorAll<HTMLElement>('.ov-group').forEach((g) => (g.hidden = !g.querySelector('.ov-item:not([hidden])')));
       };
-      item.append(names, sw);
-      const pick = () => {
-        selected = o.id;
-        ui.query = '';
-        rerender();
-      };
-      item.onclick = pick;
-      item.onkeydown = (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          pick();
+      list.append(q);
+      queueMicrotask(() => q.oninput?.(new Event('input')));
+    }
+    for (const cat of CATEGORIES) {
+      const items = shownList.filter((o) => categoryOf(o.kind).id === cat.id);
+      if (!items.length) continue;
+      const group = h('div', 'ov-group');
+      group.style.setProperty('--cat', cat.color);
+      const gh = h('div', 'ov-group-head');
+      gh.append(categoryIcon(cat), h('span', '', cat.name), h('span', 'ov-group-count', `${items.filter((o) => o.enabled).length}/${items.length}`));
+      group.append(gh);
+      for (const o of items) {
+        const d = byKind(o.kind);
+        const item = h('div', `ov-item${o.id === selected ? ' sel' : ''}${o.enabled ? '' : ' off'}`);
+        item.tabIndex = 0;
+        item.dataset.id = o.id;
+        // Hovering an overlay lights it on the screen map (and the other way round).
+        item.onmouseenter = () => hot(o.id, true);
+        item.onmouseleave = () => hot(o.id, false);
+        const names = h('span', 'ov-names');
+        const oname = h('span', 'ov-name', o.name || d?.name || o.kind);
+        oname.append(...newBadge(d?.since, 'This overlay'), ...overlayBadges(d));
+        names.append(oname);
+        // What it is (when renamed) and its size: "Relative · 600 × 320".
+        names.append(h('span', 'ov-kind', o.name && o.name !== d?.name ? `${d?.name ?? o.kind} · ${o.width} × ${o.height}` : `${o.width} × ${o.height}`));
+        // Why it may not be on screen: its own visibility settings, in the list.
+        const st = o.settings as Record<string, unknown>;
+        const tags = [st.hideInPits === true && 'Hidden in pits', st.hideWhenNotDriving === true && 'In the car only', st.raceOnly === true && 'Races only'].filter(Boolean) as string[];
+        if (tags.length) {
+          const t = h('span', 'ov-tags');
+          t.append(...tags.map((x) => h('span', 'ov-tag', x)));
+          names.append(t);
         }
-      };
-      list.append(item);
+        const sw = h('input');
+        sw.type = 'checkbox';
+        sw.className = 'switch small';
+        sw.checked = o.enabled;
+        sw.title = o.enabled ? 'Shown — click to switch off' : 'Off — click to show';
+        sw.onclick = (e) => e.stopPropagation();
+        sw.onchange = () => {
+          o.enabled = sw.checked;
+          save();
+          rerender();
+        };
+        item.append(names, sw);
+        const pick = () => {
+          selected = o.id;
+          ui.query = '';
+          rerender();
+        };
+        item.onclick = pick;
+        item.onkeydown = (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            pick();
+          }
+        };
+        item.dataset.search = `${o.name} ${d?.name ?? o.kind}`.toLowerCase();
+        group.append(item);
+      }
+      list.append(group);
     }
     list.append(button('＋ Add overlay', () => addOverlayDialog(addOverlay), 'add-btn'));
     const sel = cfg.overlays.find((o) => o.id === selected);
@@ -1321,6 +1394,7 @@ const garage61Page: Page = {
               : `Live delta: ${status.referenceNote || 'off'}`,
           ),
           ...g61Summary(status),
+          ...(g.ghostToIracing && status.ghostNote ? [h('p', 'dim small', `iRacing: ${status.ghostNote}`)] : []),
         ]
       : [];
     el.replaceChildren(
@@ -1329,7 +1403,7 @@ const garage61Page: Page = {
         h(
           'p',
           'dim',
-          'Your Garage 61 laps in the overlays: a live delta and ghost car against your best (or your team’s), braking points, targets, fuel per lap and your teams’ setups. Connect your account: you sign in on garage61.net and allow Apex Overlays; your password never reaches the app.',
+          'Your Garage 61 laps in the overlays: a live delta and ghost car against your best (or your team’s), braking points, targets, fuel per lap, stats and your analyses. Connect your account: you sign in on garage61.net and allow Apex Overlays; your password never reaches the app.',
         ),
         connRow,
         statusLine,
@@ -1378,11 +1452,11 @@ const garage61Page: Page = {
             { key: 'tempRange', label: 'Track temperature within ±', type: 'number', default: 6, min: 1, max: 30, unit: '°C', help: 'For similar conditions here, and for the delta bar’s “conditions like now” lap' },
             { key: 'refreshMinutes', label: 'Refresh every', type: 'number', default: 5, min: 1, max: 60, unit: 'min' },
             {
-              key: 'autoSetups',
-              label: 'Install my teams’ setups automatically',
+              key: 'ghostToIracing',
+              label: 'Put the reference lap into iRacing too',
               type: 'bool',
               default: false,
-              help: 'Setups in your teams’ Garage 61 data packs for the car you drive go into iRacing’s setups folder (Documents\\iRacing\\setups\\<car>\\Garage 61\\<data pack>) as soon as they are found. Off: install them one by one below',
+              help: 'Its ghost lap file goes into iRacing’s lap files (Documents\\iRacing\\lapfiles, named G61-<driver>), so iRacing’s own delta can compare with it: in iRacing, Options → Split time delta → pick the G61 lap, then the delta page that says “vs. Comparison Lap”. Your own best lap file is left alone',
             },
           ],
           g as unknown as Record<string, unknown>,
@@ -1392,7 +1466,7 @@ const garage61Page: Page = {
           },
         ),
       ),
-      ...(ok ? [g61SetupsCard(status), g61AnalysesCard(status)] : []),
+      ...(ok ? [g61AnalysesCard(status)] : []),
       g61WhereCard(),
       card('Personal access token', h('p', 'dim small', 'Instead of connecting: a token made on garage61.net (Developer → My applications) with the driving data permission.'), tokRow),
     );
@@ -1403,7 +1477,10 @@ const garage61Page: Page = {
 function g61WhereCard(): HTMLElement {
   const c = card('Where it shows');
   const rows: [string, string][] = [
-    ['Garage 61 overlay', 'Live delta, sectors, your best, optimal, team best, fuel, stats and setups (Overlays → Add overlay → Garage 61)'],
+    ['Garage 61 overlay', 'Live delta, sectors, your best, optimal, team best, fuel and stats (Overlays → Add overlay → Garage 61)'],
+    ['Braking points', 'A countdown to the reference lap’s next braking point, with its gear and speed in the corner (Overlays → Add overlay → Braking points)'],
+    ['Speed trace', 'Your speed round the lap against the reference lap’s (Overlays → Add overlay → Speed trace)'],
+    ['iRacing’s own delta', 'Put the reference lap into iRacing too (above), then in iRacing: Options → Split time delta → the G61 lap'],
     ['Delta bar', 'Compare with → My fastest lap in conditions like now (Garage 61)'],
     ['Track map', 'Garage 61 → Ghost car and braking / throttle points; Sectors → measured against the Garage 61 reference lap'],
     ['Input graph, driver inputs', 'Trace → Garage 61 reference lap’s pedals'],
@@ -1441,35 +1518,7 @@ function g61Summary(g: Garage61): HTMLElement[] {
   return out;
 }
 
-/** Your teams' data pack setups for this car: install one into iRacing's setups folder. */
-function g61SetupsCard(g: Garage61): HTMLElement {
-  const c = card('Team setups (Garage 61 data packs)');
-  const setups = g.setups ?? [];
-  if (!setups.length) {
-    c.append(h('p', 'dim small', g.setupsNote || 'No setups for this car in your teams’ data packs.'));
-    return c;
-  }
-  if (g.setupsNote) c.append(h('p', 'dim small', g.setupsNote));
-  const list = h('div', 'g61-setups');
-  for (const x of setups) {
-    const row = h('div', 'g61-setup');
-    const what = h('div', '');
-    what.append(h('b', '', x.name), h('span', 'dim small', ` · ${x.pack} · ${x.teamName}${x.thisTrack ? '' : ' · any track'}`));
-    if (x.comments) what.append(h('div', 'dim small', x.comments));
-    const b = button(x.installed ? 'Installed ✓' : 'Install', async () => {
-      b.disabled = true;
-      b.textContent = 'Installing…';
-      await fetch('/api/garage61/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ packId: x.packId, item: x.item }) });
-    });
-    if (x.installed) b.title = 'In iRacing’s setups folder under Garage 61 — install again to update it';
-    row.append(what, b);
-    list.append(row);
-  }
-  c.append(list, h('p', 'dim small', 'Setups go into Documents\\iRacing\\setups\\<car>\\Garage 61\\<data pack>: pick them in iRacing’s garage.'));
-  return c;
-}
-
-/** Your Garage 61 analyses with laps in this car here. */
+/** Your Garage 61 analyses with laps in this car here: pick the lap to drive against. */
 function g61AnalysesCard(g: Garage61): HTMLElement {
   const c = card('Analyses (Garage 61)');
   const list = g.analyses ?? [];
@@ -1477,11 +1526,48 @@ function g61AnalysesCard(g: Garage61): HTMLElement {
     c.append(h('p', 'dim small', g.analysesNote || 'None of your Garage 61 analyses has a lap in this car here.'));
     return c;
   }
+  const cfg = state.config!.garage61;
+  const using = cfg.reference === 'analysis';
+  const picked = cfg.analysisLap ?? '';
+  const pickedHere = !!picked && list.some((a) => a.laps.some((l) => l.id === picked));
+  c.append(
+    h(
+      'p',
+      'dim small',
+      'Pick the lap to drive against: it becomes the live delta, the ghost car, the braking points, the reference pedals and the Garage 61 corner times and sector colours. Laps without shared telemetry cannot be compared with.',
+    ),
+  );
+  const choose = (id: string) => {
+    cfg.analysisLap = id;
+    cfg.reference = 'analysis';
+    save(true);
+  };
+  const row = (title: string, sub: string, on: boolean, id: string | null, disabled = false) => {
+    const r = h('div', `g61-pick${on ? ' on' : ''}`);
+    const what = h('div', '');
+    what.append(h('b', '', title));
+    if (sub) what.append(h('span', 'dim small', ` · ${sub}`));
+    const b = button(on ? 'Driving against ✓' : disabled ? 'No telemetry' : 'Drive against', () => {
+      if (id != null) choose(id);
+    });
+    b.disabled = on || disabled;
+    r.append(what, b);
+    return r;
+  };
+  const picker = h('div', 'g61-picks');
+  // Automatic: the fastest lap of the latest analysis (also what a pick here falls back to).
+  const fastest = list[0].laps.find((l) => l.telemetry !== false);
+  picker.append(row('Automatic', fastest ? `the fastest in your latest analysis (${fastest.driver} ${f.lapTime(fastest.lapTime)})` : 'the fastest in your latest analysis', using && !pickedHere, ''));
   list.forEach((a, i) => {
-    const laps = a.laps.map((l) => `${l.driver} ${f.lapTime(l.lapTime)}`).join(' · ');
-    c.append(h('p', 'small', `${i === 0 ? 'Latest' : `#${i + 1}`}: ${laps}`));
+    picker.append(h('div', 'g61-pick-head small dim', i === 0 ? 'Latest analysis' : `Analysis ${i + 1}`));
+    for (const l of a.laps) {
+      const id = l.id ?? '';
+      picker.append(row(`${l.driver}${l.isMe ? ' (you)' : ''}`, `${f.lapTime(l.lapTime)}${l.date ? ` · ${l.date}` : ''}`, using && pickedHere && id === picked, id, !id || l.telemetry === false));
+    }
   });
-  c.append(h('p', 'dim small', 'Choose “The fastest lap in my latest Garage 61 analysis” above to drive against it.'));
+  c.append(picker);
+  if (!using) c.append(h('p', 'dim small', 'Live delta compares with something else now: picking a lap here switches it to the analysis lap.'));
+  else if (picked && !pickedHere) c.append(h('p', 'dim small', 'The lap you picked is for another car or track: the fastest in your latest analysis is used here.'));
   return c;
 }
 
@@ -1615,7 +1701,10 @@ function updatesCard(): HTMLElement {
     save();
   };
   auto.append(cb, ' Check for updates when the app starts (and offer them in a pop-up)');
-  c.append(status, bar, auto);
+  // This version's changes, and the tour that points them out.
+  const wn = h('div', 'toolbar');
+  wn.append(button(`What’s new in ${state.status?.version ?? 'this version'}`, () => void showWhatsNew()), button('Show me the changes', () => void startTour()));
+  c.append(status, bar, auto, wn);
   const pp = cfg.updatePostpone;
   if (pp?.version) {
     const until = pp.until == null ? `Version ${pp.version} is skipped — the pop-up won't offer it again.` : `The pop-up for version ${pp.version} is postponed until ${new Date(pp.until * 1000).toLocaleString()}.`;

@@ -6,6 +6,7 @@ import { teamsPage } from './control/teams';
 import { raceControlPage } from './control/racecontrol';
 import { marketPage } from './control/market';
 import { renderUpdatePrompt } from './control/updatePrompt';
+import { whatsNewOnStart } from './control/whatsNew';
 import { renderClosePrompt } from './control/closePrompt';
 import { gameName, PAGES, type Page } from './control/pages';
 import { client, listen, onSaved, pageTopics, save, state } from './control/state';
@@ -253,13 +254,19 @@ let leagueKey = '';
 let wasInVr = false;
 let lastGame = '';
 let lastG61 = '';
+// "What's new": once per new version, when the settings open (not in the small pop-ups).
+let whatsNewChecked = false;
 listen((t) => {
+  if (!whatsNewChecked && !promptMode && (t === 'status' || t === 'config') && state.status?.version && state.config) {
+    whatsNewChecked = true;
+    whatsNewOnStart();
+  }
   if (t === 'config' || t === 'status') {
     drawGameSwitch();
     drawVisible();
   }
   if (t === 'config') render();
-  // Garage 61's page follows what the app finds there (sign-in, laps, setups installed), not
+  // Garage 61's page follows what the app finds there (sign-in, laps, analyses), not
   // while you are typing or picking in it.
   if (t === 'garage61' && current().id === 'garage61') {
     const k = JSON.stringify(state.garage61);

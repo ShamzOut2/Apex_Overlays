@@ -59,6 +59,16 @@ export const FIELDS: Field[] = [
   { id: 'srDelta', group: 'Race', label: 'SR gain/loss (est.)', get: (d) => signedTone(focusRow(d)?.srDelta, 2) },
   { id: 'points', group: 'Race', label: 'League points', get: (d) => num(focusRow(d)?.points, 0) },
   { id: 'seasonPoints', group: 'Race', label: 'Championship total', get: (d) => num(focusRow(d)?.seasonPoints, 0) },
+  // Garage 61
+  { id: 'g61Best', group: 'Garage 61', label: 'Garage 61: my best here', get: (d) => (d.session?.g61Best != null ? { v: f.lapTime(d.session.g61Best) } : null) },
+  { id: 'g61Optimal', group: 'Garage 61', label: 'Garage 61: my optimal lap', get: (d) => (d.session?.g61Optimal != null ? { v: f.lapTime(d.session.g61Optimal) } : null) },
+  { id: 'g61Team', group: 'Garage 61', label: 'Garage 61: my teams’ best', get: (d) => (d.session?.g61Team != null ? { v: f.lapTime(d.session.g61Team) } : null) },
+  {
+    id: 'g61Gap',
+    group: 'Garage 61',
+    label: 'Garage 61: my best against my teams’ best',
+    get: (d, o) => (d.session?.g61Best != null && d.session.g61Team != null ? signedTone(d.session.g61Best - d.session.g61Team, Math.max(2, o.dec), true) : null),
+  },
   // Fuel
   { id: 'fuel', group: 'Fuel', label: 'Fuel', get: (d, o) => vol((d.fuel as Fuel | undefined)?.level, o) },
   { id: 'fuelPerLap', group: 'Fuel', label: 'Fuel per lap', get: (d, o) => vol((d.fuel as Fuel | undefined)?.perLapAvg, o) },

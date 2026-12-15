@@ -46,6 +46,8 @@ export interface OverlayDef {
   /** Works in this game only: hidden while the other game runs, and left out of the other
    *  game's overlay list. Shown with that game's badge. */
   game?: 'lmu' | 'iracing';
+  /** The app version it came in: marked NEW in the overlay list for a version after it arrives. */
+  since?: string;
   /** Topics this overlay needs less often than they are sent: at most this many times a second. */
   rates?: Partial<Record<TopicName, number>>;
   /** Has table columns, so "fit the window width to the columns" applies. */

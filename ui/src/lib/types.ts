@@ -435,6 +435,10 @@ export interface Corner {
 }
 
 export interface G61Lap {
+  /** Garage 61's lap id. */
+  id?: string;
+  /** Its telemetry may be downloaded (only such a lap can be compared with). */
+  telemetry?: boolean;
   driver: string;
   lapTime: number;
   date: string;
@@ -452,18 +456,6 @@ export interface G61Reference {
   trace?: { speed: number[]; throttle: number[]; brake: number[]; gear: number[] };
   /** Where the Garage 61 lap braked and got back on the throttle (lap fraction). */
   markers?: { pct: number; kind: 'brake' | 'throttle' }[];
-}
-
-export interface G61Setup {
-  team: string;
-  teamName: string;
-  packId: string;
-  pack: string;
-  item: string;
-  name: string;
-  comments: string;
-  thisTrack: boolean;
-  installed: boolean;
 }
 
 export interface G61Stats {
@@ -506,11 +498,10 @@ export interface Garage61 {
   stats?: G61Stats | null;
   /** Your analyses with laps in this car here, newest first. */
   analyses?: { id: string; laps: G61Lap[] }[];
-  /** Your teams' data pack setups for this car. */
-  setups?: G61Setup[];
-  setupsNote?: string;
   analysesNote?: string;
   permissions?: string[];
+  /** The reference lap in iRacing's lap files: where it went, or why not. */
+  ghostNote?: string;
   /** The conditions the "like now" reference lap was found in, e.g. "26–38 °C · dry". */
   conditions?: string;
 }
@@ -766,8 +757,10 @@ export interface Config {
     reference: 'personal' | 'team' | 'analysis' | 'off';
     matchConditions: boolean;
     tempRange: number;
-    /** Put the teams' data pack setups for the car into iRacing's setups folder when found. */
-    autoSetups?: boolean;
+    /** The analysis lap to compare with (Garage 61 lap id); empty: the fastest in the latest analysis. */
+    analysisLap?: string;
+    /** Put the reference lap's ghost file into iRacing's lap files (iRacing's own delta). */
+    ghostToIracing?: boolean;
   };
   savedThemes: SavedTheme[];
   trackCorners: Record<string, Corner[]>;
@@ -776,6 +769,8 @@ export interface Config {
   autoCheckUpdates: boolean;
   /** "Remind me later" / "skip this version" from the update pop-up (until: unix seconds, null = skip). */
   updatePostpone: { version: string; until: number | null } | null;
+  /** The "What's new" screen: the version it was last shown for, and the one before it. */
+  whatsNew?: { seen: string; from: string };
   penalties: Penalty[];
   moveAllTogether: boolean;
   shortClassNames: boolean;

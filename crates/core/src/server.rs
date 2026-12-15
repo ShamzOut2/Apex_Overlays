@@ -106,7 +106,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/simhub-dash", get(simhub_dash_get).put(simhub_dash_put))
         .route("/api/garage61/connect", axum::routing::post(g61_connect))
         .route("/api/garage61/disconnect", axum::routing::post(g61_disconnect))
-        .route("/api/garage61/setup", axum::routing::post(g61_setup))
+        .route("/api/whats-new", get(whats_new))
         .route(crate::g61auth::CALLBACK_PATH, get(g61_callback))
         .route("/api/licence", get(licence_status).post(licence_set).delete(licence_remove))
         .route("/api/licence/check", axum::routing::post(licence_check))
@@ -206,16 +206,15 @@ struct G61Back {
 
 /// Back from Garage 61's sign-in: the code traded for tokens, kept in the settings, and a page
 /// saying so (the browser tab can be closed).
-/// Install one of your teams' data pack setups into iRacing's setups folder (the Garage 61
-/// thread downloads it and publishes the result).
-async fn g61_setup(Json(r): Json<crate::garage61::InstallRequest>) -> StatusCode {
-    crate::garage61::request_install(r);
-    StatusCode::ACCEPTED
+/// This version's notes from the changelog, for the "What's new" screen.
+async fn whats_new() -> Json<serde_json::Value> {
+    let version = env!("CARGO_PKG_VERSION");
+    Json(serde_json::json!({ "version": version, "notes": crate::changelog::section(crate::changelog::CHANGELOG, version).unwrap_or_default() }))
 }
 
 async fn g61_callback(s: State<AppState>, q: axum::extract::Query<G61Back>) -> Response {
     let q = q.0;
-    // Garage 61 turned down the analyses / data pack permissions (not approved for the app):
+    // Garage 61 turned down the analyses permission (not approved for the app):
     // sign in again with driving data only.
     if let Some(e) = &q.error {
         let why = format!("{e} {}", q.error_description.as_deref().unwrap_or("")).to_lowercase();

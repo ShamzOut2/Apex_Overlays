@@ -94,6 +94,16 @@ pub struct Config {
     pub startup_splash: bool,
     /// "Remind me later" / "skip this version" for the update pop-up.
     pub update_postpone: Option<UpdatePostpone>,
+    /// The "What's new" screen: the version it was last shown for, and the version before it
+    /// (what is new since, for the NEW marks).
+    pub whats_new: WhatsNew,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WhatsNew {
+    pub seen: String,
+    pub from: String,
 }
 
 /// A penalty given by hand (iRacing does not say which penalty a black flag means).
@@ -214,6 +224,7 @@ impl Default for Config {
             move_all_together: false,
             short_class_names: true,
             update_postpone: None,
+            whats_new: WhatsNew::default(),
             track_outline: "iracing".into(),
             update_rate: "balanced".into(),
             game: "auto".into(),
@@ -861,9 +872,12 @@ pub struct Garage61Config {
     /// the same dry / wet track.
     pub match_conditions: bool,
     pub temp_range: f32,
-    /// Put your teams' data pack setups for the car into iRacing's setups folder as soon as
-    /// they are found (Documents\iRacing\setups\<car>\Garage 61\<data pack>).
-    pub auto_setups: bool,
+    /// The analysis lap to compare with (Garage 61 lap id) when `reference` is "analysis"; empty:
+    /// the fastest lap in your latest analysis with laps in the car and track.
+    pub analysis_lap: String,
+    /// Put the reference lap's ghost file into iRacing's lap files, for iRacing's own delta
+    /// (Options → Split time delta → the comparison lap).
+    pub ghost_to_iracing: bool,
 }
 
 impl Default for Garage61Config {
@@ -881,7 +895,8 @@ impl Default for Garage61Config {
             reference: "personal".into(),
             match_conditions: false,
             temp_range: 6.0,
-            auto_setups: false,
+            analysis_lap: String::new(),
+            ghost_to_iracing: false,
         }
     }
 }

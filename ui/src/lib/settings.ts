@@ -32,6 +32,8 @@ interface Base {
   /** Saved for each track separately (in the overlay's `tracks`, by track id): the overlay's
    *  own value is used on tracks that have none. */
   perTrack?: boolean;
+  /** The app version it came in: marked NEW in the settings for a version after it arrives. */
+  since?: string;
 }
 
 /** Per-track values of an overlay's settings, by track id (see `perTrack`). */

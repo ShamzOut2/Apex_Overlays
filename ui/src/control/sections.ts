@@ -77,6 +77,8 @@ const ESSENTIALS: Record<string, string[]> = {
   safety: ['showHazards', 'showOvertake', 'showApproach', 'nameStyle'],
   delta: ['reference', 'showBar', 'showPredicted', 'decimals'],
   garage61: ['showDelta', 'showSectors', 'rows', 'showOptimal', 'showTarget', 'showStats'],
+  brakeMarkers: ['style', 'from', 'offset', 'showGear', 'showSpeed', 'look'],
+  speedTrace: ['view', 'showLast', 'showLive', 'shade', 'look'],
   pit: ['decel', 'margin', 'showLimit'],
   incidents: ['rows', 'showSummary', 'showReplay', 'hideWhenNone'],
   monitor: ['stats', 'layout', 'warnCpu'],

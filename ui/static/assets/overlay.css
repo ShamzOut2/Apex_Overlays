@@ -352,37 +352,6 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .map-note { position: absolute; left: 0; right: 0; bottom: 0.4em; text-align: center; font-size: 0.8em; color: var(--dim); }
 
 /* Garage 61 */
-.g61-status { padding: 0.6em 0.7em; }
-.g61-list { padding: 0 0.7em 0.45em; }
-.g61-row { display: grid; grid-template-columns: 1.6em 1fr auto; gap: 0.5em; padding: 0.08em 0; }
-.g61-row .p { color: var(--dim); }
-.g61-row.me { color: var(--player); }
-.g61-row .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.g61-row { grid-template-columns: 1.6em 1fr auto 4.2em; }
-.g61-row .gap { text-align: right; font-size: 0.9em; }
-.g61-delta { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.2em 0.6em; padding: 0.45em 0.7em 0.2em; }
-.g61-ref { font-size: 0.85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.g61-dval { font-size: 1.6em; font-weight: 800; line-height: 1; grid-row: span 2; align-self: center; }
-.g61-dval.gain, .g61-sec.gain { color: var(--good); }
-.g61-dval.loss, .g61-sec.loss { color: var(--bad); }
-.g61-bar { position: relative; height: 0.45em; border-radius: 0.25em; background: var(--subtle, rgba(255, 255, 255, 0.08)); overflow: hidden; }
-.g61-bar::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--dim); }
-.g61-fill { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: left center; transform: scaleX(0); background: var(--bad); transition: transform 0.1s linear; will-change: transform; }
-.g61-fill.gain { background: var(--good); }
-.g61-sectors { grid-column: 1 / -1; display: flex; gap: 0.35em; font-size: 0.85em; font-weight: 700; }
-.g61-sec { flex: 1; text-align: center; padding: 0.1em 0.2em; border-radius: 3px; background: var(--subtle, rgba(255, 255, 255, 0.06)); white-space: nowrap; }
-.g61-sec.cur { outline: 1px solid var(--dim); opacity: 0.85; }
-.g61-filters { padding: 0 0.7em 0.3em; font-size: 0.8em; }
-/* Garage 61, modern look (Layout → Look): the header and figures as the standings' and
-   relative's modern look, slanted sector chips and a square delta bar. */
-.panel.modern.g61 :is(.g61-dval, .kv .v, .g61-row .t, .g61-row .gap, .g61-row .p, .g61-sec) { font-family: var(--fig); }
-.panel.modern.g61 .g61-dval { font-size: 1.9em; font-weight: 700; font-style: italic; }
-.panel.modern.g61 .kv .v { font-size: 1.1em; font-weight: 600; }
-.panel.modern.g61 .g61-row { font-size: 1.04em; }
-.panel.modern.g61 .g61-row .t { font-family: var(--fig); font-size: 1.08em; font-weight: 600; }
-.panel.modern.g61 .g61-sec { border-radius: 0; font-size: 1.08em; font-weight: 600; letter-spacing: 0.03em; clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
-.panel.modern.g61 .g61-bar { border-radius: 0; }
-.panel.modern.g61 .g61-row.me { background: linear-gradient(90deg, color-mix(in srgb, var(--player) 22%, transparent), transparent); box-shadow: inset 2px 0 0 var(--player); }
 
 /* Extra columns */
 .c-flag { font-size: 1.05em; line-height: 1; overflow: visible; }
@@ -1177,3 +1146,79 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .gc-edit { display: none; }
 .gc-editing .gc-card { outline: 2px dashed var(--gc-accent); outline-offset: -2px; }
 .gc-editing .gc-edit { display: block; position: absolute; top: 10px; left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 6px; background: rgba(0, 0, 0, 0.7); color: #fff; font-size: 13px; white-space: nowrap; }
+
+/* Braking points: boards counting down to the reference lap's braking point, then BRAKE. */
+.panel.brake-markers { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.3em; padding: 0.45em 0.6em; }
+.brake-markers:not(.bm-on) > :not(.bm-empty) { visibility: hidden; }
+.bm-boards { display: flex; gap: 0.35em; }
+.bm-board { min-width: 1.9em; padding: 0.08em 0.45em; border-radius: 0.25em; text-align: center; font-size: 1.5em; font-weight: 800; line-height: 1.2; color: var(--dim); background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); }
+.bm-board.lit { color: #000; background: var(--bm-board); border-color: var(--bm-board); }
+.bm-braking .bm-board.lit { background: var(--bm-brake); border-color: var(--bm-brake); color: #fff; }
+.bm-brake { font-size: 1.9em; font-weight: 900; letter-spacing: 0.08em; color: var(--bm-brake); line-height: 1.05; }
+.bm-brake[hidden], .bm-dist[hidden], .bm-info[hidden], .bm-empty[hidden] { display: none; }
+.bm-dist { font-size: 1.25em; font-weight: 800; font-variant-numeric: tabular-nums; }
+.bm-info { font-size: 0.95em; font-weight: 700; color: var(--dim); font-variant-numeric: tabular-nums; }
+.bm-empty { font-size: 0.85em; text-align: center; }
+.panel.modern.brake-markers { --fig: 'Barlow Condensed', var(--font); --slant: 0.32em; }
+.panel.modern .bm-board { border-radius: 0; border: none; font-family: var(--fig); font-size: 1.7em; font-weight: 700; clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
+.panel.modern :is(.bm-brake, .bm-dist, .bm-info) { font-family: var(--fig); font-style: italic; }
+.panel.modern .bm-brake { font-size: 2.2em; letter-spacing: 0.12em; }
+
+/* Speed trace: your speed against the Garage 61 reference lap's. */
+.panel.speed-trace { display: flex; flex-direction: column; }
+.st-canvas { flex: 1; min-height: 0; width: 100%; display: block; }
+.st-note { position: absolute; inset: 2.4em 0.8em auto; text-align: center; font-size: 0.85em; }
+.st-note[hidden] { display: none; }
+.speed-trace .header .info { color: var(--st-ref); }
+.panel.modern.speed-trace { --fig: 'Barlow Condensed', var(--font); }
+
+/* Garage 61: the live delta first, then the targets as tiles, the leaderboard and the stats. */
+.g61-status { padding: 0.6em 0.75em; }
+.g61-delta { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0.25em 0.75em; padding: 0.5em 0.75em 0.35em; }
+.g61-dval { font-size: 2.1em; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; min-width: 3.2ch; }
+.g61-dval.gain, .g61-sec.gain { color: var(--good); }
+.g61-dval.loss, .g61-sec.loss { color: var(--bad); }
+.g61-side { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; text-align: right; }
+.g61-ref { font-size: 0.82em; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.g61-pred { font-size: 1.05em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.g61-pred[hidden], .g61-tile[hidden], .g61-board[hidden], .g61-foot[hidden] { display: none; }
+.g61-bar { grid-column: 1 / -1; position: relative; height: 0.4em; border-radius: 0.25em; background: var(--subtle, rgba(255, 255, 255, 0.08)); overflow: hidden; }
+.g61-bar::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--dim); }
+.g61-fill { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: left center; transform: scaleX(0); background: var(--bad); transition: transform 0.1s linear; will-change: transform; }
+.g61-fill.gain { background: var(--good); }
+.g61-sectors { grid-column: 1 / -1; display: flex; gap: 0.3em; font-size: 0.82em; font-weight: 700; }
+.g61-sec { flex: 1; text-align: center; padding: 0.12em 0.2em; border-radius: 3px; background: var(--subtle, rgba(255, 255, 255, 0.06)); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.g61-sec.cur { outline: 1px solid var(--dim); }
+.g61-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.6em, 1fr)); gap: 0.3em; padding: 0.2em 0.75em 0.45em; }
+.g61-tile { padding: 0.3em 0.45em 0.32em; border-radius: 0.35em; background: rgba(255, 255, 255, 0.05); border-top: 2px solid rgba(255, 255, 255, 0.12); min-width: 0; }
+.g61-tile.mine { border-top-color: var(--player); }
+.g61-tile.opt { border-top-color: #b84dff; }
+.g61-tile.team { border-top-color: var(--accent); }
+.g61-tk { font-size: 0.68em; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+.g61-tv { font-size: 1.05em; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.g61-ts { font-size: 0.72em; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.g61-tile.good .g61-ts { color: var(--good); }
+.g61-tile.bad .g61-ts { color: var(--bad); }
+.g61-board { padding: 0 0.75em 0.45em; }
+.g61-board-head { font-size: 0.68em; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); margin: 0.1em 0 0.2em; }
+.g61-row { display: grid; grid-template-columns: 1.5em 1fr auto 4.2em; gap: 0.5em; align-items: center; padding: 0.1em 0.2em; border-radius: 0.25em; }
+.g61-row .p { color: var(--dim); text-align: center; font-variant-numeric: tabular-nums; }
+.g61-row.p1 .p { color: #ffd166; font-weight: 800; }
+.g61-row.me { color: var(--player); background: color-mix(in srgb, var(--player) 12%, transparent); }
+.g61-row .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g61-row .t { font-weight: 700; font-variant-numeric: tabular-nums; }
+.g61-row .gap { text-align: right; font-size: 0.88em; color: var(--dim); font-variant-numeric: tabular-nums; }
+.g61-foot { padding: 0.3em 0.75em 0.5em; border-top: 1px solid var(--subtle, rgba(255, 255, 255, 0.08)); font-size: 0.76em; color: var(--dim); }
+/* Modern look: condensed figures, slanted tiles and sector chips, a square bar. */
+.panel.modern.g61 :is(.g61-dval, .g61-pred, .g61-tv, .g61-row .t, .g61-row .gap, .g61-row .p, .g61-sec) { font-family: var(--fig); }
+.panel.modern.g61 .g61-dval { font-size: 2.5em; font-weight: 700; font-style: italic; }
+.panel.modern.g61 .g61-pred { font-size: 1.2em; font-weight: 600; }
+.panel.modern.g61 .g61-tv { font-size: 1.25em; font-weight: 600; }
+.panel.modern.g61 .g61-tile { border-radius: 0; border-top: none; border-left: 3px solid rgba(255, 255, 255, 0.12); clip-path: polygon(0 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
+.panel.modern.g61 .g61-tile.mine { border-left-color: var(--player); }
+.panel.modern.g61 .g61-tile.opt { border-left-color: #b84dff; }
+.panel.modern.g61 .g61-tile.team { border-left-color: var(--accent); }
+.panel.modern.g61 .g61-sec { border-radius: 0; font-size: 1.08em; font-weight: 600; clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
+.panel.modern.g61 .g61-bar { border-radius: 0; }
+.panel.modern.g61 .g61-row .t { font-size: 1.08em; font-weight: 600; }
+.panel.modern.g61 .g61-row.me { background: linear-gradient(90deg, color-mix(in srgb, var(--player) 22%, transparent), transparent); box-shadow: inset 2px 0 0 var(--player); }
