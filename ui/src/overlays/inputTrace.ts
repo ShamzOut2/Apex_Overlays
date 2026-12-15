@@ -34,7 +34,27 @@ export const TRACE_SETTINGS: SettingDef[] = [
     type: 'bool',
     default: false,
     group: 'Trace',
-    help: 'The throttle and brake of the Garage 61 reference lap at the same point of the lap, drawn fainter: brake later or get on the power sooner where it does',
+    help: 'The throttle and brake of the Garage 61 reference lap (Settings → Garage 61 → Live delta compares with) at the same point of the lap, drawn fainter: brake later or get on the power sooner where it does',
+  },
+  {
+    key: 'g61TraceOpacity',
+    when: (v) => v.showTrace !== false && v.g61Trace === true,
+    label: 'Reference pedals strength',
+    type: 'number',
+    default: 45,
+    min: 10,
+    max: 100,
+    step: 5,
+    unit: '%',
+    group: 'Trace',
+  },
+  {
+    key: 'g61TraceDashed',
+    when: (v) => v.showTrace !== false && v.g61Trace === true,
+    label: 'Reference pedals thinner than yours',
+    type: 'bool',
+    default: true,
+    group: 'Trace',
   },
 ];
 
@@ -85,7 +105,7 @@ export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => b
       else g.lineTo(x(i), y(v));
     }
     g.strokeStyle = color;
-    g.lineWidth = (s.traceWidth as number) * (window.devicePixelRatio || 1) * (faint ? 0.8 : 1);
+    g.lineWidth = (s.traceWidth as number) * (window.devicePixelRatio || 1) * (faint ? THIN : 1);
     g.globalAlpha = faint ? FAINT : 1;
     g.stroke();
     g.globalAlpha = 1;
@@ -136,7 +156,8 @@ export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => b
     for (let i = 0; i < n; i++) steH[i] = steerY(ste[i]);
     return steH;
   };
-  const FAINT = 0.45;
+  const FAINT = Math.max(0.1, Math.min(1, ((s.g61TraceOpacity as number) ?? 45) / 100));
+  const THIN = s.g61TraceDashed === false ? 1 : 0.8;
   const traces = () => {
     const list: [Float32Array, string, boolean, Uint8Array | undefined, boolean][] = [];
     if (refOn) {
@@ -223,7 +244,7 @@ export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => b
       g.moveTo(from, y0);
       g.lineTo(to, y1);
       g.strokeStyle = hot ? (s.absColor as string) : color;
-      g.lineWidth = hot ? width * 1.7 : faint ? width * 0.8 : width;
+      g.lineWidth = hot ? width * 1.7 : faint ? width * THIN : width;
       g.globalAlpha = faint ? FAINT : 1;
       g.stroke();
       g.globalAlpha = 1;

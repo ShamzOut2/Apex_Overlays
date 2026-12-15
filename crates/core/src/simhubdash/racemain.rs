@@ -516,7 +516,7 @@ pub fn chip_kinds() -> Vec<ChipKind> {
         ("BEST", "BEST", "", None, format!("return {};", time(&prop("Lap.Best")))),
         (
             "G61D",
-            "G61 Δ",
+            "G61 DELTA",
             "",
             None,
             format!("var d = {}; if (d == null) return '—'; return (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d).toFixed(2);", prop("Garage61.Delta")),

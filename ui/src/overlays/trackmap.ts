@@ -318,7 +318,9 @@ export const trackmap: OverlayDef = {
         // before this one), your best ever, or the fastest anyone has driven the sector.
         const ref =
           s.sectorRef === 'allTime' ? st.allTimeBest?.[k] : s.sectorRef === 'fastest' ? st.fastest?.[k] : s.sectorRef === 'garage61' ? st.garage61?.[k] : undefined;
-        const delta = s.sectorRef === 'session' || s.sectorRef == null ? x.delta : ref != null ? x.time - ref : null;
+        // Without a Garage 61 lap (none found yet, or another car followed): your session best.
+        const g61Missing = s.sectorRef === 'garage61' && ref == null;
+        const delta = s.sectorRef === 'session' || s.sectorRef == null || g61Missing ? x.delta : ref != null ? x.time - ref : null;
         if (delta == null || delta < 0.001) return s.sectorBestColor as string;
         return delta <= (s.sectorMargin as number) ? (s.sectorGoodColor as string) : (s.sectorSlowColor as string);
       });

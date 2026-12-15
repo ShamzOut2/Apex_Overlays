@@ -21,6 +21,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const API: &str = "https://garage61.net/api/v1";
+/// Garage 61's answer when the sign-in (or token) lacks the permission a call needs.
+const NOT_ALLOWED: &str = "Not allowed — check the token has the driving data permission";
 /// Reference lap time is sampled at this many equal steps of lap distance.
 pub const REF_STEPS: usize = 500;
 /// Reference laps kept on disk (each is a few kB).
@@ -255,7 +257,8 @@ impl Client {
         }
         match req.call() {
             Ok(r) => Ok(r),
-            Err(ureq::Error::Status(401 | 403, _)) => Err("Token rejected — check it has the driving data permission".into()),
+            Err(ureq::Error::Status(401, _)) => Err("Token rejected — connect Garage 61 again (or check the token)".into()),
+            Err(ureq::Error::Status(403, _)) => Err(NOT_ALLOWED.into()),
             Err(ureq::Error::Status(404, _)) => Err("Not found on Garage 61".into()),
             Err(ureq::Error::Status(429, _)) => Err("Rate limited by Garage 61, will retry".into()),
             Err(e) => Err(e.to_string()),
@@ -844,6 +847,11 @@ fn team_setups(client: &mut Client, teams: &[TeamOut], car: i64, track: i64, car
     for t in teams {
         let packs = match client.get(&format!("/teams/{}/datapacks", t.slug), &[]) {
             Ok(v) => Client::items(v),
+            // Only those who manage the team's data packs may read them.
+            Err(e) if e == NOT_ALLOWED => {
+                notes.push(format!("{}: only its data pack managers can share its setups here", t.name));
+                continue;
+            }
             Err(e) => {
                 notes.push(format!("{}: {e}", t.name));
                 continue;
@@ -996,6 +1004,7 @@ fn fetch(client: &mut Client, combo: &Combo, cfg: &Garage61Config, refs: &BTreeS
     if may("analyses") {
         match analyses(client, car, track, &slug) {
             Ok(a) => st.analyses = a,
+            Err(e) if e == NOT_ALLOWED => st.analyses_note = "Apex Overlays may not read your analyses: connect Garage 61 again to allow it".into(),
             Err(e) => st.analyses_note = e,
         }
     } else {
@@ -1252,13 +1261,26 @@ pub fn spawn(hub: Arc<Hub>, config: ConfigStore, combo: Arc<Mutex<Combo>>, data_
                     if client.as_ref().is_none_or(|c| c.token != cfg.token) {
                         client = Some(Client::new(&cfg.token));
                     }
-                    publish(&G61State { status: "loading".into(), car: cur.car_name.clone(), track: cur.track_name.clone(), ..Default::default() });
-                    let st = fetch(client.as_mut().unwrap(), &cur, &cfg, &wanted, &cache).unwrap_or_else(|e| {
-                        log::warn!("Garage 61 ({} at {}): {e}", cur.car_name, cur.track_name);
-                        G61State { status: "error".into(), message: e, ..Default::default() }
-                    });
-                    publish(&st);
-                    state = Some((st, cur.clone()));
+                    // A refresh for the same car and track keeps what is shown until the new
+                    // data is in (the delta bars keep their reference lap meanwhile); a failed
+                    // refresh keeps it too.
+                    let same = state.as_ref().filter(|(st, c)| st.status == "ok" && c.car_id == cur.car_id && c.track_id == cur.track_id).is_some();
+                    if !same {
+                        publish(&G61State { status: "loading".into(), car: cur.car_name.clone(), track: cur.track_name.clone(), ..Default::default() });
+                    }
+                    match fetch(client.as_mut().unwrap(), &cur, &cfg, &wanted, &cache) {
+                        Ok(st) => {
+                            publish(&st);
+                            state = Some((st, cur.clone()));
+                        }
+                        Err(e) if same => log::warn!("Garage 61 ({} at {}): refresh failed, keeping the last data: {e}", cur.car_name, cur.track_name),
+                        Err(e) => {
+                            log::warn!("Garage 61 ({} at {}): {e}", cur.car_name, cur.track_name);
+                            let st = G61State { status: "error".into(), message: e, ..Default::default() };
+                            publish(&st);
+                            state = Some((st, cur.clone()));
+                        }
+                    }
                     last = Some((cur, cfg.clone(), wanted));
                     last_fetch = Instant::now();
                 }

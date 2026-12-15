@@ -373,6 +373,16 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .g61-sec { flex: 1; text-align: center; padding: 0.1em 0.2em; border-radius: 3px; background: var(--subtle, rgba(255, 255, 255, 0.06)); white-space: nowrap; }
 .g61-sec.cur { outline: 1px solid var(--dim); opacity: 0.85; }
 .g61-filters { padding: 0 0.7em 0.3em; font-size: 0.8em; }
+/* Garage 61, modern look (Layout → Look): the header and figures as the standings' and
+   relative's modern look, slanted sector chips and a square delta bar. */
+.panel.modern.g61 :is(.g61-dval, .kv .v, .g61-row .t, .g61-row .gap, .g61-row .p, .g61-sec) { font-family: var(--fig); }
+.panel.modern.g61 .g61-dval { font-size: 1.9em; font-weight: 700; font-style: italic; }
+.panel.modern.g61 .kv .v { font-size: 1.1em; font-weight: 600; }
+.panel.modern.g61 .g61-row { font-size: 1.04em; }
+.panel.modern.g61 .g61-row .t { font-family: var(--fig); font-size: 1.08em; font-weight: 600; }
+.panel.modern.g61 .g61-sec { border-radius: 0; font-size: 1.08em; font-weight: 600; letter-spacing: 0.03em; clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
+.panel.modern.g61 .g61-bar { border-radius: 0; }
+.panel.modern.g61 .g61-row.me { background: linear-gradient(90deg, color-mix(in srgb, var(--player) 22%, transparent), transparent); box-shadow: inset 2px 0 0 var(--player); }
 
 /* Extra columns */
 .c-flag { font-size: 1.05em; line-height: 1; overflow: visible; }
@@ -1097,7 +1107,7 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .panel.modern .row.head .cell { font-family: var(--fig); font-size: 0.8em; font-weight: 600; letter-spacing: 0.14em; }
 .panel.modern .row:not(.head) { isolation: isolate; }
 .panel.modern .row:not(.head) :is(.c-pos, .c-overall) { font-family: var(--fig); font-size: 1.18em; font-weight: 700; line-height: 1.15; }
-.panel.modern .row:not(.head) :is(.c-gap, .c-interval, .c-lastLap, .c-bestLap, .c-gained, .c-laps, .c-lap, .c-pits, .c-stint, .c-incidents, .c-pitTime, .c-points, .c-seasonPoints, .c-fuelLeft, .c-fuelAdded, .c-fuelTotal, .c-srDelta) { font-family: var(--fig); font-size: 1.1em; font-weight: 600; line-height: 1.15; }
+.panel.modern .row:not(.head) :is(.c-gap, .c-interval, .c-lastLap, .c-bestLap, .c-gained, .c-laps, .c-lap, .c-pits, .c-stint, .c-incidents, .c-pitTime, .c-points, .c-seasonPoints, .c-fuelLeft, .c-fuelAdded, .c-fuelTotal, .c-srDelta, .c-g61Best) { font-family: var(--fig); font-size: 1.1em; font-weight: 600; line-height: 1.15; }
 .panel.modern .row:not(.head) .c-gap { font-weight: 700; }
 /* iRating, licence and class chips: slanted like the number chips. The iRating keeps its
    licence colour filling the whole chip behind the number. */

@@ -62,7 +62,7 @@ reportErrors(client, () => 'settings');
 client.subscribe('config', 'status', 'session', 'update', 'vr', 'monitors');
 
 /** Live data only some pages show: received only while one of them is open. */
-const PAGE_TOPICS: Record<string, TopicName[]> = { leagues: ['standings'], racecontrol: ['standings', 'bookmarks', 'rival'], general: ['trackmap', 'monitor', 'controller', 'controllers', 'simhub'] };
+const PAGE_TOPICS: Record<string, TopicName[]> = { leagues: ['standings'], racecontrol: ['standings', 'bookmarks', 'rival'], general: ['trackmap', 'monitor', 'controller', 'controllers', 'simhub'], garage61: ['garage61'] };
 
 /** The newest data of a topic this page does not otherwise watch, fetched once (the app sends
  *  the latest on subscribing): e.g. your car's position for a button, without receiving it 60

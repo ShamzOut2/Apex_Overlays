@@ -17,7 +17,7 @@ import { sessionType } from './lib/sessionFields';
 // In groups: what is on screen (the overlays first, the page the window opens on), the race
 // weekend, and the app itself.
 const byId = (id: string) => PAGES.find((p) => p.id === id)!;
-const pages: Page[] = [byId('overlays'), marketPage, byId('theme'), byId('strategy'), leaguesPage, raceControlPage, byId('general'), byId('streaming')];
+const pages: Page[] = [byId('overlays'), marketPage, byId('theme'), byId('strategy'), leaguesPage, raceControlPage, byId('general'), byId('streaming'), byId('garage61')];
 
 const nav = h('nav');
 const brand = h('div', 'brand');
@@ -48,7 +48,7 @@ main.append(pageHead, pageBody);
 nav.append(brand, conn);
 // Pages in groups; a heading before the first page of each group.
 const GROUPS: Record<string, string> = { overlays: 'On screen', strategy: 'Race weekend', general: 'App' };
-const GROUP_OF: Record<string, string> = { overlays: 'On screen', market: 'On screen', theme: 'On screen', strategy: 'Race weekend', leagues: 'Race weekend', teams: 'Race weekend', racecontrol: 'Race weekend', general: 'App settings', streaming: 'App' };
+const GROUP_OF: Record<string, string> = { overlays: 'On screen', market: 'On screen', theme: 'On screen', strategy: 'Race weekend', leagues: 'Race weekend', teams: 'Race weekend', racecontrol: 'Race weekend', general: 'App settings', streaming: 'App', garage61: 'App' };
 const links = new Map<string, HTMLAnchorElement>();
 // Line icons for the sidebar (24×24, drawn with the current text colour).
 const ICONS: Record<string, string> = {
@@ -252,12 +252,23 @@ let lastTrackId = -1;
 let leagueKey = '';
 let wasInVr = false;
 let lastGame = '';
+let lastG61 = '';
 listen((t) => {
   if (t === 'config' || t === 'status') {
     drawGameSwitch();
     drawVisible();
   }
   if (t === 'config') render();
+  // Garage 61's page follows what the app finds there (sign-in, laps, setups installed), not
+  // while you are typing or picking in it.
+  if (t === 'garage61' && current().id === 'garage61') {
+    const k = JSON.stringify(state.garage61);
+    const busy = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement;
+    if (k !== lastG61 && !busy) {
+      lastG61 = k;
+      render();
+    }
+  }
   // The monitor picker on the overlays page (the list only changes when screens do).
   if (t === 'monitors' && current().id === 'overlays' && !(document.activeElement instanceof HTMLSelectElement)) render();
   // The close pop-up says more when you are in a session.

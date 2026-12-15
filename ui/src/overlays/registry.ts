@@ -41,7 +41,7 @@ const ALL: OverlayDef[] = [relative, standings, trackmap, inputs, shiftlights, i
 
 /** Overlays held back for now: Garage 61 comes back once the integration is ready. They are
  *  not offered, listed or opened; their code stays. */
-export const HIDDEN_KINDS = ['garage61'];
+export const HIDDEN_KINDS: string[] = [];
 export const hiddenKind = (kind: string) => HIDDEN_KINDS.includes(kind);
 
 /** The overlays offered in the settings. */

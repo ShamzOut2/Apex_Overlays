@@ -833,3 +833,6 @@ button.primary.lb-save.done, button.primary.lb-save.done:hover { background: #2f
 .g61-setups { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 .g61-setup { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
 .g61-setup button { flex: none; }
+.g61-where { display: grid; gap: 6px; }
+.g61-where-row { display: grid; grid-template-columns: minmax(150px, 210px) 1fr; gap: 12px; align-items: baseline; }
+@media (max-width: 640px) { .g61-where-row { grid-template-columns: 1fr; gap: 2px; } }

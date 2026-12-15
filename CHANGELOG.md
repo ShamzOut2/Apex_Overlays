@@ -20,6 +20,19 @@ Each version groups its changes under `### New features`, `### Improvements` and
 - Garage 61: your analyses: the laps of your latest analyses in this car here on the Garage 61 settings page, and the fastest of them as the lap to drive against (Live delta compares with → The fastest lap in my latest Garage 61 analysis)
 - Garage 61: team setups from your teams' data packs: the setups for the car you drive listed on the Garage 61 settings page with an Install button each, or installed automatically (Install my teams’ setups automatically), into Documents\iRacing\setups\<car>\Garage 61\<data pack> for iRacing's garage. The Garage 61 overlay can list them too. Analyses and data packs need Garage 61 to allow them: connect Garage 61 again to give the app access (where Garage 61 does not offer it yet, the sign-in carries on with driving data only)
 
+### Improvements
+- Garage 61 overlay: Modern (pit wall) and Classic looks, as the standings and relative (Layout → Look), with the figures font choice; its team best says whose it is
+- Garage 61 settings page: Connect first, then the laps and reference lap settings, team setups and analyses, a "Where it shows" list of every overlay setting that uses Garage 61, and the personal access token last. Its status says what is going on in words (Working — the car and track, Loading your laps…, Not connected) and updates by itself, so an installed setup shows as installed
+- Garage 61 refreshes in the background without the overlays losing their reference lap meanwhile, and a refresh that fails (Garage 61 busy, the network) keeps the last laps instead of clearing them
+- Garage 61: a missing permission now says which (analyses, a team's data packs: only its data pack managers can share them) instead of "token rejected"
+- Input graph and driver inputs: how strong the Garage 61 reference pedals are drawn, and whether thinner than yours (Trace)
+- Track map: sectors measured against the Garage 61 lap use your session best while there is no Garage 61 lap (instead of all purple)
+- Delta bar: the conditions the Garage 61 lap was found in kept short on the reference line
+- Standings and relative (modern look): the G61 column's lap times in the condensed figures like the other times
+
+### Fixes
+- Garage 61's settings page and overlay were still hidden in 1.9.8, so Connect Garage 61 could not be reached: both are back (Settings → Garage 61; Overlays → Add overlay → Garage 61)
+
 ## 1.9.8
 
 ### New features

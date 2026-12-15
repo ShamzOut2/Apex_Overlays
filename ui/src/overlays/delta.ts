@@ -160,7 +160,9 @@ export const delta: OverlayDef = {
         const ref = g61?.status === 'ok' ? (g61.references?.conditions ?? null) : null;
         const note = ref ? '' : g61?.status === 'ok' ? (g61.referenceNotes?.conditions ?? 'searching Garage 61…') : g61?.message || 'Garage 61 is not connected (Settings → Garage 61)';
         const who = ref && ref.driver && g61?.personalBest?.driver !== ref.driver && ref.driver !== g61?.user ? ` ${ref.driver}` : '';
-        return { ref, label: `G61 like now${who}${g61?.conditions ? ` (${g61.conditions})` : ''}`, note };
+        // The conditions it was found in, short: "25–35 °C · dry" (the rubber left out).
+        const cond = (g61?.conditions ?? '').split(' · ').slice(0, 2).join(' ');
+        return { ref, label: `G61 like now${who}${cond ? ` (${cond})` : ''}`, note };
       }
       if (which === 'iracingOptimal') {
         const ref = mine?.iracingOptimal ?? null;
