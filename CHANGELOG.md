@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 2.0.2
 
 ### New features
 - Dive-bomb alert (new overlay): while you brake for a corner, warns if the car close behind is closing so fast it cannot stop behind you, before you turn in, so you can leave room or defend. How early it warns (early, normal, late), how far back and how fast it closes, an optional beep, Modern or Classic look
