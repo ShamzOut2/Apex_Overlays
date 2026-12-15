@@ -81,6 +81,15 @@ export const THEME: SettingDef[] = [
   { key: 'badColor', label: 'Losing / warning', type: 'color', default: '#ff5c5c', group: 'Colours' },
   { key: 'warnColor', label: 'Caution', type: 'color', default: '#ffb020', group: 'Colours' },
   { key: 'backgroundOpacity', label: 'Background opacity (all overlays)', type: 'number', default: 80, min: 0, max: 100, unit: '%', group: 'Transparency' },
+  {
+    key: 'frosted',
+    label: 'Frosted glass background',
+    type: 'bool',
+    default: false,
+    group: 'Transparency',
+    help: 'Every overlay’s background as frosted glass: a milky veil with a fine grain and a light edge. Its see-through-ness is the background opacity above',
+  },
+  { key: 'frost', when: (v) => v.frosted === true, label: 'Frost', type: 'number', default: 50, min: 0, max: 100, unit: '%', group: 'Transparency', help: 'How milky and grainy the glass is' },
   { key: 'overlayOpacity', label: 'Overlay opacity (all overlays)', type: 'number', default: 100, min: 10, max: 100, unit: '%', group: 'Transparency' },
   { key: 'radius', label: 'Corner radius', type: 'number', default: 6, min: 0, max: 24, unit: 'px', group: 'Shape' },
   { key: 'rowAlt', label: 'Alternate row shading', type: 'number', default: 4, min: 0, max: 30, unit: '%', group: 'Shape' },
@@ -348,7 +357,37 @@ export function applyTheme(stored: Values | undefined, el: HTMLElement, override
   s.setProperty('--border', t.border && outline > 0.005 ? `1px solid ${rgba(text, outline)}` : 'none');
   s.setProperty('--shadow', t.shadow ? (isLight(t.background as string) ? '0 1px 1px rgba(255,255,255,0.6)' : '0 1px 2px rgba(0,0,0,0.8)') : 'none');
   s.setProperty('--opacity', String(((t.overlayOpacity as number) / 100) * ((overrides.opacity ?? 100) / 100)));
+  frostGlass(s, t, bgOpacity);
   return t;
+}
+
+/** The fine grain of frosted glass: white noise specks (`g`: how strong, 0-1), as a picture
+ *  tiled over the background. */
+const grain = (g: number) =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 ${(1.4 * g).toFixed(3)} ${(-0.6 * g).toFixed(3)}"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>`,
+  )}")`;
+
+/** Frosted glass (theme): over the background colour (at its opacity) a milky veil lighter at
+ *  the top, the grain, a light edge and a sheen along the top. An overlay window cannot blur
+ *  the game behind it (it never sees it), so the frost is drawn; where something of the page
+ *  is behind a panel, that is blurred too. */
+function frostGlass(s: CSSStyleDeclaration, t: Values, bgOpacity: number) {
+  if (t.frosted !== true || bgOpacity <= 0) {
+    for (const v of ['--frost-image', '--frost-edge', '--frost-filter']) s.removeProperty(v);
+    return;
+  }
+  const f = Math.max(0, Math.min(100, t.frost as number)) / 100;
+  // The veil and grain fade with the background, so a clear glass stays clear.
+  const k = Math.min(1, bgOpacity / 60);
+  const light = isLight(t.background as string);
+  const veil = (a: number) => (light ? `rgba(255,255,255,${(a * k * 1.4).toFixed(3)})` : `rgba(255,255,255,${(a * k).toFixed(3)})`);
+  s.setProperty(
+    '--frost-image',
+    `linear-gradient(180deg, ${veil(0.09 + 0.15 * f)}, ${veil(0.06 + 0.11 * f)} 45%, ${veil(0.05 + 0.09 * f)}), ${grain((0.08 + 0.22 * f) * k)}`,
+  );
+  s.setProperty('--frost-edge', `inset 0 1px 0 rgba(255,255,255,${(0.08 + 0.14 * f) * k}), inset 0 0 0 1px rgba(255,255,255,${(0.04 + 0.08 * f) * k})`);
+  s.setProperty('--frost-filter', `blur(${Math.round(6 + 18 * f)}px) saturate(1.3)`);
 }
 
 /** Colours for the settings window, derived from the same theme. */

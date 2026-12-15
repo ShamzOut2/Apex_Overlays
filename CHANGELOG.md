@@ -7,6 +7,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### New features
+- Theme: a frosted glass background for every overlay (Theme → Transparency → Frosted glass background): a milky veil with a fine grain, a light edge and a sheen along the top, its strength set by Frost and its see-through-ness by the background opacity
 - Class badges for every class: a class with no badge of its own (a league's Rookie, Silver Cup, Division 1…) gets one made from its name, in the same style and colours as the built-in ones, on the standings' class headers and in the class column. A league class uses a built-in badge only when its name is that badge (GT3, Pro-Am); otherwise its whole name, so Silver Cup reads SILVER CUP, not CUP. The League builder shows each class's badge as you name it
 
 ## 1.9.7

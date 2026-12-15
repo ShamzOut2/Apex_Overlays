@@ -59,7 +59,11 @@ body.preview { background: #2a2f38 repeating-conic-gradient(#323843 0 25%, #2a2f
   inset: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  /* Frosted glass (theme): its veil and grain over the background colour. */
+  background: var(--frost-image, none), var(--bg);
+  box-shadow: var(--frost-edge, none);
+  -webkit-backdrop-filter: var(--frost-filter, none);
+  backdrop-filter: var(--frost-filter, none);
   border: var(--border);
   border-radius: var(--radius);
   overflow: hidden;
@@ -1062,7 +1066,7 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 /* Standings: flags and penalties outside the table, level with each driver's row. */
 .panel.mk-outside { background: transparent; border: none; box-shadow: none; overflow: visible; }
-.mk-outside > .st-card { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--bg); border: var(--border); border-radius: var(--radius); }
+.mk-outside > .st-card { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--frost-image, none), var(--bg); box-shadow: var(--frost-edge, none); backdrop-filter: var(--frost-filter, none); border: var(--border); border-radius: var(--radius); }
 .mk-outside.mk-right > .st-card { margin-right: 7.5em; }
 .mk-outside.mk-left > .st-card { margin-left: 7.5em; }
 .panel.auto-height.mk-outside > .st-card { flex: none; }
