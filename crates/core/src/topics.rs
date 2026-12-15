@@ -786,6 +786,12 @@ pub struct SectorTimesOut<'a> {
     pub lap: u32,
     /// Seconds since the focus car last crossed the line.
     pub lap_end_ago: Option<f64>,
+    /// What a sector can be coloured against, per sector: your best this session, your best
+    /// ever (this car and track), and the fastest anyone in the focus car's class has driven it
+    /// this session.
+    pub session_best: Vec<Option<f64>>,
+    pub all_time_best: Vec<Option<f64>>,
+    pub fastest: Vec<Option<f32>>,
 }
 
 pub fn cars(e: &Engine) -> CarsOut<'_> {
@@ -802,6 +808,25 @@ pub fn cars(e: &Engine) -> CarsOut<'_> {
             last: &e.sectors.last,
             lap: e.sectors.lap,
             lap_end_ago: e.sectors.lap_end_at.map(|at| round((t.session_time - at) as f32, 1) as f64),
+            session_best: e.laps.best_sectors.iter().map(|v| v.map(|x| round(x as f32, 3) as f64)).collect(),
+            all_time_best: e.laps.best_sectors_ever.iter().map(|v| v.map(|x| round(x as f32, 3) as f64)).collect(),
+            fastest: {
+                // The class of the car the map follows.
+                let class = me.and_then(|i| e.static_of(i)).map(|s| s.class.id.as_str());
+                let n = e.sectors.starts.len();
+                (0..n)
+                    .map(|k| {
+                        e.sector_times
+                            .cars
+                            .iter()
+                            .enumerate()
+                            .filter(|(i, _)| class.is_none_or(|c| e.static_of(*i).is_some_and(|s| s.class.id == c)))
+                            .filter_map(|(_, c)| c.best.get(k).copied().flatten())
+                            .min_by(f32::total_cmp)
+                            .map(r3)
+                    })
+                    .collect()
+            },
         },
         cars: e
             .order

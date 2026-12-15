@@ -148,6 +148,10 @@ export interface SectorTimes {
   last: (SectorTime | null)[];
   lap: number;
   lapEndAgo: number | null;
+  /** Per sector: your best this session, your best ever, the fastest in your class this session. */
+  sessionBest?: (number | null)[];
+  allTimeBest?: (number | null)[];
+  fastest?: (number | null)[];
 }
 
 export interface Driver {
