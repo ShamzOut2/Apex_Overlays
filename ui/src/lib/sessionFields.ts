@@ -27,6 +27,9 @@ export const SESSION_FIELDS: ColumnDef[] = [
   { id: 'incidents', label: 'Incidents — INC', info: 'Your incident points, against the limit when there is one.' },
   { id: 'flags', label: 'Flags', info: 'The flag out now (yellow, blue, white…).' },
   { id: 'league', label: 'League name', info: 'The league’s name, from the League builder.' },
+  { id: 'g61Best', label: 'Garage 61 best', info: 'Your best lap here on Garage 61 (this car and track).' },
+  { id: 'g61Optimal', label: 'Garage 61 optimal', info: 'Your optimal lap here on Garage 61: your best sectors put together.' },
+  { id: 'g61Team', label: 'Garage 61 team best', info: 'The fastest lap here in your Garage 61 teams: the target.' },
 ];
 
 /** Friendly session type: iRacing reports e.g. "Lone Qualify" or "Offline Testing". */
@@ -63,6 +66,9 @@ export const FIELD_LABELS: Record<string, string> = {
   incidents: 'INC',
   flags: 'FLAG',
   league: 'LEAGUE',
+  g61Best: 'G61 BEST',
+  g61Optimal: 'G61 OPTIMAL',
+  g61Team: 'G61 TEAM',
 };
 
 /** Columns-type setting for picking and ordering header fields. */
@@ -193,6 +199,12 @@ export function fieldValue(id: string, d: Session, u: f.Units, o: FieldOpts = {}
       return d.flags.map((x) => x.replace(/([A-Z])/g, ' $1').toLowerCase()).join(', ');
     case 'league':
       return d.league ?? '';
+    case 'g61Best':
+      return d.g61Best != null ? f.lapTime(d.g61Best) : '';
+    case 'g61Optimal':
+      return d.g61Optimal != null ? f.lapTime(d.g61Optimal) : '';
+    case 'g61Team':
+      return d.g61Team != null ? f.lapTime(d.g61Team) : '';
     default:
       return '';
   }

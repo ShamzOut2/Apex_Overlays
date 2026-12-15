@@ -5,7 +5,7 @@ import * as f from '../lib/format';
 import { columnOn, type SettingDef, type Values } from '../lib/settings';
 import { BADGE_COLORS, classBadge } from '../lib/classBadges';
 import { chip, contrast, type Col } from '../lib/table';
-import type { Driver, Extras, PitCmd } from '../lib/types';
+import type { Driver, Extras, Garage61, PitCmd } from '../lib/types';
 import type { Units } from '../lib/format';
 
 /** ISO code → flag emoji (rendered by the bundled flag font). Handles GB-SCT style UK nations. */
@@ -421,6 +421,20 @@ function fuelText(v: number, unit: string, u: Units): string {
   return `${n.toFixed(n < 10 ? 1 : 0)}${f.fuelUnit(u) === 'gal' ? 'g' : 'L'}`;
 }
 
+/** Garage 61 bests of the drivers in your teams (this car and track), by name. */
+const g61Bests = new Map<string, number>();
+const nameKey = (n: string) => n.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
+
+/** Keeps the Garage 61 team leaderboard for the G61 column. */
+export function setG61Bests(g: Garage61 | null) {
+  g61Bests.clear();
+  if (g?.status !== 'ok') return;
+  for (const l of g.leaderboard) {
+    const k = nameKey(l.driver);
+    if (k && !(g61Bests.get(k)! <= l.lapTime)) g61Bests.set(k, l.lapTime);
+  }
+}
+
 export function extraCols<R extends Driver & Extras>(s: Values, units: () => Units = () => 'metric'): Col<R>[] {
   return [
     { id: 'lap', label: 'Lap', width: '2.6em', align: 'center', render: (c, r) => text(c, r.lap ? String(r.lap) : '') },
@@ -516,6 +530,16 @@ export function extraCols<R extends Driver & Extras>(s: Values, units: () => Uni
     { id: 'pitLap', label: 'Pit lap', width: '3.2em', align: 'center', render: (c, r) => text(c, r.pitLap ? `L${r.pitLap}` : '') },
     { id: 'fuelTotal', label: 'Fuel Σ', width: '3.4em', align: 'center', render: (c, r) => text(c, r.fuelAdded ? fuelText(r.fuelAdded.total, r.fuelAdded.unit, units()) : '') },
     { id: 'seasonPoints', label: 'Champ', width: '3.2em', align: 'center', render: (c, r) => text(c, r.seasonPoints == null ? '' : String(+r.seasonPoints.toFixed(1))) },
+    {
+      id: 'g61Best',
+      label: 'G61',
+      width: '4.7em',
+      align: 'center',
+      render: (c, r) => {
+        const t = g61Bests.get(nameKey(r.name));
+        text(c, t ? f.lapTime(t) : '');
+      },
+    },
   ];
 }
 

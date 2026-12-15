@@ -3,7 +3,7 @@ import { fitCanvas, h, show, text } from '../lib/dom';
 import type { OverlayDef } from '../lib/overlay';
 import { trackValue } from '../lib/settings';
 import { onColor } from '../lib/theme';
-import type { CarDot, Cars, PitRejoin, SectorTimes, TrackMap } from '../lib/types';
+import type { CarDot, Cars, Garage61, PitRejoin, SectorTimes, TrackMap } from '../lib/types';
 
 type Pt = [number, number];
 
@@ -14,7 +14,7 @@ export const trackmap: OverlayDef = {
   name: 'Track map',
   description: 'Every car on track. Three styles: the real circuit outline (recorded automatically from your first clean lap), a flat line and a round map.',
   topics: ['cars', 'trackmap'],
-  extraTopics: (v) => (v.showRejoin ? ['pitrejoin'] : []),
+  extraTopics: (v) => [...(v.showRejoin ? (['pitrejoin'] as const) : []), ...(v.g61Markers ? (['garage61'] as const) : [])],
   size: [340, 340],
   settings: [
     privateQualifyingSetting('Cars'),
@@ -50,6 +50,7 @@ export const trackmap: OverlayDef = {
         ['session', 'Your best this session'],
         ['allTime', 'Your best ever (this car and track)'],
         ['fastest', 'The fastest this session, anyone in your class'],
+        ['garage61', 'The Garage 61 reference lap (colours from your first lap)'],
       ],
       group: 'Sectors',
       help: 'Each sector’s best time on its own. Purple when you match or beat it: your best, or the fastest anyone has driven it',
@@ -91,6 +92,25 @@ export const trackmap: OverlayDef = {
     { key: 'leaderRing', label: 'Ring around class leaders', type: 'bool', default: true, group: 'Cars' },
     { key: 'hidePitCars', label: 'Hide cars in the pits', type: 'bool', default: false, group: 'Cars', help: 'Cars on pit road disappear from the map until they rejoin. Your own car always shows' },
     { key: 'dimPitCars', when: (v) => !v.hidePitCars, label: 'Dim cars in the pits', type: 'bool', default: true, group: 'Cars' },
+    {
+      key: 'g61Ghost',
+      label: 'Ghost car: the Garage 61 reference lap',
+      type: 'bool',
+      default: false,
+      group: 'Garage 61',
+      help: 'Where the reference lap (Settings → Garage 61 → Lap to compare with live) was at this point of your lap. Ahead of you: it was quicker',
+    },
+    { key: 'g61GhostColor', when: (v) => v.g61Ghost === true, label: 'Ghost car colour', type: 'color', default: '#c9a3ff', group: 'Garage 61' },
+    {
+      key: 'g61Markers',
+      label: 'Braking and throttle points of the reference lap',
+      type: 'bool',
+      default: false,
+      group: 'Garage 61',
+      help: 'Red where the Garage 61 reference lap starts braking for each corner, green where it is back on full throttle',
+    },
+    { key: 'g61BrakeColor', when: (v) => v.g61Markers === true, label: 'Braking point colour', type: 'color', default: '#ff4d4d', group: 'Garage 61' },
+    { key: 'g61ThrottleColor', when: (v) => v.g61Markers === true, label: 'Throttle point colour', type: 'color', default: '#3ddc84', group: 'Garage 61' },
     { key: 'showPanel', label: 'Background panel', type: 'bool', default: false, group: 'Style' },
     { key: 'showYellowFlags', label: 'Yellow flags', type: 'bool', default: true, group: 'Flags', help: 'A yellow flag where a car is causing a yellow (off track, stopped or crawling), pinned where it happened, gone once it clears' },
     { key: 'showMeatballFlags', label: 'Meatball flags', type: 'bool', default: true, group: 'Flags', help: 'Where a car was given the meatball (damage to repair), until the flag is lowered' },
@@ -296,8 +316,11 @@ export const trackmap: OverlayDef = {
         if (x.lap !== st.lap && !(holding && x.lap === st.lap - 1)) return null;
         // Against what was chosen: your session best (the delta the app keeps: against your best
         // before this one), your best ever, or the fastest anyone has driven the sector.
-        const ref = s.sectorRef === 'allTime' ? st.allTimeBest?.[k] : s.sectorRef === 'fastest' ? st.fastest?.[k] : undefined;
-        const delta = s.sectorRef === 'allTime' || s.sectorRef === 'fastest' ? (ref != null ? x.time - ref : null) : x.delta;
+        const ref =
+          s.sectorRef === 'allTime' ? st.allTimeBest?.[k] : s.sectorRef === 'fastest' ? st.fastest?.[k] : s.sectorRef === 'garage61' ? st.garage61?.[k] : undefined;
+        // Without a Garage 61 lap (none found yet, or another car followed): your session best.
+        const g61Missing = s.sectorRef === 'garage61' && ref == null;
+        const delta = s.sectorRef === 'session' || s.sectorRef == null || g61Missing ? x.delta : ref != null ? x.time - ref : null;
         if (delta == null || delta < 0.001) return s.sectorBestColor as string;
         return delta <= (s.sectorMargin as number) ? (s.sectorGoodColor as string) : (s.sectorSlowColor as string);
       });
@@ -386,6 +409,24 @@ export const trackmap: OverlayDef = {
     const list: CarDot[] = [];
     let decoKey = '';
     let decoBase: HTMLCanvasElement | null = null;
+    let g61: Garage61 | null = null;
+
+    /** The Garage 61 reference lap's braking (red) and throttle (green) points, on the track. */
+    const drawMarkers = (b: CanvasRenderingContext2D, nl: number) => {
+      const marks = s.g61Markers ? g61?.reference?.markers : undefined;
+      if (!marks?.length) return;
+      const r = Math.max(2, (s.trackWidth as number) * 0.55) * dpr();
+      for (const m of marks) {
+        const p = locate(m.pct, 0, nl);
+        b.beginPath();
+        b.arc(p[0], p[1], r, 0, Math.PI * 2);
+        b.fillStyle = (m.kind === 'brake' ? s.g61BrakeColor : s.g61ThrottleColor) as string;
+        b.fill();
+        b.lineWidth = 1 * dpr();
+        b.strokeStyle = 'rgba(0,0,0,0.8)';
+        b.stroke();
+      }
+    };
 
     const draw = () => {
       if (fitCanvas(canvas) || !base) buildBase();
@@ -395,7 +436,8 @@ export const trackmap: OverlayDef = {
       const nl = Math.max(1, laneIds.length);
       const st = s.sectorPerformance ? cars?.sectorTimes : undefined;
       const colors = st ? sectorColors(st) : [];
-      const key = `${w}x${hh}|${nl}|${colors.join()}|${st?.starts.join() ?? ''}|${sectorStarts().join()}`;
+      const marks = s.g61Markers ? (g61?.reference?.markers?.length ?? 0) + (g61?.reference?.lapTime ?? 0) : 0;
+      const key = `${w}x${hh}|${nl}|${colors.join()}|${st?.starts.join() ?? ''}|${sectorStarts().join()}|${marks}`;
       if (!deco || key !== decoKey || decoBase !== base) {
         deco ??= document.createElement('canvas');
         // Setting the size also clears it.
@@ -409,6 +451,7 @@ export const trackmap: OverlayDef = {
           if (color && st) paintSegment(d, st.starts[i], st.starts[i + 1] ?? 1, color, nl);
         });
         drawTicks(d, nl);
+        drawMarkers(d, nl);
         decoKey = key;
         decoBase = base;
       }
@@ -453,6 +496,21 @@ export const trackmap: OverlayDef = {
         curFont = '';
         g.fillStyle = s.rejoinColor as string;
         g.fillText('PIT', at[0], at[1] - r - 6 * dpr());
+      }
+      // The Garage 61 reference lap where it was at this point of your lap.
+      if (s.g61Ghost && cars.ghost != null) {
+        const me = cars.cars.find((c) => c.i === focus);
+        const at = locate(cars.ghost, nl > 1 && me ? Math.max(0, laneIds.indexOf(me.cls)) : 0, nl);
+        const r = (s.dotSize as number) * dpr() * (s.playerScale as number) * 0.95;
+        g.globalAlpha = 0.55;
+        g.beginPath();
+        g.arc(at[0], at[1], r, 0, Math.PI * 2);
+        g.fillStyle = s.g61GhostColor as string;
+        g.fill();
+        g.globalAlpha = 1;
+        g.lineWidth = 1.5 * dpr();
+        g.strokeStyle = s.g61GhostColor as string;
+        g.stroke();
       }
       for (const c of list) {
         const isFocus = c.i === focus;
@@ -574,6 +632,8 @@ export const trackmap: OverlayDef = {
         } else if (topic === 'pitrejoin') {
           rejoin = data as PitRejoin;
           return;
+        } else if (topic === 'garage61') {
+          g61 = data as Garage61;
         } else if (topic === 'cars') {
           const prev = lanes().join();
           cars = data as Cars;

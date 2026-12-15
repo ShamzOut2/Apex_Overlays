@@ -3,7 +3,35 @@
 The section for each version is shown in the in-app update pop-up and on the GitHub release.
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
-- Overlay update rate (Settings → General → Performance), each mode tuned by measuring it: Light now also slows the pit lane, radar, car settings, tyres, fuel, session and other slow numbers, and halves again the overlays' own slower rates (data box, weather, delta, Garage 61); Every tick keeps driving aids and the map at 60 a second but the standings, relative, battle and safety tables at 30, where a full table redraw 60 times a second cost about three times as much and showed nothing more
+
+## 2.0.0
+
+### New features
+- Delta bar: compare with your fastest lap in conditions like now (Compare with → My fastest lap in conditions like now (Garage 61)): from the laps your Garage 61 settings cover (and your teams' with the team leaderboard on), the fastest with the track temperature within your range, the same dry or wet track and about as much rubber. With none, it searches wider (without the rubber, then twice the temperature range), and it looks again when the conditions change. The bar says which conditions it found the lap in. Also for the second line
+- Garage 61: ghost car on the track map, where the Garage 61 reference lap was at this point of your lap (Track map → Garage 61 → Ghost car)
+- Garage 61: the reference lap's braking points (red) and back-on-the-throttle points (green) on the track map (Track map → Garage 61)
+- Garage 61: the reference lap's throttle and brake drawn fainter under yours in the input graph and driver inputs (Trace → Garage 61 reference lap’s pedals)
+- Garage 61: track map sector colours against the reference lap, so they work from your first lap (Sectors measured against → The Garage 61 reference lap), and corner times against it (Corner times → Against → The Garage 61 reference lap)
+- Garage 61: the reference lap's gear and lowest speed through each corner under the corner times (What to show → Garage 61 reference: gear and lowest speed per corner)
+- Garage 61: your optimal lap here (your best sectors from your Garage 61 laps put together) and your teams' best as targets: in the Garage 61 overlay, the lap times overlay's footer (Garage 61: my optimal lap and my teams’ best), new session fields (G61 best, G61 optimal, G61 team) for the session info overlay and the relative and standings headers, and the SimHub dashboard (the timing view's last cell shows your Garage 61 optimal when there is one; new chips: Garage 61 delta, optimal, team best and laps here)
+- Garage 61: fuel per lap from your clean laps here on Garage 61 plans your fuel until you have driven the car here with the app (shown as "From Garage 61")
+- Garage 61: a G61 column in the standings and relative with the best lap here of each driver in your Garage 61 teams, for team events
+- Garage 61: your driving stats (last 12 months, and in this car here) on the Garage 61 settings page and in the Garage 61 overlay (Layout → My driving stats)
+- Garage 61: your analyses: the laps of your latest analyses in this car here on the Garage 61 settings page, and the fastest of them as the lap to drive against (Live delta compares with → The fastest lap in my latest Garage 61 analysis)
+- Garage 61: team setups from your teams' data packs: the setups for the car you drive listed on the Garage 61 settings page with an Install button each, or installed automatically (Install my teams’ setups automatically), into Documents\iRacing\setups\<car>\Garage 61\<data pack> for iRacing's garage. The Garage 61 overlay can list them too. Analyses and data packs need Garage 61 to allow them: connect Garage 61 again to give the app access (where Garage 61 does not offer it yet, the sign-in carries on with driving data only)
+
+### Improvements
+- Garage 61 overlay: Modern (pit wall) and Classic looks, as the standings and relative (Layout → Look), with the figures font choice; its team best says whose it is
+- Garage 61 settings page: Connect first, then the laps and reference lap settings, team setups and analyses, a "Where it shows" list of every overlay setting that uses Garage 61, and the personal access token last. Its status says what is going on in words (Working — the car and track, Loading your laps…, Not connected) and updates by itself, so an installed setup shows as installed
+- Garage 61 refreshes in the background without the overlays losing their reference lap meanwhile, and a refresh that fails (Garage 61 busy, the network) keeps the last laps instead of clearing them
+- Garage 61: a missing permission now says which (analyses, a team's data packs: only its data pack managers can share them) instead of "token rejected"
+- Input graph and driver inputs: how strong the Garage 61 reference pedals are drawn, and whether thinner than yours (Trace)
+- Track map: sectors measured against the Garage 61 lap use your session best while there is no Garage 61 lap (instead of all purple)
+- Delta bar: the conditions the Garage 61 lap was found in kept short on the reference line
+- Standings and relative (modern look): the G61 column's lap times in the condensed figures like the other times
+
+### Fixes
+- Garage 61's settings page and overlay were still hidden in 1.9.8, so Connect Garage 61 could not be reached: both are back (Settings → Garage 61; Overlays → Add overlay → Garage 61)
 
 ## 1.9.8
 
@@ -19,6 +47,9 @@ Each version groups its changes under `### New features`, `### Improvements` and
 - Theme: a frosted glass background for every overlay (Theme → Transparency → Frosted glass background): a milky veil with a light grain, a light edge and a sheen along the top; the rows all one colour. Frost sets how milky, the background opacity how see-through
 - Theme: Blur the game behind the overlays (Theme → Transparency), on its own or with the frosted glass: Windows blurs what is behind each overlay on your screen (not in OBS, where nothing is behind a browser source)
 - Class badges for every class: a class with no badge of its own (a league's Rookie, Silver Cup, Division 1…) gets one made from its name, in the same style and colours as the built-in ones, on the standings' class headers and in the class column. A league class uses a built-in badge only when its name is that badge (GT3, Pro-Am); otherwise its whole name, so Silver Cup reads SILVER CUP, not CUP. The League builder shows each class's badge as you name it
+
+### Improvements
+- Overlay update rate (Settings → General → Performance), each mode tuned by measuring it: Light now also slows the pit lane, radar, car settings, tyres, fuel, session and other slow numbers, and halves again the overlays' own slower rates (data box, weather, delta, Garage 61); Every tick keeps driving aids and the map at 60 a second but the standings, relative, battle and safety tables at 30, where a full table redraw 60 times a second cost about three times as much and showed nothing more
 
 ### Performance
 - Delta: its readout and bar update 30 times a second instead of 60 (the bar still eases smoothly), about a third less work

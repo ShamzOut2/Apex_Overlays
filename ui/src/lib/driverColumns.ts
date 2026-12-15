@@ -38,6 +38,7 @@ const ALL: Record<string, ColumnDef> = {
   pitLap: { id: 'pitLap', label: 'Last stop lap — PIT LAP', info: 'The lap of the last pit stop.' },
   fuelTotal: { id: 'fuelTotal', label: 'Fuel this session — FUEL Σ', lmu: FUEL_LMU, info: 'All the fuel added in pit stops this session.' },
   seasonPoints: { id: 'seasonPoints', label: 'Championship — CHAMP', info: 'Projected championship total: points so far plus what the current position would score.' },
+  g61Best: { id: 'g61Best', label: 'Garage 61 best — G61', info: 'Your teammates’ (and your) best lap here on Garage 61, for drivers in your Garage 61 teams: who is quickest in this car at this track, e.g. in team events.' },
 };
 
 /** These columns, in this order. */

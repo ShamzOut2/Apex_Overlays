@@ -514,6 +514,16 @@ pub fn chip_kinds() -> Vec<ChipKind> {
         ),
         ("LAST", "LAST", "", None, format!("return {};", time(&prop("Lap.Last")))),
         ("BEST", "BEST", "", None, format!("return {};", time(&prop("Lap.Best")))),
+        (
+            "G61D",
+            "G61 DELTA",
+            "",
+            None,
+            format!("var d = {}; if (d == null) return '—'; return (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d).toFixed(2);", prop("Garage61.Delta")),
+        ),
+        ("G61OPT", "G61 OPT", "", None, format!("return {};", time(&prop("Garage61.Optimal")))),
+        ("G61TEAM", "G61 TEAM", "", None, format!("return {};", time(&prop("Garage61.TeamBest")))),
+        ("G61LAPS", "G61 LAPS", "", None, format!("var n = {}; return n == null ? '—' : String(n);", prop("Garage61.HereLaps"))),
         ("CLOCK", "TIME", "", None, "var d = new Date(); var m = d.getMinutes(); return d.getHours() + ':' + (m < 10 ? '0' : '') + m;".into()),
         ("NONE", "", "", None, "return '';".into()),
     ]
@@ -558,7 +568,11 @@ fn bottom(items: &mut Vec<Value>) {
         let v = bind(
             v,
             "TextColor",
-            format!("{id} if (id != 'DELTA') return '{TEXT}'; var d = {}; return d == null ? '{TEXT}' : d > 0 ? '{RED}' : '{GREEN}';", delta_js()),
+            format!(
+                "{id} var d = id == 'DELTA' ? {} : id == 'G61D' ? {} : null; return d == null ? '{TEXT}' : d > 0 ? '{RED}' : '{GREEN}';",
+                delta_js(),
+                prop("Garage61.Delta")
+            ),
         );
         items.push(bind(v, "FontSize", format!("{age} return 24 * (1 + 0.32 * Math.max(0, 1 - age / 450));")));
         x += cw + gap;
@@ -1149,7 +1163,13 @@ fn timing(items: &mut Vec<Value>, b: [f64; 4]) {
     cell(items, "Last", [x, y + 78.0, hw, 54.0], "LAST", format!("return {};", time(&prop("Lap.Last"))), None, TEXT, 22.0);
     cell(items, "Best", [x + hw + 7.0, y + 78.0, hw, 54.0], "BEST", format!("return {};", time(&prop("Lap.Best"))), None, BEST, 22.0);
     cell(items, "Predicted", [x, y + 138.0, hw, 54.0], "PREDICTED", format!("return {};", time(&prop("Delta.PredictedLap"))), None, TEXT, 22.0);
-    cell(items, "AllTime", [x + hw + 7.0, y + 138.0, hw, 54.0], "ALL-TIME BEST", format!("return {};", time(&prop("Lap.AllTimeBest"))), None, DIM, 22.0);
+    // Your Garage 61 optimal lap here when there is one (the target), else your all-time best.
+    let g61 = prop("Garage61.Optimal");
+    let target = format!("var g = {g61}; return g != null ? {} : {};", time("g"), time(&prop("Lap.AllTimeBest")));
+    cell(items, "AllTime", [x + hw + 7.0, y + 138.0, hw, 54.0], "ALL-TIME BEST", target, None, DIM, 22.0);
+    let n = items.len();
+    let label = items.remove(n - 2);
+    items.insert(n - 2, bind(label, "Text", format!("return {g61} != null ? '{}' : '{}';", sp("G61 OPTIMAL"), sp("ALL-TIME BEST"))));
 }
 
 fn tyres(items: &mut Vec<Value>, b: [f64; 4]) {

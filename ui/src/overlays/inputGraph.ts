@@ -1,6 +1,6 @@
 import { h } from '../lib/dom';
 import type { OverlayDef } from '../lib/overlay';
-import type { Player } from '../lib/types';
+import type { G61Reference, Garage61, Player } from '../lib/types';
 import { inputTrace, TRACE_SETTINGS } from './inputTrace';
 
 /** The input trace on its own, to place apart from the pedal bars and wheel. */
@@ -12,6 +12,7 @@ export const inputGraph: OverlayDef = {
   description:
     'The scrolling throttle, brake and clutch trace on its own, so it can sit anywhere on screen. Switch the graph off in Driver inputs if you use this instead.',
   topics: ['player'],
+  extraTopics: (v) => (v.g61Trace ? (['garage61'] as const) : []),
   size: [360, 110],
   regions: [['.trace', 'traceSeconds']],
   settings: [
@@ -31,9 +32,14 @@ export const inputGraph: OverlayDef = {
     root.classList.toggle('plain', !s.background);
     const canvas = h('canvas', 'trace');
     root.append(canvas);
-    const trace = inputTrace(canvas, s, () => !!s.showClutch);
+    let g61Ref: G61Reference | null = null;
+    const trace = inputTrace(canvas, s, () => !!s.showClutch, () => g61Ref);
     return {
       update(topic, data) {
+        if (topic === 'garage61') {
+          g61Ref = (data as Garage61).reference;
+          return;
+        }
         if (topic === 'player') trace.push(data as Player);
       },
     };

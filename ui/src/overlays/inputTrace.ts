@@ -3,7 +3,7 @@
 
 import { fitCanvas } from '../lib/dom';
 import type { SettingDef, Values } from '../lib/settings';
-import type { Player } from '../lib/types';
+import type { G61Reference, Player } from '../lib/types';
 
 /** Trace options, the same in both overlays. */
 export const TRACE_SETTINGS: SettingDef[] = [
@@ -27,16 +27,57 @@ export const TRACE_SETTINGS: SettingDef[] = [
   { key: 'traceSteerDegrees', when: (v) => v.showTrace !== false && v.traceSteering === true && v.traceSteerRange === 'fixed', label: 'Set angle (lock to lock)', type: 'number', default: 540, min: 90, max: 1440, step: 10, unit: '°', group: 'Trace' },
   { key: 'traceFill', when: (v) => v.showTrace !== false, label: 'Fill under throttle/brake', type: 'bool', default: true, group: 'Trace' },
   { key: 'absHighlight', label: 'Colour the brake while ABS is working', type: 'bool', default: true, group: 'Trace' },
+  {
+    key: 'g61Trace',
+    when: (v) => v.showTrace !== false,
+    label: 'Garage 61 reference lap’s pedals, under yours',
+    type: 'bool',
+    default: false,
+    group: 'Trace',
+    help: 'The throttle and brake of the Garage 61 reference lap (Settings → Garage 61 → Live delta compares with) at the same point of the lap, drawn fainter: brake later or get on the power sooner where it does',
+  },
+  {
+    key: 'g61TraceOpacity',
+    when: (v) => v.showTrace !== false && v.g61Trace === true,
+    label: 'Reference pedals strength',
+    type: 'number',
+    default: 45,
+    min: 10,
+    max: 100,
+    step: 5,
+    unit: '%',
+    group: 'Trace',
+  },
+  {
+    key: 'g61TraceDashed',
+    when: (v) => v.showTrace !== false && v.g61Trace === true,
+    label: 'Reference pedals thinner than yours',
+    type: 'bool',
+    default: true,
+    group: 'Trace',
+  },
 ];
 
+/** A reference lap's value at a lap fraction, from its trace (null: not in it). */
+export function traceAt(list: number[] | undefined, pct: number): number | null {
+  if (!list || list.length < 2 || !(pct >= 0 && pct <= 1)) return null;
+  const x = pct * (list.length - 1);
+  const k = Math.min(list.length - 2, Math.floor(x));
+  return list[k] + (list[k + 1] - list[k]) * (x - k);
+}
+
 /** A trace drawn on `canvas`: feed it every player update, it redraws itself. */
-export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => boolean) {
+export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => boolean, reference: () => G61Reference | null = () => null) {
   const n = Math.round((s.traceSeconds as number) * 60);
   const thr = new Float32Array(n);
   const brk = new Float32Array(n);
   const clt = new Float32Array(n);
   const ste = new Float32Array(n);
   const abs = new Uint8Array(n);
+  // The Garage 61 reference lap's pedals at the same points of the lap.
+  const rThr = new Float32Array(n);
+  const rBrk = new Float32Array(n);
+  let refOn = false;
   let head = 0;
   const g = canvas.getContext('2d')!;
   canvas.classList.toggle('grid', s.traceGrid !== false);
@@ -51,7 +92,7 @@ export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => b
   let wheelMax = 0;
   const steerY = (a: number) => Math.max(0, Math.min(1, 0.5 + a / steerHalf / 2));
 
-  const series = (arr: Float32Array, color: string, fill: boolean, absArr?: Uint8Array) => {
+  const series = (arr: Float32Array, color: string, fill: boolean, absArr?: Uint8Array, faint = false) => {
     const w = canvas.width;
     const hh = canvas.height;
     const pad = 2 * (window.devicePixelRatio || 1);
@@ -64,8 +105,10 @@ export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => b
       else g.lineTo(x(i), y(v));
     }
     g.strokeStyle = color;
-    g.lineWidth = (s.traceWidth as number) * (window.devicePixelRatio || 1);
+    g.lineWidth = (s.traceWidth as number) * (window.devicePixelRatio || 1) * (faint ? THIN : 1);
+    g.globalAlpha = faint ? FAINT : 1;
     g.stroke();
+    g.globalAlpha = 1;
     if (fill) {
       g.lineTo(w, hh);
       g.lineTo(0, hh);
@@ -113,12 +156,18 @@ export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => b
     for (let i = 0; i < n; i++) steH[i] = steerY(ste[i]);
     return steH;
   };
+  const FAINT = Math.max(0.1, Math.min(1, ((s.g61TraceOpacity as number) ?? 45) / 100));
+  const THIN = s.g61TraceDashed === false ? 1 : 0.8;
   const traces = () => {
-    const list: [Float32Array, string, boolean, Uint8Array?][] = [];
-    if (s.traceSteering) list.push([steH, s.steeringColor as string, false]);
-    if (clutch()) list.push([clt, s.clutchColor as string, false]);
-    list.push([thr, s.throttleColor as string, s.traceFill as boolean]);
-    list.push([brk, s.brakeColor as string, s.traceFill as boolean, abs]);
+    const list: [Float32Array, string, boolean, Uint8Array | undefined, boolean][] = [];
+    if (refOn) {
+      list.push([rThr, s.throttleColor as string, false, undefined, true]);
+      list.push([rBrk, s.brakeColor as string, false, undefined, true]);
+    }
+    if (s.traceSteering) list.push([steH, s.steeringColor as string, false, undefined, false]);
+    if (clutch()) list.push([clt, s.clutchColor as string, false, undefined, false]);
+    list.push([thr, s.throttleColor as string, s.traceFill as boolean, undefined, false]);
+    list.push([brk, s.brakeColor as string, s.traceFill as boolean, abs, false]);
     return list;
   };
 
@@ -133,7 +182,7 @@ export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => b
   const redraw = () => {
     if (s.traceSteering) steerHeights();
     g.clearRect(0, 0, canvas.width, canvas.height);
-    for (const [arr, color, fill, absArr] of traces()) series(arr, color, fill, absArr);
+    for (const [arr, color, fill, absArr, faint] of traces()) series(arr, color, fill, absArr, faint);
     lastX = canvas.width;
     fillX = canvas.width;
   };
@@ -173,7 +222,7 @@ export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => b
     const prev = (head + n - 2) % n;
     const width = (s.traceWidth as number) * dpr;
     g.lineCap = 'round';
-    for (const [arr, color, fill, absArr] of traces()) {
+    for (const [arr, color, fill, absArr, faint] of traces()) {
       const y0 = y(arr[prev]);
       const y1 = y(arr[cur]);
       const hot = !!absArr && !!s.absHighlight && absArr[cur] === 1;
@@ -195,8 +244,10 @@ export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => b
       g.moveTo(from, y0);
       g.lineTo(to, y1);
       g.strokeStyle = hot ? (s.absColor as string) : color;
-      g.lineWidth = hot ? width * 1.7 : width;
+      g.lineWidth = hot ? width * 1.7 : faint ? width * THIN : width;
+      g.globalAlpha = faint ? FAINT : 1;
       g.stroke();
+      g.globalAlpha = 1;
     }
     g.lineCap = 'butt';
   };
@@ -211,6 +262,16 @@ export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => b
       ste[head] = -p.steering;
       abs[head] = p.abs ? 1 : 0;
       let rescaled = false;
+      // The reference lap's pedals here (shown from when it is there; the history then fills in).
+      const tr = s.g61Trace ? reference()?.trace : undefined;
+      const rt = traceAt(tr?.throttle, p.lapPct);
+      const rb = traceAt(tr?.brake, p.lapPct);
+      rThr[head] = rt ?? 0;
+      rBrk[head] = rb ?? 0;
+      if ((rt != null || rb != null) !== refOn) {
+        refOn = !refOn;
+        rescaled = true;
+      }
       if (s.traceSteering) {
         if (steerMode === 'wheel') {
           if (p.steeringMax > 0 && p.steeringMax !== steerHalf) {

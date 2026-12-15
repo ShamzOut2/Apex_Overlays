@@ -471,6 +471,9 @@ pub struct Engine {
     /// a count bumped when they change.
     pub iracing_laps: (Option<crate::garage61::Reference>, Option<crate::garage61::Reference>),
     pub iracing_laps_rev: u64,
+    /// Garage 61's reference lap and numbers (for the car and track in it; see [`Engine::g61`]).
+    pub garage61: crate::garage61::Live,
+    pub garage61_rev: u64,
     my_completed: i32,
     bookmarks_subsession: i64,
     /// The player's pit lane state this tick.
@@ -545,6 +548,8 @@ impl Engine {
             iracing_best: None,
             iracing_laps: (None, None),
             iracing_laps_rev: 0,
+            garage61: Default::default(),
+            garage61_rev: 0,
             my_completed: -1,
             bookmarks_subsession: 0,
             pit_out: Default::default(),
@@ -702,6 +707,12 @@ impl Engine {
     }
 
     /// Fuel history key for the player's car at this track ("" while unknown).
+    /// Garage 61's reference lap and numbers when they are for the car and track driven now.
+    pub fn g61(&self) -> Option<&crate::garage61::Live> {
+        let car = self.info.driver(self.info.player_car_idx.max(0) as usize).map(|d| d.car_id)?;
+        (car > 0 && self.garage61.car_id == car && self.garage61.track_id == self.info.track_id).then_some(&self.garage61)
+    }
+
     pub fn fuel_key(&self) -> String {
         let car = self.info.driver(self.info.player_car_idx.max(0) as usize).map(|d| d.car_id).unwrap_or(0);
         if car > 0 && self.info.track_id > 0 {

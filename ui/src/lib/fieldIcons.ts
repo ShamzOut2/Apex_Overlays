@@ -40,6 +40,10 @@ const ICONS: Record<string, string> = {
   // Drops in the air: humidity.
   humidity: P('<path d="M9 4s4 4.4 4 7.4a4 4 0 0 1-8 0C5 8.4 9 4 9 4z"/><path d="M17 11s3 3.2 3 5.4a3 3 0 0 1-6 0c0-2.2 3-5.4 3-5.4z"/>'),
   // A podium: strength of field.
+  // A stopwatch: Garage 61 lap times (best, optimal, team best).
+  g61Best: P('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M10 2h4"/>'),
+  g61Optimal: P('<circle cx="12" cy="13" r="8"/><path d="M8.5 13l2.5 2.5 4.5-5"/><path d="M10 2h4"/>'),
+  g61Team: P('<circle cx="12" cy="13" r="8"/><path d="M12 9v4"/><path d="M10 2h4"/><path d="M8 17h8"/>'),
   sof: P('<path d="M3 20h18"/><path d="M9 20V9h6v11"/><path d="M3 20v-6h6M15 20v-8h6v8"/>'),
   // Cars: a car seen from the side.
   cars: P('<path d="M4 16v-3l2-4.5A2 2 0 0 1 7.8 7h8.4a2 2 0 0 1 1.8 1.5L20 13v3"/><path d="M3 16h18"/><circle cx="7.5" cy="17" r="1.7"/><circle cx="16.5" cy="17" r="1.7"/>'),

@@ -299,7 +299,13 @@ impl LapRecorder {
                 let _ = std::fs::write(f, json);
             }
         }
-        let r = |source: &str| Reference { driver: driver.to_string(), lap_time: lap_time as f64, source: source.into(), times: times.clone() };
+        let r = |source: &str| Reference {
+            driver: driver.to_string(),
+            lap_time: lap_time as f64,
+            source: source.into(),
+            times: times.clone(),
+            ..Default::default()
+        };
         let lap = lap_time as f64;
         if self.session.as_ref().is_some_and(|s| lap < s.lap_time) {
             self.improved_n += 1;
@@ -528,6 +534,7 @@ mod tests {
             lap_time: 21.725,
             source: "allTime".into(),
             times: (0..=REF_STEPS).map(|k| if k == 0 { 0.0 } else { 21.6 + 0.125 * k as f32 / REF_STEPS as f32 }).collect(),
+            ..Default::default()
         };
         std::fs::write(dir.join("33-7.json"), serde_json::to_string(&broken).unwrap()).unwrap();
         let mut rec = LapRecorder::new(Some(dir.clone()));

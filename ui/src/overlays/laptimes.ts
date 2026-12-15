@@ -4,7 +4,7 @@
 import { h, show, text, toggle } from '../lib/dom';
 import * as f from '../lib/format';
 import type { OverlayDef } from '../lib/overlay';
-import type { LapTimes, Status } from '../lib/types';
+import type { Garage61, LapTimes, Status } from '../lib/types';
 
 /** Shown while placing the overlay. */
 const SAMPLE: LapTimes = {
@@ -29,6 +29,7 @@ export const laptimes: OverlayDef = {
   description:
     'Your last laps with sector times: personal bests in green, class best in purple, the gap to your best and your best possible lap. In LMU, laps lost to track limits are struck out.',
   topics: ['laptimes', 'status'],
+  extraTopics: (v) => (v.showG61 ? (['garage61'] as const) : []),
   size: [420, 260],
   commonDefaults: { autoHeight: true },
   settings: [
@@ -37,6 +38,15 @@ export const laptimes: OverlayDef = {
     { key: 'showSectors', label: 'Sector times', type: 'bool', default: true, group: 'What to show' },
     { key: 'showDelta', label: 'Gap to your best lap', type: 'bool', default: true, group: 'What to show' },
     { key: 'showFooter', label: 'Best lap and best possible lap', type: 'bool', default: true, group: 'What to show' },
+    {
+      key: 'showG61',
+      when: (v) => v.showFooter !== false,
+      label: 'Garage 61: my optimal lap and my teams’ best',
+      type: 'bool',
+      default: false,
+      group: 'What to show',
+      help: 'From your Garage 61 laps in this car here (best sectors put together) and the fastest lap in your teams: the targets',
+    },
     { key: 'markInvalid', label: 'Strike out invalid laps', type: 'bool', default: true, group: 'What to show', lmu: true, help: 'Le Mans Ultimate tells when a lap no longer counts; iRacing does not' },
     { key: 'slowerYellow', when: (v) => v.showSectors !== false, label: 'Slower sectors in yellow', type: 'bool', default: false, group: 'Colours', help: 'Off: only your best sectors are coloured (green)' },
   ],
@@ -56,11 +66,13 @@ export const laptimes: OverlayDef = {
     const cell = (cls: string, t: string) => h('span', `lt-c ${cls}`, t);
     let editing = false;
     let live: LapTimes | null = null;
+    let g61: Garage61 | null = null;
     const preview = new URLSearchParams(location.search).has('preview');
     return {
       update(topic, data) {
         if (topic === 'status') editing = !!(data as Status).editMode;
         else if (topic === 'laptimes') live = data as LapTimes;
+        else if (topic === 'garage61') g61 = data as Garage61;
         else return;
         const d = (editing || preview) && !live?.laps.length ? SAMPLE : live;
         if (!d) return;
@@ -116,6 +128,8 @@ export const laptimes: OverlayDef = {
           h('span', '', '   BEST POSSIBLE '),
           Object.assign(h('b', ''), { textContent: time(d.theoretical) }),
           ...(d.classBest != null ? [h('span', '', '   CLASS '), Object.assign(h('b', 'best'), { textContent: time(d.classBest) })] : []),
+          ...(s.showG61 && g61?.status === 'ok' && g61.optimal != null ? [h('span', '', '   G61 OPT '), Object.assign(h('b', ''), { textContent: time(g61.optimal) })] : []),
+          ...(s.showG61 && g61?.status === 'ok' && g61.teamBest ? [h('span', '', '   G61 TEAM '), Object.assign(h('b', ''), { textContent: time(g61.teamBest.lapTime) })] : []),
         );
       },
     };

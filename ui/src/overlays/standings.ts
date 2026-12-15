@@ -2,14 +2,14 @@ import { h, show, text, toggle } from '../lib/dom';
 import * as f from '../lib/format';
 import { headerSettings, sessionHeader } from '../lib/header';
 import type { OverlayDef } from '../lib/overlay';
-import { columns, enabledColumns, NAME_STYLES } from '../lib/settings';
+import { columnOn, columns, enabledColumns, NAME_STYLES } from '../lib/settings';
 import { type Col, columnFitter, contrast, Table } from '../lib/table';
-import type { Session, StandClass, StandRow, Standings } from '../lib/types';
+import type { Garage61, Session, StandClass, StandRow, Standings } from '../lib/types';
 import { classBadge } from '../lib/classBadges';
 import { driverColumns } from '../lib/driverColumns';
-import { applyLook, classLogo, COLUMN_STYLE_SETTINGS, lookSettings, driverCols, extraCols, markersCell, markerSettings, STRIPE_COLOR_SETTING, setTeamEvent, stripeColor, tireCell } from './common';
+import { applyLook, classLogo, COLUMN_STYLE_SETTINGS, lookSettings, driverCols, extraCols, markersCell, markerSettings, STRIPE_COLOR_SETTING, setG61Bests, setTeamEvent, stripeColor, tireCell } from './common';
 
-const COLS = driverColumns(['pos', 'overall', 'number', 'flag', 'name', 'team', 'teamLogo', 'class2', 'make', 'class', 'car', 'license', 'irating', 'srDelta', 'incidents', 'gained', 'gap', 'interval', 'lastLap', 'bestLap', 'laps', 'lap', 'stint', 'pits', 'tire', 'points', 'fuelLeft', 'fuelAdded', 'pitTime', 'pitLap', 'fuelTotal', 'seasonPoints']);
+const COLS = driverColumns(['pos', 'overall', 'number', 'flag', 'name', 'team', 'teamLogo', 'class2', 'make', 'class', 'car', 'license', 'irating', 'srDelta', 'incidents', 'gained', 'gap', 'interval', 'lastLap', 'bestLap', 'laps', 'lap', 'stint', 'pits', 'tire', 'points', 'fuelLeft', 'fuelAdded', 'pitTime', 'pitLap', 'fuelTotal', 'seasonPoints', 'g61Best']);
 
 interface Section {
   id: string;
@@ -27,6 +27,7 @@ export const standings: OverlayDef = {
   name: 'Standings',
   description: 'Multi-class leaderboard with gaps, intervals, lap times, pit stops and positions gained. Respects league classes.',
   topics: ['standings', 'session'],
+  extraTopics: (v) => (columnOn(v, 'g61Best') ? (['garage61'] as const) : []),
   size: [700, 380],
   commonDefaults: { autoHeight: true, autoWidth: true },
   fitsWidth: true,
@@ -279,6 +280,10 @@ export const standings: OverlayDef = {
     return {
       update(topic, data) {
         if (topic === 'session') return header.update(data as Session);
+        if (topic === 'garage61') {
+          setG61Bests(data as Garage61);
+          return;
+        }
         if (topic !== 'standings') return;
         const d = data as Standings;
         setTeamEvent(d.teamRacing);

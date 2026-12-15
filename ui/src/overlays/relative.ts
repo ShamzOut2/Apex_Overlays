@@ -2,13 +2,13 @@ import { h, text, toggle } from '../lib/dom';
 import * as f from '../lib/format';
 import { headerSettings, sessionHeader } from '../lib/header';
 import type { OverlayDef } from '../lib/overlay';
-import { columns, enabledColumns, NAME_STYLES } from '../lib/settings';
+import { columnOn, columns, enabledColumns, NAME_STYLES } from '../lib/settings';
 import { type Col, columnFitter, Table } from '../lib/table';
-import type { RelRow, Relative, Session } from '../lib/types';
+import type { Garage61, RelRow, Relative, Session } from '../lib/types';
 import { driverColumns } from '../lib/driverColumns';
-import { applyLook, COLUMN_STYLE_SETTINGS, driverCols, lookSettings, markersCell, markerSettings, extraCols, STRIPE_COLOR_SETTING, stripeColor, tireCell, privateQualifyingSetting, setTeamEvent } from './common';
+import { applyLook, COLUMN_STYLE_SETTINGS, driverCols, lookSettings, markersCell, markerSettings, extraCols, STRIPE_COLOR_SETTING, stripeColor, tireCell, privateQualifyingSetting, setG61Bests, setTeamEvent } from './common';
 
-const COLS = driverColumns(['pos', 'overall', 'number', 'flag', 'name', 'team', 'teamLogo', 'class2', 'make', 'class', 'car', 'license', 'irating', 'srDelta', 'incidents', 'lap', 'stint', 'lastLap', 'bestLap', 'tire', 'points', 'fuelLeft', 'fuelAdded', 'pitTime', 'pitLap', 'fuelTotal', 'seasonPoints', 'gap'], { gap: { label: 'Gap — GAP', info: 'Time to each car on track (relative), or the gap to the class leader or to the car ahead in class (Gap shows).' } });
+const COLS = driverColumns(['pos', 'overall', 'number', 'flag', 'name', 'team', 'teamLogo', 'class2', 'make', 'class', 'car', 'license', 'irating', 'srDelta', 'incidents', 'lap', 'stint', 'lastLap', 'bestLap', 'tire', 'points', 'fuelLeft', 'fuelAdded', 'pitTime', 'pitLap', 'fuelTotal', 'seasonPoints', 'g61Best', 'gap'], { gap: { label: 'Gap — GAP', info: 'Time to each car on track (relative), or the gap to the class leader or to the car ahead in class (Gap shows).' } });
 
 export const relative: OverlayDef = {
   kind: 'relative',
@@ -16,6 +16,7 @@ export const relative: OverlayDef = {
   name: 'Relative',
   description: 'Cars around you on track with live time gaps, lap-ahead/behind colouring and class colours.',
   topics: ['relative', 'session'],
+  extraTopics: (v) => (columnOn(v, 'g61Best') ? (['garage61'] as const) : []),
   size: [600, 320],
   fitsWidth: true,
   settings: [
@@ -98,6 +99,10 @@ export const relative: OverlayDef = {
     return {
       update(topic, data) {
         if (topic === 'session') return header.update(data as Session);
+        if (topic === 'garage61') {
+          setG61Bests(data as Garage61);
+          return;
+        }
         if (topic !== 'relative') return;
         const rows = (data as Relative).rows;
         setTeamEvent((data as Relative).teamRacing);

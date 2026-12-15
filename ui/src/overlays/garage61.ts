@@ -13,14 +13,39 @@ function refAt(ref: G61Reference, pct: number): number {
 
 export const garage61: OverlayDef = {
   kind: 'garage61',
+  game: 'iracing',
   cpu: 'moderate',
   name: 'Garage 61',
   description:
-    'Live delta to your Garage 61 personal best (or your team’s best lap), sector by sector, plus your personal best and your teams’ leaderboard for the current car and track.',
+    'Your Garage 61 laps for the car and track: a live delta to your best (or your team’s), sector by sector, your best, optimal lap and team best, your teams’ leaderboard, fuel per lap, stats and setups. Connect Garage 61 in Settings → Garage 61.',
   topics: ['garage61', 'player', 'trackmap'],
   rates: { player: 20 },
   size: [300, 230],
   settings: [
+    {
+      key: 'look',
+      label: 'Look',
+      type: 'select',
+      default: 'modern',
+      options: [
+        ['modern', 'Modern (pit wall)'],
+        ['classic', 'Classic'],
+      ],
+      group: 'Layout',
+      help: 'As the standings and relative: Modern has condensed figures, slanted sector chips and an accent under the title',
+    },
+    {
+      key: 'figuresFont',
+      when: (v) => (v.look ?? 'modern') === 'modern',
+      label: 'Figures font',
+      type: 'select',
+      default: 'display',
+      options: [
+        ['display', 'Barlow Condensed'],
+        ['overlay', 'The overlay font (Theme)'],
+      ],
+      group: 'Layout',
+    },
     { key: 'showDelta', label: 'Live delta to the reference lap', type: 'bool', default: true, group: 'Delta', help: 'Choose your best or the team’s best on the Garage 61 settings page' },
     { key: 'deltaRange', when: (v) => v.showDelta !== false, label: 'Delta bar range', type: 'number', default: 1, min: 0.2, max: 5, step: 0.1, unit: 's', group: 'Delta' },
     { key: 'showSectors', when: (v) => v.showDelta !== false, label: 'Sector deltas', type: 'bool', default: true, group: 'Delta' },
@@ -28,11 +53,18 @@ export const garage61: OverlayDef = {
     { key: 'showDates', label: 'Show lap dates', type: 'bool', default: false, group: 'Layout' },
     { key: 'showSessionDelta', label: 'Compare with my session best', type: 'bool', default: true, group: 'Layout' },
     { key: 'showFilters', label: 'Which laps were searched', type: 'bool', default: false, group: 'Layout', help: 'e.g. “Current season · 25–35 °C · dry”' },
+    { key: 'showOptimal', label: 'My optimal lap (best sectors of my Garage 61 laps)', type: 'bool', default: true, group: 'Targets' },
+    { key: 'showTarget', label: 'Target: the team’s best and the gap to it', type: 'bool', default: true, group: 'Targets' },
+    { key: 'showFuel', label: 'Fuel per lap (my clean laps here)', type: 'bool', default: false, group: 'Targets' },
+    { key: 'showStats', label: 'My driving stats (last 12 months, and in this car here)', type: 'bool', default: false, group: 'Layout' },
+    { key: 'showSetups', label: 'Team setups for this car (data packs)', type: 'bool', default: false, group: 'Layout', help: 'Install them on the Garage 61 settings page, or have them installed automatically' },
   ],
   commonDefaults: { autoHeight: true },
   create(root, ctx) {
     const s = ctx.settings;
     root.classList.add('g61');
+    root.classList.toggle('modern', (s.look ?? 'modern') === 'modern');
+    root.classList.toggle('figures-overlay', s.figuresFont === 'overlay');
     const header = h('div', 'header');
     const title = h('span', 'title', 'Garage 61');
     const info = h('span', 'info');
@@ -53,12 +85,20 @@ export const garage61: OverlayDef = {
     const pbV = h('div', 'v');
     const sbK = h('div', 'k', 'Session best');
     const sbV = h('div', 'v');
-    pb.append(pbK, pbV, sbK, sbV);
+    const opK = h('div', 'k', 'Optimal');
+    const opV = h('div', 'v');
+    const tgK = h('div', 'k', 'Team best');
+    const tgV = h('div', 'v');
+    const fuK = h('div', 'k', 'Fuel / lap');
+    const fuV = h('div', 'v');
+    pb.append(pbK, pbV, sbK, sbV, opK, opV, tgK, tgV, fuK, fuV);
     show(sbK, s.showSessionDelta as boolean);
     show(sbV, s.showSessionDelta as boolean);
     const filters = h('div', 'g61-filters dim');
     const list = h('div', 'g61-list');
-    root.append(header, status, delta, pb, filters, list);
+    const stats = h('div', 'g61-filters dim');
+    const setups = h('div', 'g61-list');
+    root.append(header, status, delta, pb, filters, list, stats, setups);
     let g: Garage61 | null = null;
     let best: number | null = null;
     let starts: number[] = [0, 1 / 3, 2 / 3];
@@ -96,7 +136,7 @@ export const garage61: OverlayDef = {
         show(sectors, false);
         return;
       }
-      const who = ref.source === 'team' ? `Team best · ${ref.driver}` : 'My best';
+      const who = ref.source === 'team' ? `Team best · ${ref.driver}` : ref.source === 'analysis' ? `Analysis · ${ref.driver}` : 'My best';
       text(refLine, `vs ${who} ${f.lapTime(ref.lapTime)}${g.referenceNote ? ' *' : ''}`);
       refLine.title = g.referenceNote;
       text(dVal, live == null ? '–' : f.signed(live, 2));
@@ -152,6 +192,30 @@ export const garage61: OverlayDef = {
       const d = best != null && g.personalBest ? best - g.personalBest.lapTime : null;
       text(sbV, best ? `${f.lapTime(best)}${d != null ? ` (${f.signed(d, 3)})` : ''}` : '–');
       sbV.classList.toggle('good', d != null && d < 0);
+      const kv = (k: HTMLElement, v: HTMLElement, on: boolean, value: string) => {
+        show(k, on);
+        show(v, on);
+        text(v, value);
+      };
+      const mineBest = best ?? g.personalBest?.lapTime ?? null;
+      kv(opK, opV, !!s.showOptimal && g.optimal != null, g.optimal != null ? f.lapTime(g.optimal) : '');
+      const tb = g.teamBest && !g.teamBest.isMe ? g.teamBest : null;
+      kv(tgK, tgV, !!s.showTarget && !!tb, tb ? `${f.lapTime(tb.lapTime)}${mineBest != null ? ` (${f.signed(mineBest - tb.lapTime, 3)})` : ''}` : '');
+      // Whose it is, in the label (the time stays easy to read).
+      text(tgK, tb ? `Team best · ${tb.driver.split(' ').slice(-1)[0]}` : 'Team best');
+      kv(fuK, fuV, !!s.showFuel && g.fuelPerLap != null, g.fuelPerLap != null ? `${f.fuel(g.fuelPerLap, ctx.units).toFixed(2)} ${f.fuelUnit(ctx.units)}` : '');
+      const st = g.stats;
+      show(stats, !!s.showStats && !!st);
+      if (st) text(stats, `12 months: ${st.laps} laps · ${st.hours} h · ${st.events} events — here: ${st.hereLaps} laps · ${st.hereHours} h`);
+      const sx = s.showSetups ? (g.setups ?? []) : [];
+      show(setups, sx.length > 0);
+      setups.replaceChildren(
+        ...sx.slice(0, 6).map((x) => {
+          const r = h('div', 'g61-row');
+          r.append(h('span', 'p', x.installed ? '✓' : '•'), h('span', 'n', `${x.name}`), h('span', 'gap dim', x.pack));
+          return r;
+        }),
+      );
       const rows = g.leaderboard.slice(0, s.rows as number);
       const top = rows[0]?.lapTime;
       while (list.children.length < rows.length) {

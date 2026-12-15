@@ -375,7 +375,7 @@ fn iracing_reference(e: &Engine) -> Option<crate::garage61::Reference> {
             ((0..=n).map(|k| best * k as f32 / n as f32).collect(), "iracingEven")
         }
     };
-    Some(crate::garage61::Reference { driver: "iRacing best".into(), lap_time: best as f64, source: source.into(), times })
+    Some(crate::garage61::Reference { driver: "iRacing best".into(), lap_time: best as f64, source: source.into(), times, ..Default::default() })
 }
 
 fn round(v: f32, digits: i32) -> f32 {
@@ -471,6 +471,10 @@ pub struct SessionOut<'a> {
     pub league_id: i64,
     pub official: bool,
     pub subsession_id: i64,
+    /// Garage 61, for the car and track now: your best, your optimal lap and your teams' best.
+    pub g61_best: Option<f32>,
+    pub g61_optimal: Option<f32>,
+    pub g61_team: Option<f32>,
 }
 
 /// Timed sessions: the laps left at your pace (time left over your lap time), and the lap the
@@ -592,6 +596,9 @@ pub fn session(e: &Engine) -> SessionOut<'_> {
         league_id: e.info.league_id,
         official: e.info.official,
         subsession_id: e.info.subsession_id,
+        g61_best: e.g61().and_then(|g| g.personal_best).map(|v| r3(v as f32)),
+        g61_optimal: e.g61().and_then(|g| g.optimal).map(|v| r3(v as f32)),
+        g61_team: e.g61().and_then(|g| g.team_best).map(|v| r3(v as f32)),
     }
 }
 
@@ -767,6 +774,9 @@ pub struct CarsOut<'a> {
     pub sector_times: SectorTimesOut<'a>,
     /// Where a car has caused a yellow, or was given the meatball, until it clears.
     pub flags: Vec<FlagMark>,
+    /// Where the Garage 61 reference lap is at your lap's time (the ghost car), lap fraction.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ghost: Option<f32>,
 }
 
 /// A flag on the track map: the car (`i`), where it happened (`p`, lap fraction), and
@@ -792,6 +802,9 @@ pub struct SectorTimesOut<'a> {
     pub session_best: Vec<Option<f64>>,
     pub all_time_best: Vec<Option<f64>>,
     pub fastest: Vec<Option<f32>>,
+    /// The Garage 61 reference lap's time in each sector (so the map can colour sectors
+    /// before you have set a lap).
+    pub garage61: Vec<Option<f32>>,
 }
 
 pub fn cars(e: &Engine) -> CarsOut<'_> {
@@ -827,6 +840,19 @@ pub fn cars(e: &Engine) -> CarsOut<'_> {
                     })
                     .collect()
             },
+            garage61: {
+                let r = e.g61().and_then(|g| g.reference.as_ref()).filter(|r| r.times.len() > 2 && me == usize::try_from(t.player_idx).ok());
+                let st = &e.sectors.starts;
+                r.map(|r| {
+                    (0..st.len())
+                        .map(|k| {
+                            let end = st.get(k + 1).copied().unwrap_or(1.0);
+                            Some(r3(ref_time(&r.times, end) - ref_time(&r.times, st[k])))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+            },
         },
         cars: e
             .order
@@ -859,6 +885,12 @@ pub fn cars(e: &Engine) -> CarsOut<'_> {
                 y.into_iter().chain(m)
             })
             .collect(),
+        ghost: e
+            .g61()
+            .and_then(|g| g.reference.as_ref())
+            .filter(|r| r.times.len() > 2 && me == usize::try_from(t.player_idx).ok())
+            .zip(e.laps.lap_clock(t).filter(|c| *c > 0.0))
+            .map(|(r, clock)| round(ref_pct(&r.times, clock), 4)),
     }
 }
 
@@ -1321,7 +1353,8 @@ pub struct FuelOut<'a> {
     pub history: Vec<f32>,
     /// What this car used here in earlier sessions.
     pub expected: Option<&'a fuel::ComboRecord>,
-    /// "session" (laps driven now) or "history" (earlier sessions, until enough laps now).
+    /// "session" (laps driven now), "history" (earlier sessions, until enough laps now) or
+    /// "garage61" (your laps here on Garage 61, before the app has seen any).
     pub estimate_from: &'static str,
     /// The race ahead, before it starts (practice, qualifying, the grid).
     pub race: Option<RaceEstimateOut>,
@@ -1409,7 +1442,9 @@ pub fn fuel_out(e: &Engine) -> FuelOut<'_> {
     let expected = e.fuel_history.get(&e.fuel_key());
     // Until a lap has been timed this session, plan with what the car used here before.
     let session_avg = e.fuel.average(n);
-    let avg = session_avg.or(expected.map(|x| x.per_lap));
+    // Not driven here with the app yet: your laps on Garage 61 (iRacing's fuel, in litres).
+    let g61_fuel = if e.source == "iracing" { e.g61().and_then(|g| g.fuel_per_lap).filter(|v| *v > 0.0) } else { None };
+    let avg = session_avg.or(expected.map(|x| x.per_lap)).or(g61_fuel);
     let capacity = e.info.fuel_capacity();
     let focus = usize::try_from(t.player_idx).ok().filter(|&i| i < t.cars.len());
     let mut laps_left = focus.and_then(|f| fuel::laps_remaining(&race_clock(e, f))).map(|v| v as f32);
@@ -1507,6 +1542,8 @@ pub fn fuel_out(e: &Engine) -> FuelOut<'_> {
             "session"
         } else if expected.is_some() {
             "history"
+        } else if g61_fuel.is_some() {
+            "garage61"
         } else {
             "none"
         },
@@ -1786,7 +1823,13 @@ mod tests {
                 x * 100.0 - ((x - 0.2) / 0.3).clamp(0.0, 1.0)
             })
             .collect();
-        let r = |times: Vec<f32>, lap: f64| crate::garage61::Reference { driver: "Me".into(), lap_time: lap, source: "session".into(), times };
+        let r = |times: Vec<f32>, lap: f64| crate::garage61::Reference {
+            driver: "Me".into(),
+            lap_time: lap,
+            source: "session".into(),
+            times,
+            ..Default::default()
+        };
         e.laps.last = Some(crate::engine::laps::LastLap { lap_time: 100.0, valid: true, times: mine, session: Some(r(best, 99.0)), all_time: None });
         e.corners = vec![
             crate::config::Corner { name: "Turn one".into(), number: 1, last: 0, start: 0.2, end: 0.25 },
@@ -2501,6 +2544,16 @@ pub struct CornerTimesOut {
     pub by: &'static str,
     pub segments: Vec<CornerSeg>,
     pub vs: Vec<CornerVs>,
+    /// The Garage 61 reference lap through each segment: its lowest speed (m/s) and the gear
+    /// there (empty without a reference lap with its driving).
+    pub reference: Vec<CornerRef>,
+}
+
+#[derive(Serialize, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CornerRef {
+    pub min_speed: Option<f32>,
+    pub gear: Option<i8>,
 }
 
 /// Your last full lap, corner by corner (each corner with the straight after it, so the times
@@ -2533,7 +2586,8 @@ pub fn corner_times(e: &Engine) -> CornerTimesOut {
             .collect()
     };
     let mine = spans(&last.times, last.lap_time);
-    let vs = [("session", &last.session), ("allTime", &last.all_time)]
+    let g61 = e.g61().and_then(|g| g.reference.clone());
+    let vs: Vec<CornerVs> = [("session", &last.session), ("allTime", &last.all_time), ("garage61", &g61)]
         .into_iter()
         .filter_map(|(source, r)| {
             let r = r.as_ref().filter(|r| r.times.len() == last.times.len())?;
@@ -2546,7 +2600,29 @@ pub fn corner_times(e: &Engine) -> CornerTimesOut {
             })
         })
         .collect();
-    CornerTimesOut { lap_time: Some(round(last.lap_time, 3)), valid: last.valid, by, segments: segs.into_iter().map(|s| s.1).collect(), vs }
+    let reference = g61.as_ref().and_then(|r| r.trace.as_ref()).map(|tr| corner_refs(tr, &starts)).unwrap_or_default();
+    CornerTimesOut { lap_time: Some(round(last.lap_time, 3)), valid: last.valid, by, segments: segs.into_iter().map(|s| s.1).collect(), vs, reference }
+}
+
+/// A reference lap's lowest speed through each stretch (from one start to the next, the last over
+/// the line) and its gear there.
+pub fn corner_refs(tr: &crate::garage61::Trace, starts: &[f32]) -> Vec<CornerRef> {
+    let n = tr.speed.len();
+    if n < 3 || starts.is_empty() {
+        return vec![];
+    }
+    let at = |x: f32| ((x.clamp(0.0, 1.0) * (n - 1) as f32).round() as usize).min(n - 1);
+    (0..starts.len())
+        .map(|k| {
+            let (a, b) = (at(starts[k]), starts.get(k + 1).map_or(n - 1, |s| at(*s)));
+            let mut idx: Vec<usize> = (a..=b.max(a)).collect();
+            if k + 1 == starts.len() {
+                idx.extend(0..=at(starts[0]));
+            }
+            let low = idx.into_iter().filter(|&i| tr.speed[i] > 1.0).min_by(|&i, &j| tr.speed[i].total_cmp(&tr.speed[j]));
+            CornerRef { min_speed: low.map(|i| round(tr.speed[i], 1)), gear: low.and_then(|i| tr.gear.get(i).copied()).filter(|g| *g > 0) }
+        })
+        .collect()
 }
 
 /// Your next pit stop as set in iRacing's black box (Pit strategy overlay).
@@ -3014,6 +3090,7 @@ fn external_more(e: &Engine) -> serde_json::Value {
     let pct = t.lap_dist_pct;
     let delta = |r: Option<&crate::garage61::Reference>| clock.zip(r).and_then(|(c, r)| delta_to(r, c, pct)).map(r3);
     let d_session = delta(e.laps.session.as_ref());
+    let g61 = e.g61();
     let d_all = delta(e.laps.all_time.as_ref());
     let predicted = |r: Option<&crate::garage61::Reference>, d: Option<f32>| r.zip(d).map(|(r, d)| r3(r.lap_time as f32 + d));
     let s = session(e);
@@ -3047,6 +3124,12 @@ fn external_more(e: &Engine) -> serde_json::Value {
         "Lap.Best": opt_time(t.lap_best_time),
         "Lap.SessionBestRef": e.laps.session.as_ref().map(|r| r3(r.lap_time as f32)),
         "Lap.AllTimeBest": e.laps.all_time.as_ref().map(|r| r3(r.lap_time as f32)),
+        "Garage61.Delta": delta(g61.and_then(|g| g.reference.as_ref())),
+        "Garage61.Reference": g61.and_then(|g| g.reference.as_ref()).map(|r| r3(r.lap_time as f32)),
+        "Garage61.PersonalBest": g61.and_then(|g| g.personal_best).map(|v| r3(v as f32)),
+        "Garage61.Optimal": g61.and_then(|g| g.optimal).map(|v| r3(v as f32)),
+        "Garage61.TeamBest": g61.and_then(|g| g.team_best).map(|v| r3(v as f32)),
+        "Garage61.HereLaps": g61.and_then(|g| g.here_laps),
         "Lap.Current": r3(t.lap_current_time),
         "Lap.Stint": stint,
         "Session.Type": s.session_type,

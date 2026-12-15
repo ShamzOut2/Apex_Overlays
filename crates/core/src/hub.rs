@@ -100,10 +100,10 @@ pub enum Command {
     /// Your fastest lap in a car at a track, from iRacing (car id, track id, seconds).
     SetIracingBest(i64, i64, Option<f32>),
     /// Your best and optimal laps from iRacing's lap files for the car and track you are at.
-    SetIracingLaps {
-        best: Option<crate::garage61::Reference>,
-        optimal: Option<crate::garage61::Reference>,
-    },
+    /// (best, optimal)
+    SetIracingLaps(Box<(Option<crate::garage61::Reference>, Option<crate::garage61::Reference>)>),
+    /// Garage 61's reference lap and numbers for the car and track it was fetched for.
+    SetGarage61(Box<crate::garage61::Live>),
 }
 
 pub struct Hub {

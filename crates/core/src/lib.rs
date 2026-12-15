@@ -301,8 +301,12 @@ fn run(
                 Command::SetRival(r) => e.rival = r,
                 Command::RivalAhead => e.rival_ahead(),
                 Command::SetIracingBest(car, track, best) => e.iracing_best = best.map(|b| (car, track, b)),
-                Command::SetIracingLaps { best, optimal } => {
-                    e.iracing_laps = (best, optimal);
+                Command::SetGarage61(live) => {
+                    e.garage61 = *live;
+                    e.garage61_rev += 1;
+                }
+                Command::SetIracingLaps(laps) => {
+                    e.iracing_laps = *laps;
                     e.iracing_laps_rev += 1;
                 }
                 Command::SetLmuForecast(f) => e.lmu_forecast = f,
@@ -445,15 +449,17 @@ fn run(
                         track_id: e.info.track_id,
                         track_name: e.info.track_display_name.clone(),
                         track_config: e.info.track_config.clone(),
+                        car_path: me.map(|d| d.car_path.clone()).unwrap_or_default(),
                         ..c.clone()
                     };
                 }
                 // Conditions for Garage 61's "similar conditions" lap search.
                 let (temp, wet) = (e.tel.track_temp.round() as i32, e.tel.track_wetness >= 3);
                 if e.tel.tick % 60 == 0 {
+                    let usage = garage61::usage_pct(e.info.rubber_state(e.tel.session_num));
                     let mut c = combo.lock().unwrap();
-                    if (c.track_temp, c.wet) != (temp, wet) {
-                        (c.track_temp, c.wet) = (temp, wet);
+                    if (c.track_temp, c.wet, c.track_usage) != (temp, wet, usage) {
+                        (c.track_temp, c.wet, c.track_usage) = (temp, wet, usage);
                     }
                 }
                 // Session layouts: when a new event or a different kind of session starts, switch
@@ -572,7 +578,7 @@ struct Keys {
     map: Option<(u64, i32, i64)>,
     car: Option<(i64, i32, i32)>,
     delta: Option<u64>,
-    corners: Option<(u64, usize, u64, i64)>,
+    corners: Option<(u64, usize, u64, i64, u64)>,
     bookmarks: Option<u64>,
     drivers: Option<u64>,
     /// Ticks published, for topics sent at a lower rate.
@@ -609,7 +615,8 @@ fn publish(e: &Engine, hub: &Hub, keys: &mut Keys, force: bool) {
                 .revision
                 .wrapping_mul(31)
                 .wrapping_add(e.iracing_best.map_or(0, |b| (b.2 * 1000.0) as u64 ^ b.0 as u64 ^ (b.1 as u64) << 20))
-                .wrapping_add(e.iracing_laps_rev.wrapping_mul(7919));
+                .wrapping_add(e.iracing_laps_rev.wrapping_mul(7919))
+                .wrapping_add(e.garage61_rev.wrapping_mul(104_729));
             if keys.delta == Some(key) && !force {
                 continue;
             }
@@ -617,7 +624,7 @@ fn publish(e: &Engine, hub: &Hub, keys: &mut Keys, force: bool) {
         }
         if t == Topic::CornerTimes {
             // A new lap, or the track's corners or map changing.
-            let key = (e.laps.last_rev, e.corners.len(), e.map.revision, e.info.track_id);
+            let key = (e.laps.last_rev, e.corners.len(), e.map.revision, e.info.track_id, e.garage61_rev);
             if keys.corners == Some(key) && !force {
                 continue;
             }

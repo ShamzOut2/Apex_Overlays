@@ -4,7 +4,7 @@ import * as f from '../lib/format';
 import { commonFor, merge, type SettingDef, SHOW_WHEN, type Values, showWhenOf, type TrackValues, trackValue } from '../lib/settings';
 import { essentials, isFolded, masterOf, type SettingNode, sectionOf, setFolded, type Tab, TABS, tabOf, tree } from './sections';
 import { applyUiTheme, PRESETS, THEME, themeValues } from '../lib/theme';
-import type { DashSignal, OverlayInstance, Player, SavedLayout, ScreenMonitor, SimhubState } from '../lib/types';
+import type { DashSignal, Garage61, OverlayInstance, Player, SavedLayout, ScreenMonitor, SimhubState } from '../lib/types';
 import { colourInput } from './colorPicker';
 import { byKind, hiddenKind, OVERLAYS } from '../overlays/registry';
 import { CHOICES, field, form } from './form';
@@ -1251,7 +1251,21 @@ const garage61Page: Page = {
   render(el) {
     const g = state.config!.garage61;
     const status = state.garage61;
-    const statusLine = h('p', `status-line s-${status?.status ?? 'disabled'}`, status ? `${status.status}${status.message ? ' — ' + status.message : ''}${status.user ? ` (signed in as ${status.user})` : ''}` : 'disabled');
+    const STATUS: Record<string, string> = {
+      ok: 'Working',
+      loading: 'Loading your laps…',
+      waiting: 'Waiting for a car and track',
+      unmapped: 'Not on Garage 61',
+      error: 'Problem',
+      noToken: 'Not connected',
+      disabled: 'Off',
+    };
+    const word = STATUS[status?.status ?? 'disabled'] ?? status?.status ?? 'Off';
+    const statusLine = h(
+      'p',
+      `status-line s-${status?.status ?? 'disabled'}`,
+      `${word}${status?.status === 'ok' && status.car ? ` — ${status.car} at ${status.track}` : status?.message && status.status !== 'disabled' ? ` — ${status.message}` : ''}${status?.user ? ` · signed in as ${status.user}` : ''}`,
+    );
     const token = h('input');
     token.type = 'password';
     token.placeholder = g.token === '__keep__' ? 'Token saved — paste a new one to replace' : 'Paste your personal access token';
@@ -1261,7 +1275,7 @@ const garage61Page: Page = {
       save(true);
     };
     const tokRow = h('label', 'field');
-    tokRow.append(h('span', 'field-label', 'Or a personal access token'), token);
+    tokRow.append(h('span', 'field-label', 'Token'), token);
     // Connect with a Garage 61 sign-in (the browser opens Garage 61; the app is told when done).
     const connected = !!g.oauthRefresh || !!g.oauthAccess;
     const connRow = h('div', 'field g61-connect');
@@ -1295,14 +1309,34 @@ const garage61Page: Page = {
       connRow.append(h('span', 'field-label', 'Your Garage 61 account'), on);
     }
     connRow.append(connNote);
+    const ok = status?.status === 'ok';
+    const live = ok
+      ? [
+          h('p', 'dim small', `Laps searched: ${status.filters || 'all'}`),
+          h(
+            'p',
+            'dim small',
+            status.reference
+              ? `Live delta: ${status.reference.source === 'team' ? `${status.reference.driver}’s team best` : status.reference.source === 'analysis' ? `${status.reference.driver}’s lap in your latest analysis` : 'your best'} (${f.lapTime(status.reference.lapTime)})${status.referenceNote ? ` — ${status.referenceNote}` : ''}`
+              : `Live delta: ${status.referenceNote || 'off'}`,
+          ),
+          ...g61Summary(status),
+        ]
+      : [];
     el.replaceChildren(
       card(
-        'Garage 61',
+        'Garage 61 account',
         h(
           'p',
           'dim',
-          'Live delta to your Garage 61 best (or your team’s), sector by sector, plus your team’s leaderboard. Connect your Garage 61 account (you sign in on garage61.net and allow Apex Overlays to read your driving data; your password never reaches the app), or paste a personal access token from garage61.net (Developer → My applications).',
+          'Your Garage 61 laps in the overlays: a live delta and ghost car against your best (or your team’s), braking points, targets, fuel per lap and your teams’ setups. Connect your account: you sign in on garage61.net and allow Apex Overlays; your password never reaches the app.',
         ),
+        connRow,
+        statusLine,
+        ...live,
+      ),
+      card(
+        'Laps and reference lap',
         form(
           [
             { key: 'enabled', label: 'Enable integration', type: 'bool', default: false },
@@ -1314,9 +1348,10 @@ const garage61Page: Page = {
               options: [
                 ['personal', 'My best lap'],
                 ['team', 'The fastest lap in my teams'],
+                ['analysis', 'The fastest lap in my latest Garage 61 analysis (this car and track)'],
                 ['off', 'Nothing (no live delta)'],
               ],
-              help: 'Uses your own best if a teammate’s telemetry isn’t shared',
+              help: 'Uses your own best if a teammate’s telemetry isn’t shared. The same lap is the ghost car, braking points and reference pedals on the track map and input graph, and the Garage 61 choice in corner times and sector colours',
             },
             { key: 'includeTeam', label: 'Include team leaderboard', type: 'bool', default: true },
             {
@@ -1340,8 +1375,15 @@ const garage61Page: Page = {
               default: false,
               help: 'Track temperature close to now, and the same dry or wet track',
             },
-            { key: 'tempRange', label: 'Track temperature within ±', type: 'number', default: 6, min: 1, max: 30, unit: '°C' },
+            { key: 'tempRange', label: 'Track temperature within ±', type: 'number', default: 6, min: 1, max: 30, unit: '°C', help: 'For similar conditions here, and for the delta bar’s “conditions like now” lap' },
             { key: 'refreshMinutes', label: 'Refresh every', type: 'number', default: 5, min: 1, max: 60, unit: 'min' },
+            {
+              key: 'autoSetups',
+              label: 'Install my teams’ setups automatically',
+              type: 'bool',
+              default: false,
+              help: 'Setups in your teams’ Garage 61 data packs for the car you drive go into iRacing’s setups folder (Documents\\iRacing\\setups\\<car>\\Garage 61\\<data pack>) as soon as they are found. Off: install them one by one below',
+            },
           ],
           g as unknown as Record<string, unknown>,
           (k, v) => {
@@ -1349,26 +1391,99 @@ const garage61Page: Page = {
             save();
           },
         ),
-        connRow,
-        tokRow,
-        statusLine,
-        ...(status?.status === 'ok'
-          ? [
-              h('p', 'dim small', `Laps searched: ${status.filters || 'all'}`),
-              h(
-                'p',
-                'dim small',
-                status.reference
-                  ? `Live delta: ${status.reference.source === 'team' ? `${status.reference.driver}’s team best` : 'your best'} (${f.lapTime(status.reference.lapTime)})${status.referenceNote ? ` — ${status.referenceNote}` : ''}`
-                  : `Live delta: ${status.referenceNote || 'off'}`,
-              ),
-            ]
-          : []),
-        h('p', 'dim small', 'Remember to enable the “Garage 61” overlay on the Overlays page.'),
       ),
+      ...(ok ? [g61SetupsCard(status), g61AnalysesCard(status)] : []),
+      g61WhereCard(),
+      card('Personal access token', h('p', 'dim small', 'Instead of connecting: a token made on garage61.net (Developer → My applications) with the driving data permission.'), tokRow),
     );
   },
 };
+
+/** Where Garage 61 shows in the overlays, and where each is switched on. */
+function g61WhereCard(): HTMLElement {
+  const c = card('Where it shows');
+  const rows: [string, string][] = [
+    ['Garage 61 overlay', 'Live delta, sectors, your best, optimal, team best, fuel, stats and setups (Overlays → Add overlay → Garage 61)'],
+    ['Delta bar', 'Compare with → My fastest lap in conditions like now (Garage 61)'],
+    ['Track map', 'Garage 61 → Ghost car and braking / throttle points; Sectors → measured against the Garage 61 reference lap'],
+    ['Input graph, driver inputs', 'Trace → Garage 61 reference lap’s pedals'],
+    ['Corner times', 'Against → The Garage 61 reference lap; gear and lowest speed per corner'],
+    ['Lap times', 'Garage 61: my optimal lap and my teams’ best (in the footer)'],
+    ['Session info, headers', 'Fields → Garage 61 best, optimal, team best'],
+    ['Standings, relative', 'Columns → Garage 61 best (G61), your teammates’ bests'],
+    ['Fuel', 'Fuel per lap from your Garage 61 laps until you have driven here with the app (automatic)'],
+    ['SimHub dashboard', 'Chips → Garage 61 delta, optimal, team best, laps; the timing view shows your Garage 61 optimal'],
+  ];
+  const list = h('div', 'g61-where');
+  for (const [what, how] of rows) {
+    const r = h('div', 'g61-where-row');
+    r.append(h('b', '', what), h('span', 'dim small', how));
+    list.append(r);
+  }
+  c.append(list);
+  return c;
+}
+
+/** Optimal lap, fuel per lap and driving statistics from Garage 61, for the car and track now. */
+function g61Summary(g: Garage61): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  if (g.optimal != null) out.push(h('p', 'dim small', `Your optimal lap here (best sectors of your laps): ${f.lapTime(g.optimal)}`));
+  if (g.fuelPerLap != null) out.push(h('p', 'dim small', `Fuel per lap on your clean laps here: ${g.fuelPerLap.toFixed(2)} L (${g.fuelLaps} laps) — used by the fuel calculator until you have driven here with the app`));
+  const st = g.stats;
+  if (st)
+    out.push(
+      h(
+        'p',
+        'dim small',
+        `Last 12 months: ${st.laps} laps (${st.cleanLaps} clean), ${st.hours} h on track, ${st.events} events, ${st.days} days. In this car here: ${st.hereLaps} laps, ${st.hereHours} h.`,
+      ),
+    );
+  return out;
+}
+
+/** Your teams' data pack setups for this car: install one into iRacing's setups folder. */
+function g61SetupsCard(g: Garage61): HTMLElement {
+  const c = card('Team setups (Garage 61 data packs)');
+  const setups = g.setups ?? [];
+  if (!setups.length) {
+    c.append(h('p', 'dim small', g.setupsNote || 'No setups for this car in your teams’ data packs.'));
+    return c;
+  }
+  if (g.setupsNote) c.append(h('p', 'dim small', g.setupsNote));
+  const list = h('div', 'g61-setups');
+  for (const x of setups) {
+    const row = h('div', 'g61-setup');
+    const what = h('div', '');
+    what.append(h('b', '', x.name), h('span', 'dim small', ` · ${x.pack} · ${x.teamName}${x.thisTrack ? '' : ' · any track'}`));
+    if (x.comments) what.append(h('div', 'dim small', x.comments));
+    const b = button(x.installed ? 'Installed ✓' : 'Install', async () => {
+      b.disabled = true;
+      b.textContent = 'Installing…';
+      await fetch('/api/garage61/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ packId: x.packId, item: x.item }) });
+    });
+    if (x.installed) b.title = 'In iRacing’s setups folder under Garage 61 — install again to update it';
+    row.append(what, b);
+    list.append(row);
+  }
+  c.append(list, h('p', 'dim small', 'Setups go into Documents\\iRacing\\setups\\<car>\\Garage 61\\<data pack>: pick them in iRacing’s garage.'));
+  return c;
+}
+
+/** Your Garage 61 analyses with laps in this car here. */
+function g61AnalysesCard(g: Garage61): HTMLElement {
+  const c = card('Analyses (Garage 61)');
+  const list = g.analyses ?? [];
+  if (!list.length) {
+    c.append(h('p', 'dim small', g.analysesNote || 'None of your Garage 61 analyses has a lap in this car here.'));
+    return c;
+  }
+  list.forEach((a, i) => {
+    const laps = a.laps.map((l) => `${l.driver} ${f.lapTime(l.lapTime)}`).join(' · ');
+    c.append(h('p', 'small', `${i === 0 ? 'Latest' : `#${i + 1}`}: ${laps}`));
+  });
+  c.append(h('p', 'dim small', 'Choose “The fastest lap in my latest Garage 61 analysis” above to drive against it.'));
+  return c;
+}
 
 /** In-app updates (desktop app only). */
 interface LicenceStatus {
@@ -2202,6 +2317,10 @@ const DASH_CHIPS: [string, string][] = [
   ['DELTA', 'Delta'],
   ['LAST', 'Last lap'],
   ['BEST', 'Best lap'],
+  ['G61D', 'Garage 61: delta to the reference lap'],
+  ['G61OPT', 'Garage 61: my optimal lap'],
+  ['G61TEAM', 'Garage 61: my teams’ best'],
+  ['G61LAPS', 'Garage 61: my laps in this car here'],
   ['CLOCK', 'Time of day'],
   ['NONE', 'Nothing'],
 ];
@@ -3436,9 +3555,7 @@ const streamingPage: Page = {
   },
 };
 
-// Garage 61 (garage61Page) is held back until the integration is ready.
-export const PAGES: Page[] = [overlaysPage, themePage, strategyPage, generalPage, streamingPage];
-void garage61Page;
+export const PAGES: Page[] = [overlaysPage, themePage, strategyPage, generalPage, streamingPage, garage61Page];
 
 
 /** The edit-mode button with its hotkey ("Move & resize", or "Done moving" while moving). */

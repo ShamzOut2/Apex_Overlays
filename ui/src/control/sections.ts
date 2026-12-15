@@ -76,6 +76,7 @@ const ESSENTIALS: Record<string, string[]> = {
   radar: ['range', 'hideWithin', 'showNumbers', 'colorBy'],
   safety: ['showHazards', 'showOvertake', 'showApproach', 'nameStyle'],
   delta: ['reference', 'showBar', 'showPredicted', 'decimals'],
+  garage61: ['showDelta', 'showSectors', 'rows', 'showOptimal', 'showTarget', 'showStats'],
   pit: ['decel', 'margin', 'showLimit'],
   incidents: ['rows', 'showSummary', 'showReplay', 'hideWhenNone'],
   monitor: ['stats', 'layout', 'warnCpu'],
