@@ -194,12 +194,11 @@ fn reconcile(app: &AppHandle) {
     let in_vr = core.vr_active.load(Ordering::Relaxed);
     let mut wanted = Vec::new();
     let mut hwnds = HashMap::new();
-    // Frosted glass (theme): Windows blurs the game behind each overlay's window, the overlay
-    // drawing its glass over that. Not with the background clear, nor for the garage cover.
+    // Blur (theme): Windows blurs the game behind each overlay's window, the overlay drawing
+    // its background (frosted or not) over that. Not with the background clear, nor for the
+    // garage cover.
     let theme = |k: &str| cfg.theme.get(k).cloned();
-    let blur_wanted = theme("frosted").and_then(|v| v.as_bool()) == Some(true)
-        && theme("frostBlur").and_then(|v| v.as_bool()) != Some(false)
-        && theme("backgroundOpacity").and_then(|v| v.as_f64()).is_none_or(|o| o > 0.0);
+    let blur_wanted = theme("blur").and_then(|v| v.as_bool()) == Some(true) && theme("backgroundOpacity").and_then(|v| v.as_f64()).is_none_or(|o| o > 0.0);
     let mut blurred = core.blurred.lock().unwrap();
     for o in cfg.overlays.iter().filter(|o| o.enabled && !apex_core::config::HIDDEN_KINDS.contains(&o.kind.as_str())) {
         let label = label_for(&o.id);
