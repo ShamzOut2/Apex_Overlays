@@ -129,6 +129,7 @@ impl Circuit {
                         last: 0,
                         start: start as f32 / SAMPLES as f32,
                         end: i as f32 / SAMPLES as f32,
+                        label: String::new(),
                     });
                 }
             }

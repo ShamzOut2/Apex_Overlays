@@ -2008,8 +2008,8 @@ mod tests {
         };
         e.laps.last = Some(crate::engine::laps::LastLap { lap_time: 100.0, valid: true, times: mine, session: Some(r(best, 99.0)), all_time: None });
         e.corners = vec![
-            crate::config::Corner { name: "Turn one".into(), number: 1, last: 0, start: 0.2, end: 0.25 },
-            crate::config::Corner { name: "".into(), number: 2, last: 3, start: 0.5, end: 0.55 },
+            crate::config::Corner { name: "Turn one".into(), number: 1, last: 0, start: 0.2, end: 0.25, ..Default::default() },
+            crate::config::Corner { name: "".into(), number: 2, last: 3, start: 0.5, end: 0.55, ..Default::default() },
         ];
         let c = corner_times(&e);
         assert_eq!(c.by, "corners");
@@ -2698,6 +2698,9 @@ pub struct CornerSeg {
     pub number: i32,
     pub last: i32,
     pub name: String,
+    /// The turn number as iRacing writes it when it has a letter ("10a-10b").
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub label: String,
 }
 
 /// Your last lap against a best lap, stretch by stretch.
@@ -2741,11 +2744,14 @@ pub fn corner_times(e: &Engine) -> CornerTimesOut {
     cs.sort_by(|a, b| a.start.total_cmp(&b.start));
     cs.dedup_by(|b, a| (b.start - a.start).abs() < 0.002);
     let (by, segs): (&'static str, Vec<(f32, CornerSeg)>) = if !cs.is_empty() {
-        ("corners", cs.into_iter().map(|c| (c.start, CornerSeg { number: c.number, last: c.last, name: c.name })).collect())
+        ("corners", cs.into_iter().map(|c| (c.start, CornerSeg { number: c.number, last: c.last, name: c.name, label: c.label })).collect())
     } else if e.info.sectors.len() > 1 {
-        ("sectors", e.info.sectors.iter().enumerate().map(|(i, &s)| (s, CornerSeg { number: 0, last: 0, name: format!("S{}", i + 1) })).collect())
+        (
+            "sectors",
+            e.info.sectors.iter().enumerate().map(|(i, &s)| (s, CornerSeg { number: 0, last: 0, name: format!("S{}", i + 1), label: String::new() })).collect(),
+        )
     } else {
-        ("lap", vec![(0.0, CornerSeg { number: 0, last: 0, name: "Lap".into() })])
+        ("lap", vec![(0.0, CornerSeg { number: 0, last: 0, name: "Lap".into(), label: String::new() })])
     };
     let starts: Vec<f32> = segs.iter().map(|s| s.0).collect();
     // Time from one start to the next on a lap (the last stretch runs over the line).
@@ -3110,6 +3116,8 @@ fn corner_at(e: &Engine, pct: f32) -> Option<String> {
     corners.iter().chain(turns.iter()).find(|c| inside(c)).map(|c| {
         if !c.name.is_empty() {
             c.name.clone()
+        } else if !c.label.is_empty() {
+            format!("T{}", c.label)
         } else if c.last > c.number {
             format!("T{}-{}", c.number, c.last)
         } else {

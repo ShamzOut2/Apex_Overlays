@@ -2851,7 +2851,8 @@ pub(crate) mod tests {
         assert!(out.turns.is_empty());
         // Your own list wins.
         let mut cfg = e.cfg.clone();
-        cfg.track_corners.insert(e.info.track_id.to_string(), vec![Corner { name: "Mine".into(), number: 1, last: 0, start: 0.1, end: 0.2 }]);
+        cfg.track_corners
+            .insert(e.info.track_id.to_string(), vec![Corner { name: "Mine".into(), number: 1, last: 0, start: 0.1, end: 0.2, ..Default::default() }]);
         e.set_config(cfg);
         assert_eq!((e.corners_source, e.corners[0].name.as_str()), ("custom", "Mine"));
     }

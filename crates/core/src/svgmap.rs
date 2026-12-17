@@ -564,20 +564,53 @@ fn at(line: &[P], cum: &[f64], s: f64) -> P {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 }
 
+/// A turn's number as a key that keeps its letter: 10 for "10", 10.1 for "10a", 10.2 for "10b"
+/// (some layouts letter the turns of a chicane: Road Atlanta's 10a and 10b, VIR's 4a and 4b).
+pub fn turn_key(n: u32, letter: Option<char>) -> f32 {
+    n as f32 + letter.map_or(0.0, |c| ((c.to_ascii_lowercase() as u8).saturating_sub(b'a') + 1).min(9) as f32 / 10.0)
+}
+
+/// The turn's number and letter from its key ("10a" for 10.1).
+pub fn turn_text(key: f32) -> String {
+    let n = key.floor();
+    let k = ((key - n) * 10.0).round() as u8;
+    if k == 0 {
+        format!("{}", n as u32)
+    } else {
+        format!("{}{}", n as u32, (b'a' + k - 1) as char)
+    }
+}
+
 /// Turn numbers and where they are drawn. Only labels that are just a number count ("7",
-/// "T7", "Turn 7"), not corner names with a number in them ("1º Curva di Lesmo"); a number
-/// drawn as separate digits side by side ("1" "1" for 11) is read as one.
-fn turn_numbers(texts: Vec<(String, P)>) -> Vec<(u32, P)> {
+/// "T7", "Turn 7", and with a letter "10a"), not corner names with a number in them ("1º
+/// Curva di Lesmo"); a number drawn as separate digits side by side ("1" "1" for 11) is read
+/// as one. Each as its key (see `turn_key`).
+fn turn_numbers(texts: Vec<(String, P)>) -> Vec<(f32, P)> {
+    let mut lettered: Vec<(f32, P)> = vec![];
     let mut nums: Vec<(String, P)> = texts
         .into_iter()
         .filter_map(|(t, p)| {
             let l = t.trim().to_ascii_lowercase();
             let d = l.strip_prefix("turn").or_else(|| l.strip_prefix('t')).unwrap_or(&l).trim();
+            // "10a": a number and one letter (kept with the numbers when it is one digit and
+            // a letter, which may continue a digit drawn just before it: "1" "1a" for 11a).
+            if let Some(last) = d.chars().last().filter(|c| ('a'..='i').contains(c)) {
+                let digits = &d[..d.len() - 1];
+                if !digits.is_empty() && digits.len() <= 3 && digits.chars().all(|c| c.is_ascii_digit()) {
+                    if digits.len() == 1 {
+                        return Some((d.to_string(), p));
+                    }
+                    if let Ok(n) = digits.parse::<u32>() {
+                        lettered.push((turn_key(n, Some(last)), p));
+                    }
+                    return None;
+                }
+            }
             (!d.is_empty() && d.len() <= 3 && d.chars().all(|c| c.is_ascii_digit())).then(|| (d.to_string(), p))
         })
         .collect();
     nums.sort_by(|a, b| a.1[0].total_cmp(&b.1[0]));
-    let mut out: Vec<(u32, P)> = vec![];
+    let mut out: Vec<(f32, P)> = lettered;
     let mut used = vec![false; nums.len()];
     for i in 0..nums.len() {
         if used[i] {
@@ -586,17 +619,22 @@ fn turn_numbers(texts: Vec<(String, P)>) -> Vec<(u32, P)> {
         used[i] = true;
         let (mut text, p) = nums[i].clone();
         let mut last = p;
-        // Single digits on the same baseline just to the right continue the number.
-        while text.len() < 3 {
-            let next = (0..nums.len())
-                .find(|&j| !used[j] && nums[j].0.len() == 1 && (nums[j].1[1] - last[1]).abs() < 6.0 && nums[j].1[0] > last[0] && nums[j].1[0] - last[0] < 30.0);
+        let lettered = |t: &str| t.chars().last().is_some_and(|c| c.is_ascii_alphabetic());
+        // Single digits on the same baseline just to the right continue the number (a digit
+        // and its letter end it: "1" "1a" is 11a).
+        while text.len() < 3 && !lettered(&text) {
+            let next = (0..nums.len()).find(|&j| {
+                let one = nums[j].0.len() == 1 || (nums[j].0.len() == 2 && lettered(&nums[j].0));
+                !used[j] && one && (nums[j].1[1] - last[1]).abs() < 6.0 && nums[j].1[0] > last[0] && nums[j].1[0] - last[0] < 30.0
+            });
             let Some(j) = next else { break };
             used[j] = true;
             text.push_str(&nums[j].0);
             last = nums[j].1;
         }
-        if let Ok(n) = text.parse() {
-            out.push((n, p));
+        let (digits, letter) = if lettered(&text) { (&text[..text.len() - 1], text.chars().last()) } else { (text.as_str(), None) };
+        if let Ok(n) = digits.parse::<u32>() {
+            out.push((turn_key(n, letter), p));
         }
     }
     out
@@ -650,17 +688,142 @@ fn finish_map(track_id: i64, name: &str, pts: &[[f64; 2]], pit_road: Option<&str
     }
 }
 
-/// Each turn number once, with its lap fraction (`at` places a label on the lap), by number.
-/// A number drawn twice keeps its first place.
-fn lap_turns(labels: &[(u32, P)], at: impl Fn(P) -> f64) -> Vec<[f32; 2]> {
-    let mut out: Vec<[f32; 2]> = vec![];
+/// Each turn number once, with its lap fraction, by number. A number drawn twice keeps its
+/// first place.
+///
+/// Where a label goes on the lap: the stretch of track it is drawn beside. A label drawn between
+/// two stretches (beside a hairpin, between the straights either side of it) can be nearer the
+/// wrong one, so every stretch about as near is a candidate (`places`: lap fractions with how
+/// far the label is from each), and the turns take the places that keep their numbers in order
+/// round the lap, as iRacing numbers them; the nearest place where the order allows. A label
+/// that fits no order (a joker lap's, a stray) keeps its nearest place.
+fn lap_turns(labels: &[(f32, P)], places: impl Fn(P) -> Vec<(f64, f64)>) -> Vec<[f32; 2]> {
+    let mut uniq: Vec<(f32, P)> = vec![];
     for (n, p) in labels {
-        if *n > 0 && !out.iter().any(|t| t[0] as u32 == *n) {
-            out.push([*n as f32, (at(*p).rem_euclid(1.0)) as f32]);
+        if *n >= 1.0 && !uniq.iter().any(|t| (t.0 - n).abs() < 0.01) {
+            uniq.push((*n, *p));
         }
     }
-    out.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    uniq.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let cands: Vec<Vec<(f64, f64)>> = uniq.iter().map(|(_, p)| places(*p)).collect();
+    let chosen = in_order(&cands);
+    uniq.iter().zip(chosen).map(|((n, _), f)| [*n, f.rem_euclid(1.0) as f32]).collect()
+}
+
+/// A turn and one of its places (indexes).
+type Place = (usize, usize);
+/// Turns in order and their cost.
+type Score = (usize, f64);
+/// An in-order run ending at a place: turns in it, its cost, and the place before.
+type Run = (usize, f64, Option<Place>);
+
+/// For turns in number order, each with its candidate places (lap fraction, distance; the
+/// nearest first): one place each, as many as possible in order round the lap (counted from
+/// the first turn's place, so the numbers may start before the line), the nearest places where
+/// that allows. The rest take their nearest.
+fn in_order(cands: &[Vec<(f64, f64)>]) -> Vec<f64> {
+    let n = cands.len();
+    let nearest: Vec<f64> = cands.iter().map(|c| c.first().map_or(0.0, |x| x.0)).collect();
+    if n < 2 {
+        return nearest;
+    }
+    // How much worse than its nearest place each candidate is (1 = the nearest).
+    let cost = |i: usize, j: usize| {
+        let d0 = cands[i][0].1.max(1e-6);
+        cands[i][j].1 / d0
+    };
+    // (turns in order, -total cost) and the path, best first.
+    let mut best: Option<(Score, Vec<Place>)> = None;
+    // Counted from each place the first turn may have (and from the line, in case turn 1's own
+    // label is the stray one).
+    let mut anchors: Vec<f64> = cands[0].iter().map(|c| c.0).collect();
+    anchors.push(0.0);
+    for anchor in anchors {
+        let rel = |f: f64| (f - anchor + 1e-9).rem_euclid(1.0);
+        // dp[i][j]: best (count, cost) of an in-order run ending with turn i at place j.
+        let mut dp: Vec<Vec<Option<Run>>> = cands.iter().map(|c| vec![None; c.len()]).collect();
+        for i in 0..n {
+            for j in 0..cands[i].len() {
+                let here = rel(cands[i][j].0);
+                let mut b: Run = (1, cost(i, j), None);
+                for (pi, row) in dp.iter().enumerate().take(i) {
+                    for (pj, cell) in row.iter().enumerate() {
+                        let Some((cnt, c, _)) = *cell else { continue };
+                        if rel(cands[pi][pj].0) < here {
+                            let cand = (cnt + 1, c + cost(i, j), Some((pi, pj)));
+                            if cand.0 > b.0 || (cand.0 == b.0 && cand.1 < b.1) {
+                                b = cand;
+                            }
+                        }
+                    }
+                }
+                dp[i][j] = Some(b);
+            }
+        }
+        for i in 0..n {
+            for j in 0..cands[i].len() {
+                let Some((cnt, c, _)) = dp[i][j] else { continue };
+                // Turns left out of the run cost a lot (they keep their nearest place).
+                let score = (cnt, -(c + (n - cnt) as f64 * 5.0));
+                if best.as_ref().is_none_or(|(s, _)| score.0 > s.0 || (score.0 == s.0 && score.1 > s.1)) {
+                    let mut path = vec![(i, j)];
+                    let mut at = dp[i][j].and_then(|x| x.2);
+                    while let Some((pi, pj)) = at {
+                        path.push((pi, pj));
+                        at = dp[pi][pj].and_then(|x| x.2);
+                    }
+                    best = Some((score, path));
+                }
+            }
+        }
+    }
+    let mut out = nearest;
+    if let Some((_, path)) = best {
+        for (i, j) in path {
+            out[i] = cands[i][j].0;
+        }
+    }
     out
+}
+
+/// The stretches of the line a label may belong to: the nearest, and others nearly as near
+/// (within half as far again, or a little way more), as (arc position, distance), nearest first.
+fn label_places(line: &[P], cum: &[f64], p: P) -> Vec<(f64, f64)> {
+    let total = *cum.last().unwrap_or(&1.0);
+    let d: Vec<(f64, f64)> = line
+        .windows(2)
+        .enumerate()
+        .map(|(k, w)| {
+            let (a, b) = (w[0], w[1]);
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let l2 = dx * dx + dy * dy;
+            let t = if l2 > 0.0 { (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+            let q = [a[0] + dx * t, a[1] + dy * t];
+            ((p[0] - q[0]).hypot(p[1] - q[1]), cum[k] + t * l2.sqrt())
+        })
+        .collect();
+    let Some(min) = d.iter().map(|x| x.0).min_by(f64::total_cmp) else { return vec![] };
+    // Within two and a half times as far, or a little way more; and further (up to 4% of the
+    // lap's length away), costing more, should the order need it.
+    let limit = (min * 2.5).max(min + total * 0.01).max((min * 6.0).min(total * 0.04));
+    let m = d.len();
+    // The nearest point of each stretch: a local minimum of the distance along the line.
+    let mut out: Vec<(f64, f64)> = vec![];
+    for k in 0..m {
+        let (prev, next) = (d[(k + m - 1) % m].0, d[(k + 1) % m].0);
+        if d[k].0 <= limit && d[k].0 <= prev && d[k].0 <= next {
+            // The same stretch seen twice (a flat bottom): keep one.
+            if !out.iter().any(|o| (o.1 - d[k].1).abs().min(total - (o.1 - d[k].1).abs()) < total * 0.01) {
+                out.push((d[k].0, d[k].1));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out.truncate(6);
+    if out.is_empty() {
+        out.push(d.iter().copied().min_by(|a, b| a.0.total_cmp(&b.0)).unwrap());
+    }
+    out.into_iter().map(|(dist, s)| (s, dist)).collect()
 }
 
 pub fn build(
@@ -718,22 +881,19 @@ pub fn build(
             })
             .collect();
         let labels = turns.map(|t| turn_numbers(parse(t).texts)).unwrap_or_default();
-        let lap = lap_turns(&labels, |p| {
-            let s = project(&line, &cum, p);
-            (if from_end { total - s } else { s }) / total
-        });
+        let lap = lap_turns(&labels, |p| label_places(&line, &cum, p).into_iter().map(|(s, d)| ((if from_end { total - s } else { s }) / total, d)).collect());
         return Some(finish_map(track_id, name, &pts, pit_road, lap));
     }
     let (s0, arrow) = sf.unwrap_or((0.0, None));
     // Turn labels: the lowest number is turn 1.
     let mut labels = turns.map(|t| turn_numbers(parse(t).texts)).unwrap_or_default();
-    labels.sort_by_key(|l| l.0);
+    labels.sort_by(|a, b| a.0.total_cmp(&b.0));
     let ahead = |p: P| (project(&line, &cum, p) - s0).rem_euclid(total) / total;
     // The turn numbers: each turn and the next vote on which way the numbers run round the
     // line (a stray or doubled label is outvoted).
     let (mut votes_for, mut votes_against) = (0u32, 0u32);
     for w in labels.windows(2) {
-        if w[1].0 == w[0].0 + 1 {
+        if w[1].0.fract() == 0.0 && w[0].0.fract() == 0.0 && w[1].0 == w[0].0 + 1.0 {
             let step = (ahead(w[1].1) - ahead(w[0].1)).rem_euclid(1.0);
             if step < 0.5 {
                 votes_for += 1;
@@ -743,7 +903,7 @@ pub fn build(
         }
     }
     let one = |n: u32| {
-        let mut it = labels.iter().filter(|l| l.0 == n);
+        let mut it = labels.iter().filter(|l| l.0 == n as f32);
         match (it.next(), it.next()) {
             (Some(l), None) => Some(l.1),
             _ => None,
@@ -774,7 +934,15 @@ pub fn build(
             [p[0], -p[1]]
         })
         .collect();
-    let lap = lap_turns(&labels, |p| if forward { ahead(p) } else { 1.0 - ahead(p) });
+    let lap = lap_turns(&labels, |p| {
+        label_places(&line, &cum, p)
+            .into_iter()
+            .map(|(s, d)| {
+                let a = (s - s0).rem_euclid(total) / total;
+                (if forward { a } else { (1.0 - a).rem_euclid(1.0) }, d)
+            })
+            .collect()
+    });
     Some(finish_map(track_id, name, &pts, pit_road, lap))
 }
 
@@ -813,14 +981,20 @@ fn unpack_points(b64: &str) -> Option<Vec<[f32; 2]>> {
     Some((0..bytes.len() / 4).map(|i| [v(i * 4), v(i * 4 + 2)]).collect())
 }
 
+/// Bumped when the turn numbers come out differently (version 3: labels placed in number
+/// order round the lap, and lettered turns): official maps cached before are built again.
+const TURNS_BUILD: u32 = 3;
+
 /// The outline built into the app for a track, if it has one.
 pub fn bundled_outline(outlines: &serde_json::Value, track_id: i64, name: &str) -> Option<TrackMap> {
     let t = outlines.get("tracks")?.get(track_id.to_string())?;
     let points = unpack_points(t.get("p")?.as_str()?).filter(|p| p.len() == BINS)?;
     let pit = t.get("pit").and_then(|p| p.as_str()).and_then(unpack_points).unwrap_or_default();
-    // Turn numbers as (number, lap fraction) pairs.
+    // Turn numbers as (number, lap fraction) pairs; from format 3 the number is ten times the
+    // turn's key, so a lettered turn keeps its letter (101 for 10a).
+    let scale = if outlines.get("version").and_then(|v| v.as_u64()).unwrap_or(2) >= 3 { 10.0 } else { 1.0 };
     let turns = t.get("t").and_then(|p| p.as_str()).and_then(unpack_points).unwrap_or_default();
-    let turns = turns.iter().map(|[n, f]| [(n * 65535.0).round(), *f]).collect();
+    let turns = turns.iter().map(|[n, f]| [(n * 65535.0).round() / scale, *f]).collect();
     Some(TrackMap { track_id, name: name.to_string(), points, source: "iracing".into(), version: MAP_VERSION, pit: pit.as_chunks::<2>().0.to_vec(), turns })
 }
 
@@ -1115,7 +1289,9 @@ pub fn spawn(
             if done == Some(id) {
                 continue;
             }
-            let cache = dir.join(format!("{id}.json"));
+            // Named for the version of the turn numbering it was built with, so maps built by
+            // an older version are built again (`TURNS_BUILD`).
+            let cache = dir.join(format!("{id}.t{TURNS_BUILD}.json"));
             if let Some(m) = read(&cache).and_then(|v| serde_json::from_value::<TrackMap>(v).ok()) {
                 hub.command(Command::SetOfficialMap(m));
                 done = Some(id);
@@ -1451,10 +1627,30 @@ mod tests {
     fn turn_numbers_only_count_numbers() {
         let t = |s: &str, x: f64| (s.to_string(), [x, 10.0]);
         let mut n = turn_numbers(vec![t("1º Curva", 0.0), t("2", 40.0), t("T3", 80.0), t("Turn 4", 120.0), t("1", 200.0), t("1", 220.0), t("Lesmo", 300.0)]);
-        n.sort_by_key(|l| l.0);
+        n.sort_by(|a, b| a.0.total_cmp(&b.0));
         // "1º Curva" is a name; "1" "1" side by side is 11.
-        assert_eq!(n.iter().map(|l| l.0).collect::<Vec<_>>(), vec![2, 3, 4, 11]);
+        assert_eq!(n.iter().map(|l| l.0).collect::<Vec<_>>(), vec![2.0, 3.0, 4.0, 11.0]);
         assert_eq!(n[3].1, [200.0, 10.0]);
+        // Lettered turns keep their letter (Road Atlanta's 10a and 10b).
+        let mut n = turn_numbers(vec![t("9", 0.0), t("10a", 40.0), t("10b", 80.0), t("T11", 120.0)]);
+        n.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert_eq!(n.iter().map(|l| turn_text(l.0)).collect::<Vec<_>>(), vec!["9", "10a", "10b", "11"]);
+    }
+
+    #[test]
+    fn turns_take_their_places_in_number_order() {
+        // Turn 3 drawn between two stretches, nearer the wrong one (the lap's end): it goes to
+        // the stretch between turns 2 and 4.
+        let cands = vec![vec![(0.10, 5.0)], vec![(0.20, 5.0)], vec![(0.95, 10.0), (0.28, 12.0)], vec![(0.40, 5.0)], vec![(0.60, 5.0)]];
+        let f = in_order(&cands);
+        assert!((f[2] - 0.28).abs() < 1e-9, "{f:?}");
+        // In order already: each its nearest place.
+        let ok = vec![vec![(0.1, 5.0), (0.5, 6.0)], vec![(0.3, 5.0)], vec![(0.6, 5.0)]];
+        assert_eq!(in_order(&ok), vec![0.1, 0.3, 0.6]);
+        // Turn numbers starting before the line (turn 1 at 0.9): no change.
+        let wrap = vec![vec![(0.9, 5.0)], vec![(0.05, 5.0)], vec![(0.3, 5.0)]];
+        assert_eq!(in_order(&wrap), vec![0.9, 0.05, 0.3]);
+        assert_eq!(turn_text(turn_key(10, Some('b'))), "10b");
     }
 
     #[test]

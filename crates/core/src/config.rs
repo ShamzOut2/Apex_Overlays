@@ -758,6 +758,10 @@ pub struct Corner {
     /// The last turn number of a corner made of several (Spa's Bus Stop is 18 to 19), else 0.
     #[serde(skip_serializing_if = "is_zero")]
     pub last: i32,
+    /// The turn number as iRacing's map writes it when it has a letter ("10a", "10a-10b");
+    /// empty when the numbers say it all.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
     /// Lap fractions (0..1).
     pub start: f32,
     pub end: f32,

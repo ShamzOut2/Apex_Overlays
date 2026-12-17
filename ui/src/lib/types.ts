@@ -434,6 +434,8 @@ export interface Corner {
   number: number;
   /** The last turn of a corner made of several (Bus Stop, T18-19). */
   last?: number;
+  /** The turn number as iRacing's map writes it when it has a letter ("10a", "10a-10b"). */
+  label?: string;
   start: number;
   end: number;
 }
@@ -1182,7 +1184,7 @@ export interface CornerTimes {
   lapTime: number | null;
   valid: boolean;
   by: 'corners' | 'sectors' | 'lap' | '';
-  segments: { number: number; last: number; name: string }[];
+  segments: { number: number; last: number; name: string; label?: string }[];
   vs: { source: 'session' | 'allTime' | 'garage61'; lapTime: number; delta: number; deltas: number[] }[];
   /** The Garage 61 reference lap per segment: its lowest speed (m/s) and gear there. */
   reference?: { minSpeed: number | null; gear: number | null }[];
