@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 2.0.4
 
 ### Fixes
 - Driver and team names with accents (č, ř, š, ő, á, é, ñ…) show correctly in Standings, Relative and everywhere else: iRacing's session info is now read as UTF-8, which is what it sends, with Windows-1252 kept for older files
