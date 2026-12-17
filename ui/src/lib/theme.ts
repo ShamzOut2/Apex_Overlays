@@ -184,8 +184,18 @@ function fitFont(el: HTMLElement, id: string, family: string, stretch: string) {
 /** CSS font family and width for the overlays. */
 export function overlayFont(t: Values): { family: string; stretch: string } {
   const f = FONTS.find((x) => x.id === t.font);
-  if (f) return { family: f.family, stretch: f.stretch ?? 'normal' };
-  return { family: (t.fontFamily as string) || STANDARD_FONT, stretch: 'normal' };
+  if (f) return { family: withCjk(f.family), stretch: f.stretch ?? 'normal' };
+  return { family: withCjk((t.fontFamily as string) || STANDARD_FONT), stretch: 'normal' };
+}
+
+/** Windows' Japanese, Chinese and Korean fonts, for names the chosen font has no letters for. */
+const CJK = "'Yu Gothic UI', 'Meiryo UI', 'Microsoft YaHei UI', 'Microsoft JhengHei UI', 'Malgun Gothic'";
+
+function withCjk(family: string): string {
+  // Before the generic families at the end, so they're tried ahead of the browser's own pick.
+  const tail = family.match(/(,\s*(system-ui|sans-serif|serif|monospace))+\s*$/);
+  if (!tail) return `${family}, ${CJK}, sans-serif`;
+  return `${family.slice(0, tail.index)}, ${CJK}${tail[0]}`;
 }
 
 /** A built-in theme. `sponsored`: a team or league we sponsor (listed under "Sponsored by Us"), with its

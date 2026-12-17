@@ -55,13 +55,15 @@ export function name(full: string, style: string): string {
   if (parts.length < 2) return full;
   const first = parts[0];
   const last = parts[parts.length - 1];
+  // First letter as a whole character (not half of one), whatever the script.
+  const initial = Array.from(first)[0];
   switch (style) {
     case 'last':
       return last;
     case 'initialLast':
-      return `${first[0]}. ${last}`;
+      return `${initial}. ${last}`;
     case 'lastUpper':
-      return `${first[0]}. ${last.toUpperCase()}`;
+      return `${initial}. ${last.toUpperCase()}`;
     case 'first':
       return first;
     default:

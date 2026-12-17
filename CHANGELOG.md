@@ -8,6 +8,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ### Fixes
 - Driver and team names with accents (č, ř, š, ő, á, é, ñ…) show correctly in Standings, Relative and everywhere else: iRacing's session info is now read as UTF-8, which is what it sends, with Windows-1252 kept for older files
+- Japanese, Chinese and Korean names use Windows' own fonts for those scripts (Yu Gothic, Microsoft YaHei, Malgun Gothic) whatever overlay font is chosen, instead of whichever fallback the system picks
 
 ## 2.0.3
 
