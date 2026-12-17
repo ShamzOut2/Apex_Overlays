@@ -256,9 +256,30 @@ impl<'a> Row<'a> {
     }
 }
 
-/// Decode the Latin-1, NUL-terminated session info string.
+/// Decode the NUL-terminated session info string.
+///
+/// Current iRacing builds write UTF-8 (driver names like "Dvořák" carry
+/// letters Latin-1 doesn't have); older builds and some replays write
+/// Windows-1252. Valid UTF-8 is taken as is, anything else as Windows-1252.
 pub fn decode_session_info(b: &[u8]) -> String {
-    cstr(b)
+    let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
+    let b = &b[..end];
+    match std::str::from_utf8(b) {
+        Ok(s) => s.to_string(),
+        Err(_) => b.iter().map(|&c| cp1252(c)).collect(),
+    }
+}
+
+/// One Windows-1252 byte as a character (0x80-0x9F differ from Latin-1).
+fn cp1252(c: u8) -> char {
+    const HIGH: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8D}', 'Ž', '\u{8F}',
+        '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9D}', 'ž', 'Ÿ',
+    ];
+    match c {
+        0x80..=0x9F => HIGH[(c - 0x80) as usize],
+        _ => c as char,
+    }
 }
 
 #[cfg(test)]
@@ -296,6 +317,16 @@ mod tests {
             fill(name, &mut b[s..e]);
         }
         b
+    }
+
+    #[test]
+    fn session_info_names_keep_their_accents() {
+        // UTF-8, as current iRacing writes it.
+        let utf8 = "UserName: Tomáš Dvořák\nTeamName: Peña Müller\0junk".as_bytes();
+        assert_eq!(decode_session_info(utf8), "UserName: Tomáš Dvořák\nTeamName: Peña Müller");
+        // Windows-1252, as older builds write it.
+        let cp = b"UserName: Pe\xf1a M\xfcller \x8aime \x9e\0";
+        assert_eq!(decode_session_info(cp), "UserName: Peña Müller Šime ž");
     }
 
     #[test]
