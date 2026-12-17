@@ -304,6 +304,30 @@ export const trackmap: OverlayDef = {
           let line: Pt[] = sums.filter((x) => x[2] > 0).map((x) => [x[0] / x[2], x[1] / x[2]]);
           // The real ends kept, and the line smoothed between them.
           line = [laneEnds.entry, ...line.slice(1, -1), laneEnds.exit];
+          // iRacing's drawing of the lane stops a little short of the track: carried on into
+          // the track at a shallow angle (the merge a little before the entry and after the
+          // exit, as a lane blends in), so it is clear where it leaves and rejoins.
+          const ringLen = ring.reduce((sum, p, k) => sum + Math.hypot(p[0] - ring[(k + 1) % SAMPLES][0], p[1] - ring[(k + 1) % SAMPLES][1]), 0);
+          const merge = (end: Pt, pct: number, dir: number): [Pt, number] | null => {
+            const t = locate(pct, 0, 1);
+            const gap = Math.hypot(end[0] - t[0], end[1] - t[1]);
+            if (gap < tw * 0.6) return null;
+            const at = (pct + (dir * Math.min(gap * 2.5, ringLen * 0.03)) / Math.max(1, ringLen) + 1) % 1;
+            return [locate(at, 0, 1), at];
+          };
+          const inAt = merge(laneEnds.entry, laneEnds.entryPct, -1);
+          const outAt = merge(laneEnds.exit, laneEnds.exitPct, 1);
+          // The lane's own side of each end (for the labels), before it joins the track.
+          laneEnds.entrySide = laneEnds.entry;
+          laneEnds.exitSide = laneEnds.exit;
+          if (inAt) {
+            line.unshift(inAt[0]);
+            [laneEnds.entry, laneEnds.entryPct] = inAt;
+          }
+          if (outAt) {
+            line.push(outAt[0]);
+            [laneEnds.exit, laneEnds.exitPct] = outAt;
+          }
           const smooth = line.map((p, k) => (k === 0 || k === line.length - 1 ? p : ([(line[k - 1][0] + 2 * p[0] + line[k + 1][0]) / 4, (line[k - 1][1] + 2 * p[1] + line[k + 1][1]) / 4] as Pt)));
           const pit = new Path2D();
           pit.moveTo(smooth[0][0], smooth[0][1]);
@@ -377,7 +401,7 @@ export const trackmap: OverlayDef = {
     };
 
     /** The pit lane's ends on the official map, when it has one (set as the track is drawn). */
-    let laneEnds: { entry: Pt; exit: Pt; entryPct: number; exitPct: number } | null = null;
+    let laneEnds: { entry: Pt; exit: Pt; entryPct: number; exitPct: number; entrySide?: Pt; exitSide?: Pt } | null = null;
 
     /** Sector lines and start/finish, drawn after the sector colours so they stay on top. */
     const drawTicks = (b: CanvasRenderingContext2D, nl: number) => {
@@ -396,8 +420,10 @@ export const trackmap: OverlayDef = {
           tick(b, pct, s.pitColor as string, across, 2, nl);
           // Beyond the end of the official pit lane (clear of the lane and the track), else
           // on the inside of the track.
-          const end = mode === 'full' && laneEnds ? (label === 'PIT IN' ? laneEnds.entry : laneEnds.exit) : null;
-          if (end) laneLabel(b, end, pct, label);
+          // Its own place when learned from the cars; else where the official lane meets the track.
+          const learned = label === 'PIT IN' ? map?.pitEntry != null : map?.pitExit != null;
+          const side = mode === 'full' && laneEnds && !learned ? (label === 'PIT IN' ? laneEnds.entrySide : laneEnds.exitSide) : null;
+          if (side) laneLabel(b, side, pct, label);
           else if (mode !== 'flat') pitLabel(b, pct, label, across, nl);
         }
       }
