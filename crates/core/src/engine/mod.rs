@@ -2839,6 +2839,7 @@ pub(crate) mod tests {
             source: "iracing".into(),
             version: 2,
             pit: vec![],
+            merge: vec![],
             turns,
         };
         e.set_official_map(map);

@@ -399,6 +399,8 @@ export interface TrackMap {
   points: [number, number][] | null;
   /** The pit lane as dashes (each from one end to the other), official maps only. */
   pit?: [[number, number], [number, number]][];
+  /** The road on from the pit exit to the blue line, as dashes like `pit`. */
+  merge?: [[number, number], [number, number]][];
   source: string | null;
   recording: boolean;
   /** Being built from the cars on track (Le Mans Ultimate) rather than recorded from your lap. */

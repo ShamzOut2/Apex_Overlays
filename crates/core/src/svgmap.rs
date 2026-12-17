@@ -644,12 +644,14 @@ fn turn_numbers(texts: Vec<(String, P)>) -> Vec<(f32, P)> {
 /// most reliable way to tell the direction of travel.
 /// The pit lane from the pit road layer: each dash of it as its two ends, in the outline's
 /// unit box. Merge lines and rallycross joker laps are left out.
-fn pit_lane(svg: &str, frame: &Frame) -> Vec<[[f32; 2]; 2]> {
+fn pit_lane(svg: &str, frame: &Frame, merge: bool) -> Vec<[[f32; 2]; 2]> {
     let s = parse(svg);
     let grouped = s.groups.iter().any(|g| g.contains("pit"));
     let mut out = vec![];
     for (shape, g) in s.shapes.iter().zip(&s.groups) {
-        if shape.len() < 2 || g.contains("merge") || g.contains("joker") || (grouped && !g.contains("pit")) {
+        // The pit road, or (`merge`) the road on from its exit to the blue line.
+        let wanted = if merge { g.contains("merge") } else { !g.contains("merge") && !(grouped && !g.contains("pit")) };
+        if shape.len() < 2 || g.contains("joker") || !wanted {
             continue;
         }
         // A dash is a thin capsule: its two ends are its two points furthest apart.
@@ -683,7 +685,8 @@ fn finish_map(track_id: i64, name: &str, pts: &[[f64; 2]], pit_road: Option<&str
         points: pts.iter().map(|p| frame.apply(*p)).collect(),
         source: "iracing".into(),
         version: MAP_VERSION,
-        pit: pit_road.map(|p| pit_lane(p, &frame)).unwrap_or_default(),
+        pit: pit_road.map(|p| pit_lane(p, &frame, false)).unwrap_or_default(),
+        merge: pit_road.map(|p| pit_lane(p, &frame, true)).unwrap_or_default(),
         turns,
     }
 }
@@ -981,21 +984,32 @@ fn unpack_points(b64: &str) -> Option<Vec<[f32; 2]>> {
     Some((0..bytes.len() / 4).map(|i| [v(i * 4), v(i * 4 + 2)]).collect())
 }
 
-/// Bumped when the turn numbers come out differently (version 3: labels placed in number
-/// order round the lap, and lettered turns): official maps cached before are built again.
-const TURNS_BUILD: u32 = 3;
+/// Bumped when official maps come out differently (version 3: turn labels placed in number
+/// order round the lap, and lettered turns; 4: the pit exit's merge road): official maps
+/// cached before are built again.
+const TURNS_BUILD: u32 = 4;
 
 /// The outline built into the app for a track, if it has one.
 pub fn bundled_outline(outlines: &serde_json::Value, track_id: i64, name: &str) -> Option<TrackMap> {
     let t = outlines.get("tracks")?.get(track_id.to_string())?;
     let points = unpack_points(t.get("p")?.as_str()?).filter(|p| p.len() == BINS)?;
     let pit = t.get("pit").and_then(|p| p.as_str()).and_then(unpack_points).unwrap_or_default();
+    let merge = t.get("mg").and_then(|p| p.as_str()).and_then(unpack_points).unwrap_or_default();
     // Turn numbers as (number, lap fraction) pairs; from format 3 the number is ten times the
     // turn's key, so a lettered turn keeps its letter (101 for 10a).
     let scale = if outlines.get("version").and_then(|v| v.as_u64()).unwrap_or(2) >= 3 { 10.0 } else { 1.0 };
     let turns = t.get("t").and_then(|p| p.as_str()).and_then(unpack_points).unwrap_or_default();
     let turns = turns.iter().map(|[n, f]| [(n * 65535.0).round() / scale, *f]).collect();
-    Some(TrackMap { track_id, name: name.to_string(), points, source: "iracing".into(), version: MAP_VERSION, pit: pit.as_chunks::<2>().0.to_vec(), turns })
+    Some(TrackMap {
+        track_id,
+        name: name.to_string(),
+        points,
+        source: "iracing".into(),
+        version: MAP_VERSION,
+        pit: pit.as_chunks::<2>().0.to_vec(),
+        merge: merge.as_chunks::<2>().0.to_vec(),
+        turns,
+    })
 }
 
 /// Where iRacing keeps its track maps (public files, no login).

@@ -147,6 +147,7 @@ impl Circuit {
             source: "mock".into(),
             version: crate::engine::trackmap::MAP_VERSION,
             pit: vec![],
+            merge: vec![],
             turns: vec![],
         }
     }

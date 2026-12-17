@@ -93,6 +93,7 @@ export const trackmap: OverlayDef = {
       help: 'Of the track’s width',
     },
     { key: 'pitRoadOutline', when: (v) => v.showPitRoad !== false, label: 'Pit lane edge (the track’s outline colour)', type: 'bool', default: true, group: 'Track', since: '2.0.3' },
+    { key: 'blueLineColor', when: (v) => v.showPitRoad !== false && v.showPitLane !== false, label: 'Pit exit blue line', type: 'color', default: '#2f8cff', group: 'Track', since: '2.0.3', help: 'Across the lane where the road on from the pit exit ends and you are back on the circuit (where iRacing’s map shows it)' },
     { key: 'showPitLane', label: 'Pit entry and exit', type: 'bool', default: true, group: 'Track', help: 'Marks where the pit lane leaves and rejoins the track: from the ends of iRacing’s pit lane on its map, or learned from the cars driving in and out' },
     { key: 'pitColor', when: (v) => v.showPitLane !== false, label: 'Pit entry/exit colour', type: 'color', default: '#4da3ff', group: 'Track' },
     { key: 'dotSize', label: 'Car size', type: 'number', default: 7, min: 2, max: 30, unit: 'px', group: 'Cars' },
@@ -274,6 +275,7 @@ export const trackmap: OverlayDef = {
             }
           }
         laneEnds = null;
+        bluePct = null;
         const pw = Math.max(2 * dpr(), (tw * ((s.pitRoadWidth as number) ?? 65)) / 100);
         if (pair) {
           const [fa, fz] = [frac(pair[0]), frac(pair[1])];
@@ -304,30 +306,70 @@ export const trackmap: OverlayDef = {
           let line: Pt[] = sums.filter((x) => x[2] > 0).map((x) => [x[0] / x[2], x[1] / x[2]]);
           // The real ends kept, and the line smoothed between them.
           line = [laneEnds.entry, ...line.slice(1, -1), laneEnds.exit];
-          // iRacing's drawing of the lane stops a little short of the track: carried on into
-          // the track at a shallow angle (the merge a little before the entry and after the
-          // exit, as a lane blends in), so it is clear where it leaves and rejoins.
+          laneEnds.entrySide = laneEnds.entry;
+          laneEnds.exitSide = laneEnds.exit;
+          // The road on from the pit exit to the blue line (iRacing's merge line; some tracks
+          // also have one before the entry): its dashes, in order along the track from the lane's
+          // end they are by, averaged into a line as the lane is.
+          const mergeDashes = (map.merge ?? []).map(([a, z]) => [transform(a, w, hh), transform(z, w, hh)] as [Pt, Pt]);
+          const road = (nearExit: boolean): { pts: Pt[]; endPct: number | null } => {
+            const ref = nearExit ? laneEnds!.exit : laneEnds!.entry;
+            const other = nearExit ? laneEnds!.entry : laneEnds!.exit;
+            const refPct = nearExit ? laneEnds!.exitPct : laneEnds!.entryPct;
+            const pts: [number, Pt][] = [];
+            for (const [p, q] of mergeDashes) {
+              for (const pt of [p, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] as Pt, q]) {
+                if (Math.hypot(pt[0] - ref[0], pt[1] - ref[1]) > Math.hypot(pt[0] - other[0], pt[1] - other[1])) continue;
+                const r = nearExit ? (frac(pt) - refPct + 1) % 1 : (refPct - frac(pt) + 1) % 1;
+                if (r < 0.25) pts.push([r, pt]);
+              }
+            }
+            if (!pts.length) return { pts: [], endPct: null };
+            pts.sort((x, y) => x[0] - y[0]);
+            // The furthest point is the blue line, drawn by iRacing as a bar across the track:
+            // the road runs beside the track up to it, and the bar's own ends are not road.
+            const rEnd = pts[pts.length - 1][0];
+            const roadPts = pts.filter((x) => x[0] < rEnd - 0.004);
+            const endPct = (refPct + (nearExit ? rEnd : -rEnd) + 1) % 1;
+            if (!roadPts.length) return { pts: [], endPct };
+            const top = roadPts[roadPts.length - 1][0];
+            const n = Math.max(3, Math.min(60, Math.round(top * 900)));
+            const sums: [number, number, number][] = Array.from({ length: n }, () => [0, 0, 0]);
+            for (const [r, pt] of roadPts) {
+              const k = Math.min(n - 1, Math.floor((r / Math.max(1e-6, top)) * n));
+              sums[k][0] += pt[0];
+              sums[k][1] += pt[1];
+              sums[k][2] += 1;
+            }
+            return { pts: sums.filter((x) => x[2] > 0).map((x) => [x[0] / x[2], x[1] / x[2]] as Pt), endPct };
+          };
+          const afterExit = road(true);
+          const beforeEntry = road(false);
+          line = [...beforeEntry.pts.reverse(), ...line, ...afterExit.pts];
+          // Where the car is back on the circuit (the blue line), for the mark across the track.
+          bluePct = afterExit.endPct;
+          // iRacing's drawing stops a little short of the track: carried on into the track at a
+          // shallow angle, as a lane blends in; with a merge road, up to its blue line.
           const ringLen = ring.reduce((sum, p, k) => sum + Math.hypot(p[0] - ring[(k + 1) % SAMPLES][0], p[1] - ring[(k + 1) % SAMPLES][1]), 0);
-          const merge = (end: Pt, pct: number, dir: number): [Pt, number] | null => {
+          const join = (end: Pt, dir: number): Pt | null => {
+            const pct = frac(end);
             const t = locate(pct, 0, 1);
             const gap = Math.hypot(end[0] - t[0], end[1] - t[1]);
             if (gap < tw * 0.6) return null;
-            const at = (pct + (dir * Math.min(gap * 2.5, ringLen * 0.03)) / Math.max(1, ringLen) + 1) % 1;
-            return [locate(at, 0, 1), at];
+            return locate((pct + (dir * Math.min(gap * 2.5, ringLen * 0.03)) / Math.max(1, ringLen) + 1) % 1, 0, 1);
           };
-          const inAt = merge(laneEnds.entry, laneEnds.entryPct, -1);
-          const outAt = merge(laneEnds.exit, laneEnds.exitPct, 1);
-          // The lane's own side of each end (for the labels), before it joins the track.
-          laneEnds.entrySide = laneEnds.entry;
-          laneEnds.exitSide = laneEnds.exit;
-          if (inAt) {
-            line.unshift(inAt[0]);
-            [laneEnds.entry, laneEnds.entryPct] = inAt;
-          }
-          if (outAt) {
-            line.push(outAt[0]);
-            [laneEnds.exit, laneEnds.exitPct] = outAt;
-          }
+          const toTrack = (end: Pt, pct: number | null, dir: number): Pt | null => {
+            if (pct == null) return join(end, dir);
+            // Beside the track up to the blue line, joining it there.
+            const at = frac(end);
+            const ahead = dir > 0 ? (pct - at + 1) % 1 : (at - pct + 1) % 1;
+            if (ahead > 0.25) return join(end, dir);
+            return locate(pct, 0, 1);
+          };
+          const inAt = toTrack(line[0], beforeEntry.endPct, -1);
+          const outAt = toTrack(line[line.length - 1], afterExit.endPct, 1);
+          if (inAt) line.unshift(inAt);
+          if (outAt) line.push(outAt);
           const smooth = line.map((p, k) => (k === 0 || k === line.length - 1 ? p : ([(line[k - 1][0] + 2 * p[0] + line[k + 1][0]) / 4, (line[k - 1][1] + 2 * p[1] + line[k + 1][1]) / 4] as Pt)));
           const pit = new Path2D();
           pit.moveTo(smooth[0][0], smooth[0][1]);
@@ -402,6 +444,8 @@ export const trackmap: OverlayDef = {
 
     /** The pit lane's ends on the official map, when it has one (set as the track is drawn). */
     let laneEnds: { entry: Pt; exit: Pt; entryPct: number; exitPct: number; entrySide?: Pt; exitSide?: Pt } | null = null;
+    /** Where the pit exit's merge road ends: the blue line, across the track (lap fraction). */
+    let bluePct: number | null = null;
 
     /** Sector lines and start/finish, drawn after the sector colours so they stay on top. */
     const drawTicks = (b: CanvasRenderingContext2D, nl: number) => {
@@ -410,6 +454,8 @@ export const trackmap: OverlayDef = {
         for (const sp of sectorStarts()) if (sp > 0) tick(b, sp, s.sectorColor as string, across * (s.sectorLineLength as number), s.sectorLineWidth as number, nl);
       }
       if (s.showStartFinish) tick(b, 0, '#ffffff', across * 1.3, 2.5, nl);
+      // The pit exit's blue line, where the car is back on the circuit.
+      if (s.showPitLane !== false && mode === 'full' && bluePct != null) tick(b, bluePct, (s.blueLineColor as string) || '#2f8cff', across * 1.15, 3, nl);
       if (s.showPitLane) {
         // Learned from the cars driving in and out, else the ends of iRacing's pit lane.
         for (const [pct, label] of [

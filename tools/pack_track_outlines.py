@@ -15,6 +15,8 @@ for f in sorted(glob.glob(os.path.join(src, '*.json')), key=lambda p: int(os.pat
     t = {'p': pack(m['points'])}
     if m.get('pit'):
         t['pit'] = pack([pt for dash in m['pit'] for pt in dash])
+    if m.get('merge'):
+        t['mg'] = pack([pt for dash in m['merge'] for pt in dash])
     if m.get('turns'):
         t['t'] = pack([(round(n * 10) / 65535, f) for n, f in m['turns']])
     tracks[str(m['trackId'])] = t

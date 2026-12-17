@@ -1855,6 +1855,9 @@ pub struct TrackMapOut<'a> {
     pub points: Option<std::borrow::Cow<'a, [[f32; 2]]>>,
     /// The pit lane as dashes (official maps), in the same unit box as `points`.
     pub pit: &'a [[[f32; 2]; 2]],
+    /// The road on from the pit exit to the blue line (official maps).
+    #[serde(skip_serializing_if = "<[[[f32; 2]; 2]]>::is_empty")]
+    pub merge: &'a [[[f32; 2]; 2]],
     pub source: Option<&'a str>,
     pub recording: bool,
     /// The outline is being built from the cars on track (Le Mans Ultimate), not recorded
@@ -1922,6 +1925,7 @@ pub fn trackmap(e: &Engine) -> TrackMapOut<'_> {
             None => std::borrow::Cow::Borrowed(m.points.as_slice()),
         }),
         pit: e.map.shown(e.cfg.track_outline != "recorded").map(|m| m.pit.as_slice()).unwrap_or(&[]),
+        merge: e.map.shown(e.cfg.track_outline != "recorded").map(|m| m.merge.as_slice()).unwrap_or(&[]),
         source: e.map.shown(e.cfg.track_outline != "recorded").map(|m| m.source.as_str()),
         recording: e.map.recording(),
         building: e.map.building.is_some() && e.map.map.is_none(),
@@ -2032,6 +2036,7 @@ mod tests {
             source: "iracing".into(),
             version: crate::engine::trackmap::MAP_VERSION,
             pit: vec![],
+            merge: vec![],
             turns: vec![],
         };
         e.map.set_official(outline);
