@@ -77,8 +77,24 @@ export const trackmap: OverlayDef = {
     { key: 'cornerOffset', when: (v) => v.cornerLabels !== 'none', label: 'Distance from track', type: 'number', default: 14, min: 0, max: 60, unit: 'px', group: 'Corners' },
     { key: 'straightLabels', label: 'Straight names (Mulsanne, Kemmel…)', type: 'bool', default: false, group: 'Corners', help: 'The app’s own names, where it has them for the track (Mulsanne, Kemmel, Hangar…)' },
     { key: 'showPitRoad', label: 'Pit lane', type: 'bool', default: true, group: 'Track', help: 'Drawn beside the track as on iRacing’s map (official maps)' },
-    { key: 'pitRoadColor', when: (v) => v.showPitRoad !== false, label: 'Pit lane colour', type: 'color', default: '#9aa3b5', group: 'Track' },
-    { key: 'showPitLane', label: 'Pit entry and exit', type: 'bool', default: true, group: 'Track', help: 'Marks where the pit lane leaves and rejoins the track, learned from the cars driving in and out' },
+    { key: 'pitRoadColor', when: (v) => v.showPitRoad !== false, label: 'Pit lane colour', type: 'color', default: '#c3cbd9', group: 'Track' },
+    {
+      key: 'pitRoadWidth',
+      when: (v) => v.showPitRoad !== false,
+      label: 'Pit lane width',
+      type: 'number',
+      default: 65,
+      min: 25,
+      max: 100,
+      step: 5,
+      unit: '%',
+      group: 'Track',
+      since: '2.0.3',
+      help: 'Of the track’s width',
+    },
+    { key: 'pitRoadOutline', when: (v) => v.showPitRoad !== false, label: 'Pit lane edge (the track’s outline colour)', type: 'bool', default: true, group: 'Track', since: '2.0.3' },
+    { key: 'blueLineColor', when: (v) => v.showPitRoad !== false && v.showPitLane !== false, label: 'Pit exit blue line', type: 'color', default: '#2f8cff', group: 'Track', since: '2.0.3', help: 'Across the lane where the road on from the pit exit ends and you are back on the circuit (where iRacing’s map shows it)' },
+    { key: 'showPitLane', label: 'Pit entry and exit', type: 'bool', default: true, group: 'Track', help: 'Marks where the pit lane leaves and rejoins the track: from the ends of iRacing’s pit lane on its map, or learned from the cars driving in and out' },
     { key: 'pitColor', when: (v) => v.showPitLane !== false, label: 'Pit entry/exit colour', type: 'color', default: '#4da3ff', group: 'Track' },
     { key: 'dotSize', label: 'Car size', type: 'number', default: 7, min: 2, max: 30, unit: 'px', group: 'Cars' },
     { key: 'playerScale', label: 'Your car size', type: 'number', default: 1.45, min: 1, max: 3, step: 0.05, unit: '×', group: 'Cars' },
@@ -225,16 +241,170 @@ export const trackmap: OverlayDef = {
       const tw = (s.trackWidth as number) * dpr();
       // Pit lane under the track: iRacing's dashes, placed like the outline.
       if (mode === 'full' && s.showPitRoad !== false && map?.pit?.length) {
-        const pit = new Path2D();
-        for (const [a, z] of map.pit) {
-          const p = transform(a, w, hh);
-          const q = transform(z, w, hh);
-          pit.moveTo(p[0], p[1]);
-          pit.lineTo(q[0], q[1]);
+        // iRacing draws the lane as dashes, not always in order along it and sometimes two
+        // lines side by side. Drawn here as one smooth lane: every dash point placed by where it
+        // is beside the track, in order from the entry, averaged along short stretches into a
+        // centre line, then drawn through.
+        const dashes = map.pit.map(([a, z]) => [transform(a, w, hh), transform(z, w, hh)] as [Pt, Pt]);
+        const ends = dashes.flat();
+        // The track, sampled once, to tell how far round the lap a point lies beside.
+        const SAMPLES = 600;
+        const ring: Pt[] = Array.from({ length: SAMPLES }, (_, k) => locate(k / SAMPLES, 0, 1));
+        const frac = (p: Pt) => {
+          let best = 0;
+          let bd = Infinity;
+          for (let k = 0; k < SAMPLES; k++) {
+            const d = (ring[k][0] - p[0]) ** 2 + (ring[k][1] - p[1]) ** 2;
+            if (d < bd) {
+              bd = d;
+              best = k / SAMPLES;
+            }
+          }
+          return best;
+        };
+        // The lane's ends: the dash ends furthest apart. Entry is the one the lap reaches first
+        // with the lane following it (the shorter way round from entry to exit).
+        let pair: [Pt, Pt] | null = null;
+        let far = 0;
+        for (const a of ends)
+          for (const z of ends) {
+            const d = Math.hypot(a[0] - z[0], a[1] - z[1]);
+            if (d > far) {
+              far = d;
+              pair = [a, z];
+            }
+          }
+        laneEnds = null;
+        bluePct = null;
+        const pw = Math.max(2 * dpr(), (tw * ((s.pitRoadWidth as number) ?? 65)) / 100);
+        if (pair) {
+          const [fa, fz] = [frac(pair[0]), frac(pair[1])];
+          const aFirst = (fz - fa + 1) % 1 < (fa - fz + 1) % 1;
+          laneEnds = aFirst ? { entry: pair[0], exit: pair[1], entryPct: fa, exitPct: fz } : { entry: pair[1], exit: pair[0], entryPct: fz, exitPct: fa };
+          const span = (laneEnds.exitPct - laneEnds.entryPct + 1) % 1;
+          // Every dash's ends and middle, by how far along the lane (0 at the entry).
+          const along: [number, Pt][] = [];
+          for (const [p, q] of dashes) {
+            for (const pt of [p, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] as Pt, q]) {
+              let r = (frac(pt) - laneEnds.entryPct + 1) % 1;
+              if (r > span + (1 - span) / 2) r -= 1;
+              along.push([r, pt]);
+            }
+          }
+          along.sort((x, y) => x[0] - y[0]);
+          // Averaged over short stretches of the lane: one centre line.
+          const bins = Math.max(6, Math.min(160, Math.round(span * 900)));
+          const lo = along[0]?.[0] ?? 0;
+          const hi = along[along.length - 1]?.[0] ?? 0;
+          const sums: [number, number, number][] = Array.from({ length: bins }, () => [0, 0, 0]);
+          for (const [r, pt] of along) {
+            const k = Math.min(bins - 1, Math.max(0, Math.floor(((r - lo) / Math.max(1e-6, hi - lo)) * bins)));
+            sums[k][0] += pt[0];
+            sums[k][1] += pt[1];
+            sums[k][2] += 1;
+          }
+          let line: Pt[] = sums.filter((x) => x[2] > 0).map((x) => [x[0] / x[2], x[1] / x[2]]);
+          // The real ends kept, and the line smoothed between them.
+          line = [laneEnds.entry, ...line.slice(1, -1), laneEnds.exit];
+          laneEnds.entrySide = laneEnds.entry;
+          laneEnds.exitSide = laneEnds.exit;
+          // The road on from the pit exit to the blue line (iRacing's merge line; some tracks
+          // also have one before the entry): its dashes, in order along the track from the lane's
+          // end they are by, averaged into a line as the lane is.
+          const mergeDashes = (map.merge ?? []).map(([a, z]) => [transform(a, w, hh), transform(z, w, hh)] as [Pt, Pt]);
+          const road = (nearExit: boolean): { pts: Pt[]; endPct: number | null } => {
+            const ref = nearExit ? laneEnds!.exit : laneEnds!.entry;
+            const other = nearExit ? laneEnds!.entry : laneEnds!.exit;
+            const refPct = nearExit ? laneEnds!.exitPct : laneEnds!.entryPct;
+            const pts: [number, Pt][] = [];
+            for (const [p, q] of mergeDashes) {
+              for (const pt of [p, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] as Pt, q]) {
+                if (Math.hypot(pt[0] - ref[0], pt[1] - ref[1]) > Math.hypot(pt[0] - other[0], pt[1] - other[1])) continue;
+                const r = nearExit ? (frac(pt) - refPct + 1) % 1 : (refPct - frac(pt) + 1) % 1;
+                if (r < 0.25) pts.push([r, pt]);
+              }
+            }
+            if (!pts.length) return { pts: [], endPct: null };
+            pts.sort((x, y) => x[0] - y[0]);
+            // The furthest point is the blue line, drawn by iRacing as a bar across the track:
+            // the road runs beside the track up to it, and the bar's own ends are not road.
+            const rEnd = pts[pts.length - 1][0];
+            const roadPts = pts.filter((x) => x[0] < rEnd - 0.004);
+            const endPct = (refPct + (nearExit ? rEnd : -rEnd) + 1) % 1;
+            if (!roadPts.length) return { pts: [], endPct };
+            const top = roadPts[roadPts.length - 1][0];
+            const n = Math.max(3, Math.min(60, Math.round(top * 900)));
+            const sums: [number, number, number][] = Array.from({ length: n }, () => [0, 0, 0]);
+            for (const [r, pt] of roadPts) {
+              const k = Math.min(n - 1, Math.floor((r / Math.max(1e-6, top)) * n));
+              sums[k][0] += pt[0];
+              sums[k][1] += pt[1];
+              sums[k][2] += 1;
+            }
+            return { pts: sums.filter((x) => x[2] > 0).map((x) => [x[0] / x[2], x[1] / x[2]] as Pt), endPct };
+          };
+          const afterExit = road(true);
+          const beforeEntry = road(false);
+          line = [...beforeEntry.pts.reverse(), ...line, ...afterExit.pts];
+          // Where the car is back on the circuit (the blue line), for the mark across the track.
+          bluePct = afterExit.endPct;
+          // iRacing's drawing stops a little short of the track: carried on into the track at a
+          // shallow angle, as a lane blends in; with a merge road, up to its blue line.
+          const ringLen = ring.reduce((sum, p, k) => sum + Math.hypot(p[0] - ring[(k + 1) % SAMPLES][0], p[1] - ring[(k + 1) % SAMPLES][1]), 0);
+          const join = (end: Pt, dir: number): Pt | null => {
+            const pct = frac(end);
+            const t = locate(pct, 0, 1);
+            const gap = Math.hypot(end[0] - t[0], end[1] - t[1]);
+            if (gap < tw * 0.6) return null;
+            return locate((pct + (dir * Math.min(gap * 2.5, ringLen * 0.03)) / Math.max(1, ringLen) + 1) % 1, 0, 1);
+          };
+          const toTrack = (end: Pt, pct: number | null, dir: number): Pt | null => {
+            if (pct == null) return join(end, dir);
+            // Beside the track up to the blue line, joining it there.
+            const at = frac(end);
+            const ahead = dir > 0 ? (pct - at + 1) % 1 : (at - pct + 1) % 1;
+            if (ahead > 0.25) return join(end, dir);
+            return locate(pct, 0, 1);
+          };
+          const inAt = toTrack(line[0], beforeEntry.endPct, -1);
+          const outAt = toTrack(line[line.length - 1], afterExit.endPct, 1);
+          if (inAt) line.unshift(inAt);
+          if (outAt) line.push(outAt);
+          const smooth = line.map((p, k) => (k === 0 || k === line.length - 1 ? p : ([(line[k - 1][0] + 2 * p[0] + line[k + 1][0]) / 4, (line[k - 1][1] + 2 * p[1] + line[k + 1][1]) / 4] as Pt)));
+          const pit = new Path2D();
+          pit.moveTo(smooth[0][0], smooth[0][1]);
+          for (let k = 1; k < smooth.length - 1; k++) {
+            const m: Pt = [(smooth[k][0] + smooth[k + 1][0]) / 2, (smooth[k][1] + smooth[k + 1][1]) / 2];
+            pit.quadraticCurveTo(smooth[k][0], smooth[k][1], m[0], m[1]);
+          }
+          const last = smooth[smooth.length - 1];
+          pit.lineTo(last[0], last[1]);
+          // Clearly a lane of its own: round ends, and an edge like the track's so it stands
+          // out from the background and from the track beside it.
+          b.lineCap = 'round';
+          b.lineJoin = 'round';
+          if (s.pitRoadOutline !== false) {
+            b.strokeStyle = s.outlineColor as string;
+            b.lineWidth = pw + Math.max(2, (s.outlineWidth as number) || 2) * 2 * dpr();
+            b.stroke(pit);
+          }
+          b.strokeStyle = s.pitRoadColor as string;
+          b.lineWidth = pw;
+          b.stroke(pit);
+          b.lineCap = 'butt';
+          // A marker at each end, in the pit entry/exit colour.
+          if (s.showPitLane !== false) {
+            for (const p of [laneEnds.entry, laneEnds.exit]) {
+              b.beginPath();
+              b.arc(p[0], p[1], Math.max(3 * dpr(), pw * 0.9), 0, Math.PI * 2);
+              b.fillStyle = s.pitColor as string;
+              b.fill();
+              b.lineWidth = 1.5 * dpr();
+              b.strokeStyle = 'rgba(0,0,0,0.85)';
+              b.stroke();
+            }
+          }
         }
-        b.strokeStyle = s.pitRoadColor as string;
-        b.lineWidth = Math.max(1.5 * dpr(), tw * 0.45);
-        b.stroke(pit);
       }
       if ((s.outlineWidth as number) > 0) {
         b.strokeStyle = s.outlineColor as string;
@@ -272,6 +442,11 @@ export const trackmap: OverlayDef = {
       }
     };
 
+    /** The pit lane's ends on the official map, when it has one (set as the track is drawn). */
+    let laneEnds: { entry: Pt; exit: Pt; entryPct: number; exitPct: number; entrySide?: Pt; exitSide?: Pt } | null = null;
+    /** Where the pit exit's merge road ends: the blue line, across the track (lap fraction). */
+    let bluePct: number | null = null;
+
     /** Sector lines and start/finish, drawn after the sector colours so they stay on top. */
     const drawTicks = (b: CanvasRenderingContext2D, nl: number) => {
       const across = (s.trackWidth as number) * dpr() / 2 + ((s.outlineWidth as number) + 3) * dpr();
@@ -279,16 +454,54 @@ export const trackmap: OverlayDef = {
         for (const sp of sectorStarts()) if (sp > 0) tick(b, sp, s.sectorColor as string, across * (s.sectorLineLength as number), s.sectorLineWidth as number, nl);
       }
       if (s.showStartFinish) tick(b, 0, '#ffffff', across * 1.3, 2.5, nl);
+      // The pit exit's blue line, where the car is back on the circuit.
+      if (s.showPitLane !== false && mode === 'full' && bluePct != null) tick(b, bluePct, (s.blueLineColor as string) || '#2f8cff', across * 1.15, 3, nl);
       if (s.showPitLane) {
+        // Learned from the cars driving in and out, else the ends of iRacing's pit lane.
         for (const [pct, label] of [
-          [map?.pitEntry, 'PIT IN'],
-          [map?.pitExit, 'PIT OUT'],
+          [map?.pitEntry ?? laneEnds?.entryPct, 'PIT IN'],
+          [map?.pitExit ?? laneEnds?.exitPct, 'PIT OUT'],
         ] as [number | null | undefined, string][]) {
           if (pct == null) continue;
           tick(b, pct, s.pitColor as string, across, 2, nl);
-          if (mode !== 'flat') pitLabel(b, pct, label, across, nl);
+          // Beyond the end of the official pit lane (clear of the lane and the track), else
+          // on the inside of the track.
+          // Its own place when learned from the cars; else where the official lane meets the track.
+          const learned = label === 'PIT IN' ? map?.pitEntry != null : map?.pitExit != null;
+          const side = mode === 'full' && laneEnds && !learned ? (label === 'PIT IN' ? laneEnds.entrySide : laneEnds.exitSide) : null;
+          if (side) laneLabel(b, side, pct, label);
+          else if (mode !== 'flat') pitLabel(b, pct, label, across, nl);
         }
       }
+    };
+
+    /** "PIT IN" / "PIT OUT" just past the lane's end, on the side away from the track. */
+    const laneLabel = (b: CanvasRenderingContext2D, end: Pt, pct: number, label: string) => {
+      const k = dpr();
+      const t = locate(pct, 0, 1);
+      let dx = end[0] - t[0];
+      let dy = end[1] - t[1];
+      const len = Math.hypot(dx, dy);
+      if (len < 1) {
+        // The lane ends on the track: off to the inside of the map.
+        dx = canvas.width / 2 - end[0];
+        dy = canvas.height / 2 - end[1];
+      }
+      const n = Math.hypot(dx, dy) || 1;
+      family ||= getComputedStyle(root).getPropertyValue('--font') || 'sans-serif';
+      const size = Math.max(7, (s.cornerFontSize as number) * 0.85) * k;
+      b.font = `800 ${size}px ${family}`;
+      const half = b.measureText(label).width / 2;
+      const off = (s.trackWidth as number) * k + size * 0.9 + half * 0.6;
+      const x = Math.min(canvas.width - half - 2, Math.max(half + 2, end[0] + (dx / n) * off));
+      const y = Math.min(canvas.height - size, Math.max(size, end[1] + (dy / n) * off));
+      b.textAlign = 'center';
+      b.textBaseline = 'middle';
+      b.lineWidth = 3 * k;
+      b.strokeStyle = 'rgba(0,0,0,0.75)';
+      b.strokeText(label, x, y);
+      b.fillStyle = s.pitColor as string;
+      b.fillText(label, x, y);
     };
 
     /** Small "PIT IN" / "PIT OUT" text on the inside of the track. */
@@ -365,8 +578,9 @@ export const trackmap: OverlayDef = {
     /** A corner's label. Corners known only by name (no official turn number in the track
      *  data) show their name in every mode rather than a made-up number. */
     // Numbers only when numbers are chosen: a corner without one is left unlabelled.
-    const cornerText = (c: { name: string; number: number; last?: number }) => {
-      const num = c.number > 0 ? `${s.cornerPrefix}${c.number}${c.last && c.last > c.number ? `-${c.last}` : ''}` : '';
+    const cornerText = (c: { name: string; number: number; last?: number; label?: string }) => {
+      // As iRacing's map writes it when it has a letter (T10a, T10a-10b).
+      const num = c.label ? `${s.cornerPrefix}${c.label}` : c.number > 0 ? `${s.cornerPrefix}${c.number}${c.last && c.last > c.number ? `-${c.last}` : ''}` : '';
       if (s.cornerLabels === 'number') return num;
       if (s.cornerLabels === 'name') return c.name || num;
       return c.name && num ? `${num} ${c.name}` : num || c.name;

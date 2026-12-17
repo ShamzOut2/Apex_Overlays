@@ -49,7 +49,11 @@ pub fn number_from_map(corners: &[Corner], turns: &[[f32; 2]]) -> (Vec<Corner>, 
         .iter()
         .map(|t| corners.iter().enumerate().map(|(i, c)| (i, outside(c, t[1]))).filter(|(_, d)| *d <= NEAR).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(i, _)| i))
         .collect();
-    let nums = |owner: &[Option<usize>], i: usize| -> Vec<u32> { turns.iter().zip(owner).filter(|(_, o)| **o == Some(i)).map(|(t, _)| t[0] as u32).collect() };
+    // Each turn by its key (10 for "10", 10.1 for "10a": see `svgmap::turn_key`).
+    let key = |t: &[f32; 2]| (t[0] * 10.0).round() / 10.0;
+    let nums = |owner: &[Option<usize>], i: usize| -> Vec<f32> { turns.iter().zip(owner).filter(|(_, o)| **o == Some(i)).map(|(t, _)| key(t)).collect() };
+    let lowest = |v: Vec<f32>| v.into_iter().min_by(f32::total_cmp);
+    let highest = |v: Vec<f32>| v.into_iter().max_by(f32::total_cmp);
     // Corners in lap order, for the order check.
     let mut order: Vec<usize> = (0..corners.len()).collect();
     order.sort_by(|&a, &b| corners[a].start.total_cmp(&corners[b].start));
@@ -58,13 +62,13 @@ pub fn number_from_map(corners: &[Corner], turns: &[[f32; 2]]) -> (Vec<Corner>, 
             continue;
         }
         // The numbers of the corners before and after it round the lap.
-        let before = order[..k].iter().rev().find_map(|&j| nums(&owner, j).into_iter().max());
-        let after = order[k + 1..].iter().find_map(|&j| nums(&owner, j).into_iter().min());
+        let before = order[..k].iter().rev().find_map(|&j| highest(nums(&owner, j)));
+        let after = order[k + 1..].iter().find_map(|&j| lowest(nums(&owner, j)));
         let pick = turns
             .iter()
             .enumerate()
             .filter(|(t, _)| owner[*t].is_none())
-            .filter(|(_, t)| before.is_none_or(|b| t[0] as u32 > b) && after.is_none_or(|a| (t[0] as u32) < a))
+            .filter(|(_, t)| before.is_none_or(|b| key(t) > b) && after.is_none_or(|a| key(t) < a))
             .map(|(t, x)| (t, outside(&corners[i], x[1])))
             .filter(|(_, d)| *d <= REACH)
             .min_by(|a, b| a.1.total_cmp(&b.1));
@@ -80,9 +84,10 @@ pub fn number_from_map(corners: &[Corner], turns: &[[f32; 2]]) -> (Vec<Corner>, 
             .enumerate()
             .filter(|(t, _)| owner[*t].is_none())
             .filter_map(|(t, x)| {
-                let n = x[0] as u32;
+                // The same turn number (10a beside 10b) or the next one either way.
+                let n = key(x).floor();
                 (0..corners.len())
-                    .filter(|&i| nums(&owner, i).iter().any(|&m| m + 1 == n || m == n + 1))
+                    .filter(|&i| nums(&owner, i).iter().any(|&m| (m.floor() - n).abs() <= 1.0))
                     .map(|i| (i, outside(&corners[i], x[1])))
                     .filter(|(_, d)| *d <= REACH)
                     .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -97,8 +102,13 @@ pub fn number_from_map(corners: &[Corner], turns: &[[f32; 2]]) -> (Vec<Corner>, 
         .enumerate()
         .map(|(i, c)| {
             let n = nums(&owner, i);
-            match (n.iter().min(), n.iter().max()) {
-                (Some(&lo), Some(&hi)) => Corner { number: lo as i32, last: if hi > lo { hi as i32 } else { 0 }, ..c.clone() },
+            match (lowest(n.clone()), highest(n)) {
+                (Some(lo), Some(hi)) => Corner {
+                    number: lo.floor() as i32,
+                    last: if hi.floor() > lo.floor() { hi.floor() as i32 } else { 0 },
+                    label: crate::trackdata::turn_label(lo, hi),
+                    ..c.clone()
+                },
                 _ => c.clone(),
             }
         })
@@ -107,7 +117,14 @@ pub fn number_from_map(corners: &[Corner], turns: &[[f32; 2]]) -> (Vec<Corner>, 
         .iter()
         .zip(&owner)
         .filter(|(_, o)| o.is_none())
-        .map(|(t, _)| Corner { name: String::new(), number: t[0] as i32, last: 0, start: t[1], end: t[1] })
+        .map(|(t, _)| Corner {
+            name: String::new(),
+            number: key(t).floor() as i32,
+            last: 0,
+            label: crate::trackdata::turn_label(key(t), key(t)),
+            start: t[1],
+            end: t[1],
+        })
         .collect();
     (numbered, rest)
 }
@@ -279,7 +296,7 @@ mod tests {
     fn a_map_drawn_out_of_scale_is_pinned_to_the_real_corners() {
         // A drawing out of scale along the lap (as Circuit of the Americas' is): where the corners
         // really are against where the drawing has them.
-        let c = |n: i32, a: f32, b: f32| Corner { name: String::new(), number: n, last: 0, start: a, end: b };
+        let c = |n: i32, a: f32, b: f32| Corner { name: String::new(), number: n, last: 0, start: a, end: b, ..Default::default() };
         let corners = [c(1, 0.10, 0.14), c(3, 0.18, 0.22), c(7, 0.30, 0.33), c(11, 0.45, 0.50), c(12, 0.66, 0.70), c(20, 0.94, 0.98)];
         let turns = [[1.0, 0.09], [3.0, 0.17], [7.0, 0.27], [11.0, 0.43], [12.0, 0.62], [20.0, 0.92]];
         let w = LapWarp::from(&corners, &turns).unwrap();
@@ -336,7 +353,7 @@ mod tests {
 
     #[test]
     fn corners_take_the_official_turn_numbers() {
-        let c = |name: &str, start: f32, end: f32| Corner { name: name.into(), number: 0, last: 0, start, end };
+        let c = |name: &str, start: f32, end: f32| Corner { name: name.into(), number: 0, last: 0, start, end, ..Default::default() };
         // Your own list of corners (by name) against the turns iRacing's map numbers.
         let corners = [c("First", 0.04, 0.07), c("Second", 0.30, 0.33), c("Hill", 0.51, 0.55), c("Esses", 0.87, 0.92), c("Last", 0.96, 0.99)];
         let turns = [

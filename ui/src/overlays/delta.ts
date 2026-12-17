@@ -165,17 +165,25 @@ export const delta: OverlayDef = {
     let invalid = true;
     const history: [number, number][] = [];
 
+    /** Why there is no Garage 61 lap: what the app's Garage 61 link is doing. */
+    const g61Why = () => {
+      if (!g61) return 'waiting for Garage 61';
+      if (g61.status === 'loading') return 'loading your laps from Garage 61…';
+      if (g61.status === 'waiting') return 'Garage 61: waiting for a car and track';
+      if (g61.status === 'unmapped') return 'this car or track is not on Garage 61';
+      return g61.message || `Garage 61: ${g61.status}`;
+    };
     const pick = (which = s.reference as string): Pick => {
       const g = G61[which];
       if (g) {
         const ref = g61?.status === 'ok' ? (g61.references?.[g.key] ?? null) : null;
-        const note = ref ? '' : g61?.status === 'ok' ? (g61.referenceNotes?.[g.key] ?? 'searching Garage 61…') : g61?.message || 'Garage 61 is not connected (Settings → Garage 61)';
+        const note = ref ? '' : g61?.status === 'ok' ? (g61.referenceNotes?.[g.key] ?? 'searching Garage 61…') : g61Why();
         const who = ref && ref.driver && ref.driver !== g61?.user ? ` · ${ref.driver}` : '';
         return { ref, label: `${g.label}${which === 'g61Personal' ? '' : who}`, note };
       }
       if (which === 'g61Conditions') {
         const ref = g61?.status === 'ok' ? (g61.references?.conditions ?? null) : null;
-        const note = ref ? '' : g61?.status === 'ok' ? (g61.referenceNotes?.conditions ?? 'searching Garage 61…') : g61?.message || 'Garage 61 is not connected (Settings → Garage 61)';
+        const note = ref ? '' : g61?.status === 'ok' ? (g61.referenceNotes?.conditions ?? 'searching Garage 61…') : g61Why();
         const who = ref && ref.driver && g61?.personalBest?.driver !== ref.driver && ref.driver !== g61?.user ? ` ${ref.driver}` : '';
         // The conditions it was found in, short: "25–35 °C · dry" (the rubber left out).
         const cond = (g61?.conditions ?? '').split(' · ').slice(0, 2).join(' ');

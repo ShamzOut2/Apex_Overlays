@@ -23,6 +23,18 @@ export interface TourStop {
 /** The key changes, newest version first. */
 export const STOPS: TourStop[] = [
   {
+    since: '2.0.3',
+    page: 'overlays',
+    title: 'Track maps, checked against iRacing’s',
+    text: 'Turn numbers sit on the right stretch of track (checked on every layout), lettered turns show as iRacing writes them (Road Atlanta’s T10a and T10b), and the pit lane is one clear lane with PIT IN, PIT OUT and, where iRacing has one, the exit road to the blue line.',
+  },
+  {
+    since: '2.0.3',
+    page: 'overlays',
+    title: 'Fuel and Garage 61 fixes',
+    text: 'The race fuel average now uses the race’s own laps (practice laps made it read high), and Garage 61 waits when Garage 61 asks instead of hitting its rate limit. The Garage 61 overlay now opens.',
+  },
+  {
     since: '2.0.2',
     page: 'overlays',
     target: '.add-btn',

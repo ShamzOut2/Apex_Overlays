@@ -117,7 +117,7 @@ export const cornerTimes: OverlayDef = {
     const prefix = String(s.prefix ?? 'T');
 
     const label = (g: CornerTimes['segments'][number]) => {
-      const num = g.number > 0 ? `${prefix}${g.number}${g.last > g.number ? `-${g.last}` : ''}` : '';
+      const num = g.label ? `${prefix}${g.label}` : g.number > 0 ? `${prefix}${g.number}${g.last > g.number ? `-${g.last}` : ''}` : '';
       if (s.label === 'name') return g.name || num;
       if (s.label === 'both') return num && g.name ? `${num} ${g.name}` : num || g.name;
       return num || g.name;

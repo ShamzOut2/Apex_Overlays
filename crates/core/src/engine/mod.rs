@@ -2427,7 +2427,7 @@ pub(crate) mod tests {
         e.fuel.any_laps = true;
         for (time, caution) in [(100.0, false), (100.0, false), (150.0, true), (150.0, true)] {
             let why = if caution { "caution" } else { "" };
-            e.fuel.laps.push_back(fuel::FuelLap { used: 2.0, time, valid: !caution, start: 0.0, end: 0.0, why, caution, pit: false });
+            e.fuel.laps.push_back(fuel::FuelLap { used: 2.0, time, valid: !caution, start: 0.0, end: 0.0, why, caution, pit: false, session: 0 });
         }
         assert_eq!(e.fuel.lap_time(5), Some(100.0));
         // A 30-minute race with 1000 s left: planned at 100 s laps, not 160 s.
@@ -2839,6 +2839,7 @@ pub(crate) mod tests {
             source: "iracing".into(),
             version: 2,
             pit: vec![],
+            merge: vec![],
             turns,
         };
         e.set_official_map(map);
@@ -2851,7 +2852,8 @@ pub(crate) mod tests {
         assert!(out.turns.is_empty());
         // Your own list wins.
         let mut cfg = e.cfg.clone();
-        cfg.track_corners.insert(e.info.track_id.to_string(), vec![Corner { name: "Mine".into(), number: 1, last: 0, start: 0.1, end: 0.2 }]);
+        cfg.track_corners
+            .insert(e.info.track_id.to_string(), vec![Corner { name: "Mine".into(), number: 1, last: 0, start: 0.1, end: 0.2, ..Default::default() }]);
         e.set_config(cfg);
         assert_eq!((e.corners_source, e.corners[0].name.as_str()), ("custom", "Mine"));
     }

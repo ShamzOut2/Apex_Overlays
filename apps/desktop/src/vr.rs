@@ -670,7 +670,8 @@ mod imp {
         let mut gfx_dev: Option<Gfx> = None;
         let mut live: HashMap<String, Live> = HashMap::new();
         let mut xr: Option<Xr> = None;
-        let mut last_try = Instant::now() - Duration::from_secs(60);
+        // Not `now - 60 s`: on Windows an Instant before the PC started panics.
+        let mut last_try = Instant::now().checked_sub(Duration::from_secs(60)).unwrap_or_else(Instant::now);
         let mut status = String::new();
         // Where the layer tells the app it is running inside the game (made once VR is on).
         let mut layer_status: Option<StatusMap> = None;

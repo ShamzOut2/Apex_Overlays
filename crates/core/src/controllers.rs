@@ -190,7 +190,8 @@ mod imp {
         };
         let mut devs: Vec<Dev> = vec![];
         let mut listed: Vec<Device> = vec![];
-        let mut looked = Instant::now() - Duration::from_secs(60);
+        // Not `now - 60 s`: on Windows an Instant before the PC started panics.
+        let mut looked = Instant::now().checked_sub(Duration::from_secs(60)).unwrap_or_else(Instant::now);
         let mut seq = 0u64;
         loop {
             // New devices plugged in (and the list for the settings page) every few seconds.

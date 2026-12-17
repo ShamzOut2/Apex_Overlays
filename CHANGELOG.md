@@ -4,6 +4,21 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## 2.0.3
+
+### Improvements
+- Track map: the pit lane is clearer: iRacing's dashes drawn as one smooth lane (in order along it, doubled lines merged) that leaves and rejoins the track, a little wider and brighter, with an edge like the track's (Track → Pit lane width, Pit lane edge)
+- Track map: the road on from the pit exit to the blue line (where iRacing's map has one: 196 layouts), drawn on from PIT OUT beside the track up to the blue line, which is marked across the track (Road Atlanta: round the inside of T1, back on the circuit on the way to T2)
+- Track map: pit entry and exit marked on every track with an official map: a marker at each end of the pit lane, and PIT IN / PIT OUT where it leaves and rejoins the track (taken from the ends of iRacing's pit lane until the app has seen cars drive in and out)
+
+### Fixes
+- Track map turn numbers: checked against iRacing's own map of every layout (424). On 42 layouts a turn number sat on the wrong stretch of track, where its label is drawn between two (Laguna Seca's T3 at the end of the lap, Pocono East's T9, COTA West's T12, Jerez's T14…): each label now goes to the stretch that keeps the numbers in order round the lap. Lettered turns show as iRacing writes them (Road Atlanta's T10a and T10b, Road America's T3a, T11a, T11b and T13a, VIR's 4a, 4b, 17a–d…) instead of being left out. Maps the app built before are built again
+- Garage 61 overlay: it never appeared: the app still held its window back from when Garage 61 was not ready. It opens now
+- Garage 61: the app ran into Garage 61's limits on how often it may ask ("rate limit"), and then the delta bar's Garage 61 laps and the Garage 61 overlay showed nothing. It now waits as long as Garage 61 asks (and stops before running out), keeps answers for the refresh interval instead of asking again whenever something changes, looks up analysis laps a few at a time, and tries again once the wait is over rather than giving up until the next refresh. A refresh that fails keeps what was shown
+- Garage 61 could stop altogether in the first hour after the PC was started (the app's Garage 61 link closed on starting), so the delta bar said it was not connected. Fixed, with the same fix for wheel buttons and VR
+- Delta bar: what it says while there is no Garage 61 lap now tells what is going on (loading your laps, waiting for a car and track, not on Garage 61, or Garage 61's own message) instead of "not connected"
+- Fuel: the average per lap ran high in races, so the calculator asked for fuel you did not need (about 0.08 L a lap over, 2 L by the end of one race). Practice and qualifying laps, often driven harder, stayed in the race's average until enough race laps replaced them; now the race uses its own laps from its second clean lap. The newest laps also count most (use drifts down through a stint), and a lap far from the others (stuck in traffic, a spin) is left out. "Average every lap" still counts every lap
+
 ## 2.0.2
 
 ### New features

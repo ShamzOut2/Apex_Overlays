@@ -77,12 +77,14 @@ pub fn names_for(track_name: &str, turns: usize) -> Option<Names> {
 /// car really is): each turn a corner, or a run of turns one named corner ("Variante Ascari",
 /// T8-10). A corner spans a little either side of its turns, never into its neighbours.
 pub fn corners_from_turns(turns: &[[f32; 2]], names: Option<&Names>) -> Vec<Corner> {
-    let mut t: Vec<(i32, f32)> = turns.iter().filter(|x| x[0] >= 1.0).map(|x| (x[0].round() as i32, x[1].rem_euclid(1.0))).collect();
-    t.sort_by_key(|x| x.0);
-    t.dedup_by_key(|x| x.0);
-    let named = |n: i32| names.and_then(|ns| ns.corners.iter().find(|(a, b, _)| (*a..=*b).contains(&n)));
+    // Each turn by its key (10 for "10", 10.1 for "10a": see `svgmap::turn_key`).
+    let mut t: Vec<(f32, f32)> = turns.iter().filter(|x| x[0] >= 1.0).map(|x| ((x[0] * 10.0).round() / 10.0, x[1].rem_euclid(1.0))).collect();
+    t.sort_by(|a, b| a.0.total_cmp(&b.0));
+    t.dedup_by(|a, b| a.0 == b.0);
+    let whole = |k: f32| k.floor() as i32;
+    let named = |k: f32| names.and_then(|ns| ns.corners.iter().find(|(a, b, _)| (*a..=*b).contains(&whole(k))));
     // Runs of turns that make one corner.
-    let mut groups: Vec<Vec<(i32, f32)>> = vec![];
+    let mut groups: Vec<Vec<(f32, f32)>> = vec![];
     for x in t {
         let same = groups.last().and_then(|g| g.last()).is_some_and(|l| named(l.0).is_some() && named(l.0) == named(x.0));
         if same {
@@ -91,7 +93,7 @@ pub fn corners_from_turns(turns: &[[f32; 2]], names: Option<&Names>) -> Vec<Corn
             groups.push(vec![x]);
         }
     }
-    let at = |g: &Vec<(i32, f32)>| g.iter().map(|x| x.1).fold((1.0f32, 0.0f32), |(a, b), p| (a.min(p), b.max(p)));
+    let at = |g: &Vec<(f32, f32)>| g.iter().map(|x| x.1).fold((1.0f32, 0.0f32), |(a, b), p| (a.min(p), b.max(p)));
     let spans: Vec<(f32, f32)> = groups.iter().map(at).collect();
     let n = groups.len();
     groups
@@ -103,17 +105,32 @@ pub fn corners_from_turns(turns: &[[f32; 2]], names: Option<&Names>) -> Vec<Corn
             let gap = |x: f32, y: f32| (x - y).rem_euclid(1.0);
             let before = if n > 1 { gap(a, spans[(i + n - 1) % n].1) / 2.0 } else { HALF };
             let after = if n > 1 { gap(spans[(i + 1) % n].0, b) / 2.0 } else { HALF };
-            let first = g[0].0;
-            let last = g[g.len() - 1].0;
+            let (first, last) = (g[0].0, g[g.len() - 1].0);
             Corner {
                 name: named(first).map(|(_, _, s)| s.clone()).unwrap_or_default(),
-                number: first,
-                last: if last > first { last } else { 0 },
+                number: whole(first),
+                last: if whole(last) > whole(first) { whole(last) } else { 0 },
+                label: turn_label(first, last),
                 start: (a - before.min(HALF)).rem_euclid(1.0),
                 end: (b + after.min(HALF)).rem_euclid(1.0),
             }
         })
         .collect()
+}
+
+/// A corner's turn numbers as written, when one has a letter ("10a", "10a-10b", "11-11b");
+/// empty otherwise (the numbers say it all).
+pub fn turn_label(first: f32, last: f32) -> String {
+    let lettered = |k: f32| k.fract().abs() > 0.01;
+    if !lettered(first) && !lettered(last) {
+        return String::new();
+    }
+    let (a, b) = (crate::svgmap::turn_text(first), crate::svgmap::turn_text(last));
+    if (last - first).abs() < 0.01 {
+        a
+    } else {
+        format!("{a}-{b}")
+    }
 }
 
 /// The named straights of a layout, between the turns they run from and to.
@@ -125,7 +142,7 @@ pub fn straights(turns: &[[f32; 2]], names: Option<&Names>) -> Vec<Corner> {
         .iter()
         .filter_map(|(name, from, to)| {
             let (a, b) = (at(*from)?, at(*to)?);
-            Some(Corner { name: name.clone(), number: 0, last: 0, start: (a + HALF).rem_euclid(1.0), end: (b - HALF).rem_euclid(1.0) })
+            Some(Corner { name: name.clone(), number: 0, last: 0, start: (a + HALF).rem_euclid(1.0), end: (b - HALF).rem_euclid(1.0), ..Default::default() })
         })
         .collect()
 }
@@ -152,6 +169,25 @@ mod tests {
                 v.get("turns").or_else(|| tracks.get(v["same"].as_str().unwrap())?.get("turns")).and_then(|t| t.as_u64()).unwrap_or_else(|| panic!("{k}"));
             assert!(names_for(k, turns as usize).is_some_and(|n| !n.corners.is_empty()), "{k}");
         }
+    }
+
+    #[test]
+    fn lettered_turns_keep_their_letters() {
+        // Road Atlanta's built-in map: turns 1 to 9, then 10a and 10b (the esses' chicane), 11, 12.
+        let outlines: serde_json::Value = serde_json::from_str(include_str!("../../../data/iracing-track-outlines.json")).unwrap();
+        let m = crate::svgmap::bundled_outline(&outlines, 127, "Road Atlanta").unwrap();
+        let keys: Vec<String> = m.turns.iter().map(|t| crate::svgmap::turn_text(t[0])).collect();
+        assert!(keys.contains(&"10a".to_string()) && keys.contains(&"10b".to_string()), "{keys:?}");
+        // In order round the lap.
+        let mut by_place = m.turns.clone();
+        by_place.sort_by(|a, b| a[1].total_cmp(&b[1]));
+        let order: Vec<f32> = by_place.iter().map(|t| t[0]).collect();
+        assert!(order.windows(2).filter(|w| w[1] < w[0]).count() <= 1, "{order:?}");
+        let c = corners_from_turns(&m.turns, None);
+        let labels: Vec<&str> = c.iter().map(|c| c.label.as_str()).filter(|l| !l.is_empty()).collect();
+        assert_eq!(labels, vec!["10a", "10b"]);
+        assert_eq!(turn_label(10.1, 10.2), "10a-10b");
+        assert_eq!(turn_label(9.0, 11.0), "");
     }
 
     #[test]
