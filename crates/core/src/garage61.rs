@@ -207,6 +207,10 @@ pub fn wanted_refs(c: &Config) -> BTreeSet<String> {
     out
 }
 
+/// Garage 61's limits (https://garage61.net/developer/rate-limits): a small burst of requests,
+/// then capacity refills at a steady rate, shared by every token of the app and user. When it
+/// says to wait (429 with Retry-After, or Retry-After with no requests left), no request is sent
+/// until then; answers to searches are kept and reused for the refresh interval.
 struct Client {
     agent: ureq::Agent,
     token: String,
@@ -218,31 +222,112 @@ struct Client {
     /// Lap ids of an analysis, and a lap's details, by id (they do not change).
     analysis_laps: HashMap<String, Vec<String>>,
     lap_meta: HashMap<String, Value>,
+    /// No request before this: Garage 61 asked to wait.
+    pause: std::cell::Cell<Option<Instant>>,
+    /// Answers by request, with when they came: reused while fresh (see `get`).
+    cache: std::cell::RefCell<HashMap<String, (Instant, Value)>>,
+    /// How long a search's answer is reused: the refresh interval.
+    fresh: std::cell::Cell<Duration>,
 }
+
+/// The start of every "wait" error (see [`Client::is_busy`]).
+const BUSY: &str = "Garage 61 asked to slow down";
 
 impl Client {
     fn new(token: &str) -> Self {
         let agent = crate::net::agent();
-        Self { agent, token: token.to_string(), cars: None, tracks: None, me: None, stats: None, analysis_laps: HashMap::new(), lap_meta: HashMap::new() }
+        Self {
+            agent,
+            token: token.to_string(),
+            cars: None,
+            tracks: None,
+            me: None,
+            stats: None,
+            analysis_laps: HashMap::new(),
+            lap_meta: HashMap::new(),
+            pause: std::cell::Cell::new(None),
+            cache: std::cell::RefCell::new(HashMap::new()),
+            fresh: std::cell::Cell::new(Duration::from_secs(300)),
+        }
+    }
+
+    /// Whether an error is Garage 61 asking to wait.
+    fn is_busy(e: &str) -> bool {
+        e.starts_with(BUSY)
+    }
+
+    /// When requests may start again (None: now).
+    fn paused_until(&self) -> Option<Instant> {
+        self.pause.get().filter(|t| *t > Instant::now())
+    }
+
+    fn busy_error(&self) -> String {
+        let secs = self.paused_until().map(|t| t.saturating_duration_since(Instant::now()).as_secs() + 1).unwrap_or(1);
+        format!("{BUSY}: trying again in {secs} s")
+    }
+
+    /// Wait `secs` (as Garage 61 asked) and a moment more, so retries do not all land at once.
+    fn pause_for(&self, secs: u64) {
+        let mut b = [0u8; 1];
+        let _ = getrandom::getrandom(&mut b);
+        let jitter = Duration::from_millis(500 + (b[0] as u64 * 2500) / 255);
+        let until = Instant::now() + Duration::from_secs(secs.clamp(1, 900)) + jitter;
+        if self.pause.get().is_none_or(|t| t < until) {
+            self.pause.set(Some(until));
+        }
+        log::info!("Garage 61: asked to wait {secs} s before the next request");
     }
 
     fn call(&self, path: &str, query: &[(&str, String)]) -> Result<ureq::Response, String> {
+        if self.paused_until().is_some() {
+            return Err(self.busy_error());
+        }
         let mut req = self.agent.get(&format!("{API}{path}")).set("Authorization", &format!("Bearer {}", self.token));
         for (k, v) in query {
             req = req.query(k, v);
         }
+        let secs = |r: &ureq::Response| r.header("Retry-After").and_then(|v| v.trim().parse::<u64>().ok());
         match req.call() {
-            Ok(r) => Ok(r),
+            Ok(r) => {
+                // The last request a limit allows: wait before the next, rather than be refused.
+                let none_left = ["X-Ratelimit-Bucket-Remaining", "X-Ratelimit-Global-Remaining"]
+                    .iter()
+                    .filter_map(|h| r.header(h)?.trim().parse::<i64>().ok())
+                    .any(|n| n <= 0);
+                if let Some(s) = secs(&r).filter(|_| none_left) {
+                    self.pause_for(s);
+                }
+                Ok(r)
+            }
+            Err(ureq::Error::Status(429, r)) => {
+                let wait = secs(&r).or_else(|| r.into_json::<Value>().ok()?.get("details")?.get("retryAfterSeconds")?.as_u64()).unwrap_or(60);
+                self.pause_for(wait);
+                Err(self.busy_error())
+            }
             Err(ureq::Error::Status(401, _)) => Err("Token rejected — connect Garage 61 again (or check the token)".into()),
             Err(ureq::Error::Status(403, _)) => Err(NOT_ALLOWED.into()),
             Err(ureq::Error::Status(404, _)) => Err("Not found on Garage 61".into()),
-            Err(ureq::Error::Status(429, _)) => Err("Rate limited by Garage 61, will retry".into()),
-            Err(e) => Err(e.to_string()),
+            Err(ureq::Error::Status(code, _)) => Err(format!("Garage 61 answered {code}: try again later")),
+            Err(ureq::Error::Transport(t)) => Err(format!("Could not reach Garage 61 ({})", t.kind())),
         }
     }
 
+    /// A JSON answer: reused while fresh (the refresh interval), so a search is not sent
+    /// again whenever something else changes.
     fn get(&self, path: &str, query: &[(&str, String)]) -> Result<Value, String> {
-        self.call(path, query)?.into_json::<Value>().map_err(|e| e.to_string())
+        let key = format!("{path}?{}", query.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&"));
+        if let Some((at, v)) = self.cache.borrow().get(&key) {
+            if at.elapsed() < self.fresh.get() {
+                return Ok(v.clone());
+            }
+        }
+        let v: Value = self.call(path, query)?.into_json::<Value>().map_err(|e| e.to_string())?;
+        let mut c = self.cache.borrow_mut();
+        // Old answers go, so the cache stays small.
+        let keep = self.fresh.get() * 3;
+        c.retain(|_, (at, _)| at.elapsed() < keep);
+        c.insert(key, (Instant::now(), v.clone()));
+        Ok(v)
     }
 
     fn text(&self, path: &str) -> Result<String, String> {
@@ -764,12 +849,19 @@ fn conditions_lap(
 fn analyses(client: &mut Client, car: i64, track: i64, slug: &str) -> Result<Vec<AnalysisOut>, String> {
     let list = Client::items(client.get("/analyses", &[("types", "laps".into()), ("limit", "10".into())])?);
     let mut out = vec![];
-    for a in &list {
+    // Laps looked up per refresh, at most: the rest on the next ones (each is kept for good),
+    // so a first look at many analyses does not run into Garage 61's limits.
+    let mut budget = 12;
+    for a in list.iter().take(6) {
         let id = id_str(a.get("id"));
         if id.is_empty() || a.get("type").and_then(|t| t.as_str()).is_some_and(|t| t != "laps") {
             continue;
         }
         if !client.analysis_laps.contains_key(&id) {
+            if budget == 0 {
+                continue;
+            }
+            budget -= 1;
             let d = client.get(&format!("/analyses/{id}"), &[])?;
             let laps =
                 d.get("laps").and_then(|l| l.as_array()).map(|a| a.iter().map(|v| id_str(Some(v))).filter(|s| !s.is_empty()).collect()).unwrap_or_default();
@@ -778,6 +870,10 @@ fn analyses(client: &mut Client, car: i64, track: i64, slug: &str) -> Result<Vec
         let mut laps = vec![];
         for lap in client.analysis_laps.get(&id).cloned().unwrap_or_default().iter().take(8) {
             if !client.lap_meta.contains_key(lap) {
+                if budget == 0 {
+                    continue;
+                }
+                budget -= 1;
                 match client.get(&format!("/laps/{lap}"), &[]) {
                     Ok(v) => {
                         client.lap_meta.insert(lap.clone(), v);
@@ -1102,7 +1198,11 @@ pub fn spawn(hub: Arc<Hub>, config: ConfigStore, combo: Arc<Mutex<Combo>>, data_
         .spawn(move || {
             let cache = data_dir.join("garage61");
             let mut last: Option<(Combo, Garage61Config, BTreeSet<String>)> = None;
-            let mut last_fetch = Instant::now() - Duration::from_secs(3600);
+            // Not `now - 1 h`: on Windows an Instant before the PC started panics (the first
+            // fetch comes from `changed` anyway).
+            let mut last_fetch = Instant::now().checked_sub(Duration::from_secs(3600)).unwrap_or_else(Instant::now);
+            // When to try again after a failure, or once Garage 61's wait is over.
+            let mut retry_at: Option<Instant> = None;
             let mut client: Option<Client> = None;
             let publish = |s: &G61State| {
                 hub.publish("garage61", &serde_json::to_string(s).unwrap_or_default());
@@ -1153,9 +1253,15 @@ pub fn spawn(hub: Arc<Hub>, config: ConfigStore, combo: Arc<Mutex<Combo>>, data_
                     last = None;
                 } else if cur.car_id == 0 || cur.track_id == 0 {
                     publish(&G61State { status: "waiting".into(), message: "Waiting for a car and track".into(), ..Default::default() });
-                } else if changed || last_fetch.elapsed() > Duration::from_secs(cfg.refresh_minutes.max(1) as u64 * 60) {
+                } else if (changed || last_fetch.elapsed() > Duration::from_secs(cfg.refresh_minutes.max(1) as u64 * 60) || retry_at.is_some())
+                    // After a failure (or Garage 61 asking to wait): not before the time set.
+                    && retry_at.is_none_or(|t| Instant::now() >= t)
+                {
                     if client.as_ref().is_none_or(|c| c.token != cfg.token) {
                         client = Some(Client::new(&cfg.token));
+                    }
+                    if let Some(c) = client.as_ref() {
+                        c.fresh.set(Duration::from_secs((cfg.refresh_minutes.max(1) as u64 * 60).saturating_sub(10).max(50)));
                     }
                     // A refresh for the same car and track keeps what is shown until the new
                     // data is in (the delta bars keep their reference lap meanwhile); a failed
@@ -1164,17 +1270,34 @@ pub fn spawn(hub: Arc<Hub>, config: ConfigStore, combo: Arc<Mutex<Combo>>, data_
                     if !same {
                         publish(&G61State { status: "loading".into(), car: cur.car_name.clone(), track: cur.track_name.clone(), ..Default::default() });
                     }
-                    match fetch(client.as_mut().unwrap(), &cur, &cfg, &wanted, &cache) {
+                    let result = fetch(client.as_mut().unwrap(), &cur, &cfg, &wanted, &cache);
+                    // Garage 61 asked to wait part way (some answers missing): once the wait is
+                    // over, ask again for what is missing (the rest comes from the kept answers).
+                    let paused = client.as_ref().and_then(|c| c.paused_until());
+                    match result {
                         Ok(st) => {
                             publish(&st);
                             state = Some((st, cur.clone()));
+                            retry_at = paused;
                         }
-                        Err(e) if same => log::warn!("Garage 61 ({} at {}): refresh failed, keeping the last data: {e}", cur.car_name, cur.track_name),
                         Err(e) => {
-                            log::warn!("Garage 61 ({} at {}): {e}", cur.car_name, cur.track_name);
-                            let st = G61State { status: "error".into(), message: e, ..Default::default() };
-                            publish(&st);
-                            state = Some((st, cur.clone()));
+                            // Not before Garage 61's wait is over, else in a minute.
+                            retry_at = Some(paused.unwrap_or_else(|| Instant::now() + Duration::from_secs(60)));
+                            if same {
+                                log::warn!("Garage 61 ({} at {}): refresh failed, keeping the last data: {e}", cur.car_name, cur.track_name);
+                            } else {
+                                log::warn!("Garage 61 ({} at {}): {e}", cur.car_name, cur.track_name);
+                                let message = if Client::is_busy(&e) { format!("{e} (Garage 61 limits how often the app may ask)") } else { e };
+                                let st = G61State {
+                                    status: "error".into(),
+                                    message,
+                                    car: cur.car_name.clone(),
+                                    track: cur.track_name.clone(),
+                                    ..Default::default()
+                                };
+                                publish(&st);
+                                state = Some((st, cur.clone()));
+                            }
                         }
                     }
                     last = Some((cur, cfg.clone(), wanted));
@@ -1437,6 +1560,31 @@ mod tests {
             ..Default::default()
         };
         assert!(wanted_refs(&c).contains("conditions"));
+    }
+
+    #[test]
+    fn waits_when_garage61_asks() {
+        let c = Client::new("token");
+        assert!(c.paused_until().is_none());
+        c.pause_for(30);
+        // No request goes out while waiting: the answer comes straight back, saying when.
+        let e = c.get("/me", &[]).unwrap_err();
+        assert!(Client::is_busy(&e), "{e}");
+        assert!(e.contains("trying again in 3"), "{e}");
+        let left = c.paused_until().unwrap().saturating_duration_since(Instant::now());
+        assert!(left > Duration::from_secs(30) && left < Duration::from_secs(34), "{left:?}");
+        // A shorter wait asked later does not shorten it.
+        c.pause_for(5);
+        assert!(c.paused_until().unwrap().saturating_duration_since(Instant::now()) > Duration::from_secs(29));
+    }
+
+    #[test]
+    fn answers_are_reused_while_fresh() {
+        let c = Client::new("token");
+        c.cache.borrow_mut().insert("/cars?".into(), (Instant::now(), json!({"items": [1]})));
+        // Kept: no request (it would fail here, with no network to Garage 61 in tests).
+        c.pause_for(60);
+        assert_eq!(c.get("/cars", &[]).unwrap(), json!({"items": [1]}));
     }
 
     #[test]
