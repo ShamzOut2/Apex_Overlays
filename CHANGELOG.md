@@ -7,7 +7,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### Improvements
-- Track map: the pit lane is clearer: iRacing's dashes joined into one lane, a little wider and brighter, with an edge like the track's (Track → Pit lane width, Pit lane edge)
+- Track map: the pit lane is clearer: iRacing's dashes drawn as one smooth lane (in order along it, doubled lines merged), a little wider and brighter, with an edge like the track's (Track → Pit lane width, Pit lane edge)
 - Track map: pit entry and exit marked on every track with an official map: a marker at each end of the pit lane, and PIT IN / PIT OUT where it leaves and rejoins the track (taken from the ends of iRacing's pit lane until the app has seen cars drive in and out)
 
 ### Fixes

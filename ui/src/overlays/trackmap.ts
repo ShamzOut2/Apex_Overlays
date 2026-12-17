@@ -240,79 +240,92 @@ export const trackmap: OverlayDef = {
       const tw = (s.trackWidth as number) * dpr();
       // Pit lane under the track: iRacing's dashes, placed like the outline.
       if (mode === 'full' && s.showPitRoad !== false && map?.pit?.length) {
-        // iRacing draws the lane as dashes (not always listed in order along it): each joined to
-        // the nearest end of another dash close by, so it reads as a lane rather than a dotted line.
-        const pit = new Path2D();
+        // iRacing draws the lane as dashes, not always in order along it and sometimes two
+        // lines side by side. Drawn here as one smooth lane: every dash point placed by where it
+        // is beside the track, in order from the entry, averaged along short stretches into a
+        // centre line, then drawn through.
         const dashes = map.pit.map(([a, z]) => [transform(a, w, hh), transform(z, w, hh)] as [Pt, Pt]);
-        const ends = dashes.flatMap(([p, q], i) => [{ p, i }, { p: q, i }]);
-        for (const [i, [p, q]] of dashes.entries()) {
-          pit.moveTo(p[0], p[1]);
-          pit.lineTo(q[0], q[1]);
-          const reach = Math.max(Math.hypot(q[0] - p[0], q[1] - p[1]) * 3, tw * 4);
-          for (const from of [p, q]) {
-            let best: Pt | null = null;
-            let bd = reach;
-            for (const e of ends) {
-              if (e.i === i) continue;
-              const d = Math.hypot(e.p[0] - from[0], e.p[1] - from[1]);
-              if (d < bd) {
-                bd = d;
-                best = e.p;
-              }
-            }
-            if (best) {
-              pit.moveTo(from[0], from[1]);
-              pit.lineTo(best[0], best[1]);
+        const ends = dashes.flat();
+        // The track, sampled once, to tell how far round the lap a point lies beside.
+        const SAMPLES = 600;
+        const ring: Pt[] = Array.from({ length: SAMPLES }, (_, k) => locate(k / SAMPLES, 0, 1));
+        const frac = (p: Pt) => {
+          let best = 0;
+          let bd = Infinity;
+          for (let k = 0; k < SAMPLES; k++) {
+            const d = (ring[k][0] - p[0]) ** 2 + (ring[k][1] - p[1]) ** 2;
+            if (d < bd) {
+              bd = d;
+              best = k / SAMPLES;
             }
           }
-        }
-        // Clearly a lane of its own: round ends, and an edge like the track's so it stands out
-        // from the background and from the track beside it.
-        const pw = Math.max(2 * dpr(), (tw * ((s.pitRoadWidth as number) ?? 65)) / 100);
-        b.lineCap = 'round';
-        b.lineJoin = 'round';
-        if (s.pitRoadOutline !== false) {
-          b.strokeStyle = s.outlineColor as string;
-          b.lineWidth = pw + Math.max(2, (s.outlineWidth as number) || 2) * 2 * dpr();
-          b.stroke(pit);
-        }
-        b.strokeStyle = s.pitRoadColor as string;
-        b.lineWidth = pw;
-        b.stroke(pit);
-        b.lineCap = 'butt';
-        // Where the lane leaves and rejoins the track: its two ends, the dash ends furthest
-        // apart. Entry is the one the lap reaches first with the lane following it (the shorter
-        // way round from entry to exit).
-        const loose = ends;
+          return best;
+        };
+        // The lane's ends: the dash ends furthest apart. Entry is the one the lap reaches first
+        // with the lane following it (the shorter way round from entry to exit).
         let pair: [Pt, Pt] | null = null;
         let far = 0;
-        for (const a of loose)
-          for (const z of loose) {
-            const d = Math.hypot(a.p[0] - z.p[0], a.p[1] - z.p[1]);
+        for (const a of ends)
+          for (const z of ends) {
+            const d = Math.hypot(a[0] - z[0], a[1] - z[1]);
             if (d > far) {
               far = d;
-              pair = [a.p, z.p];
+              pair = [a, z];
             }
           }
         laneEnds = null;
+        const pw = Math.max(2 * dpr(), (tw * ((s.pitRoadWidth as number) ?? 65)) / 100);
         if (pair) {
-          // Lap fraction of the track point nearest each end.
-          const frac = (p: Pt) => {
-            let best = 0;
-            let bd = Infinity;
-            for (let k = 0; k < 400; k++) {
-              const q = locate(k / 400, 0, 1);
-              const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
-              if (d < bd) {
-                bd = d;
-                best = k / 400;
-              }
-            }
-            return best;
-          };
           const [fa, fz] = [frac(pair[0]), frac(pair[1])];
           const aFirst = (fz - fa + 1) % 1 < (fa - fz + 1) % 1;
           laneEnds = aFirst ? { entry: pair[0], exit: pair[1], entryPct: fa, exitPct: fz } : { entry: pair[1], exit: pair[0], entryPct: fz, exitPct: fa };
+          const span = (laneEnds.exitPct - laneEnds.entryPct + 1) % 1;
+          // Every dash's ends and middle, by how far along the lane (0 at the entry).
+          const along: [number, Pt][] = [];
+          for (const [p, q] of dashes) {
+            for (const pt of [p, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] as Pt, q]) {
+              let r = (frac(pt) - laneEnds.entryPct + 1) % 1;
+              if (r > span + (1 - span) / 2) r -= 1;
+              along.push([r, pt]);
+            }
+          }
+          along.sort((x, y) => x[0] - y[0]);
+          // Averaged over short stretches of the lane: one centre line.
+          const bins = Math.max(6, Math.min(160, Math.round(span * 900)));
+          const lo = along[0]?.[0] ?? 0;
+          const hi = along[along.length - 1]?.[0] ?? 0;
+          const sums: [number, number, number][] = Array.from({ length: bins }, () => [0, 0, 0]);
+          for (const [r, pt] of along) {
+            const k = Math.min(bins - 1, Math.max(0, Math.floor(((r - lo) / Math.max(1e-6, hi - lo)) * bins)));
+            sums[k][0] += pt[0];
+            sums[k][1] += pt[1];
+            sums[k][2] += 1;
+          }
+          let line: Pt[] = sums.filter((x) => x[2] > 0).map((x) => [x[0] / x[2], x[1] / x[2]]);
+          // The real ends kept, and the line smoothed between them.
+          line = [laneEnds.entry, ...line.slice(1, -1), laneEnds.exit];
+          const smooth = line.map((p, k) => (k === 0 || k === line.length - 1 ? p : ([(line[k - 1][0] + 2 * p[0] + line[k + 1][0]) / 4, (line[k - 1][1] + 2 * p[1] + line[k + 1][1]) / 4] as Pt)));
+          const pit = new Path2D();
+          pit.moveTo(smooth[0][0], smooth[0][1]);
+          for (let k = 1; k < smooth.length - 1; k++) {
+            const m: Pt = [(smooth[k][0] + smooth[k + 1][0]) / 2, (smooth[k][1] + smooth[k + 1][1]) / 2];
+            pit.quadraticCurveTo(smooth[k][0], smooth[k][1], m[0], m[1]);
+          }
+          const last = smooth[smooth.length - 1];
+          pit.lineTo(last[0], last[1]);
+          // Clearly a lane of its own: round ends, and an edge like the track's so it stands
+          // out from the background and from the track beside it.
+          b.lineCap = 'round';
+          b.lineJoin = 'round';
+          if (s.pitRoadOutline !== false) {
+            b.strokeStyle = s.outlineColor as string;
+            b.lineWidth = pw + Math.max(2, (s.outlineWidth as number) || 2) * 2 * dpr();
+            b.stroke(pit);
+          }
+          b.strokeStyle = s.pitRoadColor as string;
+          b.lineWidth = pw;
+          b.stroke(pit);
+          b.lineCap = 'butt';
           // A marker at each end, in the pit entry/exit colour.
           if (s.showPitLane !== false) {
             for (const p of [laneEnds.entry, laneEnds.exit]) {
@@ -381,9 +394,42 @@ export const trackmap: OverlayDef = {
         ] as [number | null | undefined, string][]) {
           if (pct == null) continue;
           tick(b, pct, s.pitColor as string, across, 2, nl);
-          if (mode !== 'flat') pitLabel(b, pct, label, across, nl);
+          // Beyond the end of the official pit lane (clear of the lane and the track), else
+          // on the inside of the track.
+          const end = mode === 'full' && laneEnds ? (label === 'PIT IN' ? laneEnds.entry : laneEnds.exit) : null;
+          if (end) laneLabel(b, end, pct, label);
+          else if (mode !== 'flat') pitLabel(b, pct, label, across, nl);
         }
       }
+    };
+
+    /** "PIT IN" / "PIT OUT" just past the lane's end, on the side away from the track. */
+    const laneLabel = (b: CanvasRenderingContext2D, end: Pt, pct: number, label: string) => {
+      const k = dpr();
+      const t = locate(pct, 0, 1);
+      let dx = end[0] - t[0];
+      let dy = end[1] - t[1];
+      const len = Math.hypot(dx, dy);
+      if (len < 1) {
+        // The lane ends on the track: off to the inside of the map.
+        dx = canvas.width / 2 - end[0];
+        dy = canvas.height / 2 - end[1];
+      }
+      const n = Math.hypot(dx, dy) || 1;
+      family ||= getComputedStyle(root).getPropertyValue('--font') || 'sans-serif';
+      const size = Math.max(7, (s.cornerFontSize as number) * 0.85) * k;
+      b.font = `800 ${size}px ${family}`;
+      const half = b.measureText(label).width / 2;
+      const off = (s.trackWidth as number) * k + size * 0.9 + half * 0.6;
+      const x = Math.min(canvas.width - half - 2, Math.max(half + 2, end[0] + (dx / n) * off));
+      const y = Math.min(canvas.height - size, Math.max(size, end[1] + (dy / n) * off));
+      b.textAlign = 'center';
+      b.textBaseline = 'middle';
+      b.lineWidth = 3 * k;
+      b.strokeStyle = 'rgba(0,0,0,0.75)';
+      b.strokeText(label, x, y);
+      b.fillStyle = s.pitColor as string;
+      b.fillText(label, x, y);
     };
 
     /** Small "PIT IN" / "PIT OUT" text on the inside of the track. */
