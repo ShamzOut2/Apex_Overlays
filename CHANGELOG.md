@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 2.0.3
 
 ### Improvements
 - Track map: the pit lane is clearer: iRacing's dashes drawn as one smooth lane (in order along it, doubled lines merged) that leaves and rejoins the track, a little wider and brighter, with an edge like the track's (Track → Pit lane width, Pit lane edge)
