@@ -258,15 +258,30 @@ impl<'a> Row<'a> {
 
 /// Decode the NUL-terminated session info string.
 ///
-/// Current iRacing builds write UTF-8 (driver names like "Dvořák" carry
-/// letters Latin-1 doesn't have); older builds and some replays write
-/// Windows-1252. Valid UTF-8 is taken as is, anything else as Windows-1252.
+/// Current iRacing builds write driver names in UTF-8 ("Šedivý", "Dvořák" carry
+/// letters Latin-1 doesn't have), but the string isn't always valid UTF-8 as a
+/// whole: older builds, replays and some fields still write Windows-1252 bytes.
+/// So each run of valid UTF-8 is read as UTF-8 and only the bytes that aren't
+/// are read as Windows-1252; one stray byte no longer garbles every name.
 pub fn decode_session_info(b: &[u8]) -> String {
     let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
-    let b = &b[..end];
-    match std::str::from_utf8(b) {
-        Ok(s) => s.to_string(),
-        Err(_) => b.iter().map(|&c| cp1252(c)).collect(),
+    let mut rest = &b[..end];
+    let mut out = String::with_capacity(rest.len());
+    loop {
+        match std::str::from_utf8(rest) {
+            Ok(s) => {
+                out.push_str(s);
+                return out;
+            }
+            Err(e) => {
+                let (good, bad) = rest.split_at(e.valid_up_to());
+                // valid_up_to() guarantees this prefix is UTF-8.
+                out.push_str(std::str::from_utf8(good).unwrap_or_default());
+                let n = e.error_len().unwrap_or(bad.len()).max(1);
+                out.extend(bad[..n].iter().map(|&c| cp1252(c)));
+                rest = &bad[n..];
+            }
+        }
     }
 }
 
@@ -327,6 +342,10 @@ mod tests {
         // Windows-1252, as older builds write it.
         let cp = b"UserName: Pe\xf1a M\xfcller \x8aime \x9e\0";
         assert_eq!(decode_session_info(cp), "UserName: Peña Müller Šime ž");
+        // Both in one string: a Windows-1252 byte elsewhere mustn't spoil the UTF-8 names.
+        let mut mixed = b"TrackName: Circuit de N\xeemes\n".to_vec();
+        mixed.extend_from_slice("UserName: Michal Šedivý\n".as_bytes());
+        assert_eq!(decode_session_info(&mixed), "TrackName: Circuit de Nîmes\nUserName: Michal Šedivý\n");
     }
 
     #[test]
