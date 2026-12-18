@@ -375,7 +375,9 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .header .info[data-flag='red'] { color: var(--bad); }
 
 /* Header session badge, finish flag, personal-best lap colour */
-.header-left { display: flex; align-items: center; gap: 0.5em; min-width: 0; }
+/* The title and session badge keep their width; long session details are cut short (…) instead of running over them. */
+.header-left { display: flex; align-items: center; gap: 0.5em; flex: none; }
+.header > .info { flex: 0 1 auto; min-width: 0; }
 .session-badge { padding: 0.05em 0.45em; border-radius: 3px; font-size: 0.72em; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; background: var(--subtle); color: var(--dim); text-shadow: none; }
 .session-badge[data-type='race'] { background: var(--accent); color: var(--on-accent, #fff); }
 .session-badge[data-type='qualifying'] { background: var(--sess-qual, var(--accent)); color: var(--on-sess-qual, #fff); }

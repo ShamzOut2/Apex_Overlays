@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Fixes
+- Overlay headers: when the session details are too long for the header, they're cut short (…) instead of running over the title and session badge (Relative's QUALIFYING badge under "SOF 2628")
+
 ## 2.0.5
 
 ### Fixes
