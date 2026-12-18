@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Fixes
+- Accented driver names (Šedivý, Dvořák…) could still show garbled ("Å edivÃ½") when anything else in iRacing's session info wasn't UTF-8: each part is now read on its own, so names are UTF-8 whatever else the session holds
+
 ## 2.0.4
 
 ### Fixes
