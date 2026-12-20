@@ -9,6 +9,9 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ### Fixes
 - Light update rate: the car's data back to 30 times a second (2.0.8 made it 20, and Driver inputs lagged behind the pedals)
 
+### Removed
+- Theme → Blur the game behind the overlays: on many PCs it turned the overlays black instead. Frosted glass (drawn by the overlays themselves) stays
+
 ## 2.0.8
 
 ### New features

@@ -90,14 +90,6 @@ export const THEME: SettingDef[] = [
     help: 'Every overlay’s background as frosted glass: a milky veil with a fine grain and a light edge. Its see-through-ness is the background opacity above. Low CPU: drawn once, it costs no more than a plain background',
   },
   { key: 'frost', when: (v) => v.frosted === true, label: 'Frost', type: 'number', default: 50, min: 0, max: 100, unit: '%', group: 'Transparency', help: 'How milky the glass is' },
-  {
-    key: 'blur',
-    label: 'Blur the game behind the overlays',
-    type: 'bool',
-    default: false,
-    group: 'Transparency',
-    help: 'Windows blurs what is behind each overlay’s window, on your screen (not in OBS, where nothing is behind a browser source). With or without the frosted glass. Done by the graphics card, not the CPU; on some Windows 11 versions it makes moving and resizing overlays slower',
-  },
   { key: 'overlayOpacity', label: 'Overlay opacity (all overlays)', type: 'number', default: 100, min: 10, max: 100, unit: '%', group: 'Transparency' },
   { key: 'radius', label: 'Corner radius', type: 'number', default: 6, min: 0, max: 24, unit: 'px', group: 'Shape' },
   { key: 'rowAlt', label: 'Alternate row shading', type: 'number', default: 4, min: 0, max: 30, unit: '%', group: 'Shape' },
@@ -389,8 +381,7 @@ const grain = (g: number) =>
 
 /** Frosted glass (theme): over the background colour (at its opacity) a milky veil lighter at
  *  the top, the grain, a light edge and a sheen along the top. A page cannot blur the game behind
- *  its window (it never sees it): that is Windows' blur (theme: Blur the game behind the overlays),
- *  so no CSS blur here, which only cost time blurring nothing. */
+ *  its window (it never sees it), so no CSS blur here, which only cost time blurring nothing. */
 function frostGlass(s: CSSStyleDeclaration, t: Values, bgOpacity: number) {
   if (t.frosted !== true || bgOpacity <= 0) {
     for (const v of ['--frost-image', '--frost-edge']) s.removeProperty(v);
