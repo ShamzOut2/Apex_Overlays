@@ -79,6 +79,12 @@ pub struct LapRec {
 pub struct CarHist {
     pub seen: bool,
     pub last_progress: f64,
+    /// How far iRacing's count of laps started (CarIdxLap) runs ahead of the laps it credits
+    /// (CarIdxLapCompleted, what its results and positions go by): normally 0 (on lap n+1 with
+    /// n done). A tow, a reset or a lap not credited can leave it off by one or more for the
+    /// rest of the race, which put a car a lap further on than it was.
+    pub lap_offset: i32,
+    pub lap_offset_read: bool,
     pub was_on_pit: bool,
     pub pit_stops: i32,
     pub last_pit_lap: i32,
@@ -1110,10 +1116,12 @@ impl Engine {
         self.statics.get(idx).and_then(|s| s.as_ref())
     }
 
+    /// How far round the race a car is (laps and the fraction of this one), by the laps iRacing
+    /// credits it with.
     pub fn progress(&self, idx: usize) -> f64 {
         let c = &self.tel.cars[idx];
         if c.in_world() {
-            c.progress()
+            c.progress() - self.hist[idx].lap_offset as f64
         } else {
             self.hist[idx].last_progress
         }
@@ -1657,7 +1665,19 @@ impl Engine {
             h.prev_completed = c.lap_completed;
             Self::track_incidents(h, c, now, self.info.track_length_km, racing || self.tel.session_state == STATE_RACING);
             h.seen = true;
-            h.last_progress = c.progress();
+            // Laps started against laps credited, read mid-lap: near the line the two counters
+            // and the fraction do not turn over on the same tick.
+            if c.lap >= 0 && c.lap_completed >= 0 && (0.1..0.9).contains(&c.pct) {
+                let offset = c.lap - 1 - c.lap_completed;
+                // Written when it changes during the session (not on first sight).
+                if offset != h.lap_offset && h.lap_offset_read {
+                    let number = self.statics[i].as_ref().map_or("?", |s| s.number.as_str());
+                    log::info!("laps: car #{number} on lap {} with {} credited (counted by the credited laps)", c.lap, c.lap_completed);
+                }
+                h.lap_offset = offset;
+                h.lap_offset_read = true;
+            }
+            h.last_progress = c.progress() - h.lap_offset as f64;
             if c.on_pit_road {
                 h.pit_this_lap = true;
             }
@@ -1892,7 +1912,7 @@ pub(crate) mod tests {
     }
 
     pub fn place(e: &mut Engine, idx: usize, lap: i32, pct: f32) {
-        e.tel.cars[idx] = CarTel { lap, pct, est_time: pct * 100.0, surface: surface::ON_TRACK, ..Default::default() };
+        e.tel.cars[idx] = CarTel { lap, lap_completed: lap - 1, pct, est_time: pct * 100.0, surface: surface::ON_TRACK, ..Default::default() };
     }
 
     #[test]
@@ -2105,6 +2125,27 @@ pub(crate) mod tests {
         assert_eq!((a.last, a.total, a.unit, a.filling), (41.5, 41.5, "L", false));
         // iRacing does not tell other cars' fuel.
         assert!(crate::topics::extras(&e, 1).fuel_added.is_none());
+    }
+
+    #[test]
+    fn race_order_goes_by_the_laps_iracing_credits() {
+        // Cars 0 and 2 in one class, on the same lap by what iRacing credits (5 done); car 2's
+        // lap counter ran a lap ahead (a tow, say). It is behind on track, and stays behind.
+        let mut e = engine(4, true);
+        place(&mut e, 0, 6, 0.50);
+        place(&mut e, 1, 6, 0.60);
+        place(&mut e, 2, 7, 0.40);
+        e.tel.cars[2].lap_completed = 5;
+        place(&mut e, 3, 6, 0.30);
+        e.tick();
+        assert_eq!(e.row(0).unwrap().class_pos, 1);
+        assert_eq!(e.row(2).unwrap().class_pos, 2);
+        let order: Vec<usize> = e.order.iter().map(|r| r.idx).collect();
+        assert_eq!(order, vec![1, 0, 2, 3]);
+        // Near the line, where the counters turn over a tick apart, it keeps what it learned.
+        e.tel.cars[2].pct = 0.02;
+        e.tick();
+        assert_eq!(e.row(2).unwrap().class_pos, 2);
     }
 
     #[test]

@@ -11,6 +11,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 - Monitoring splits Windows CPU into Drawing (WebView2 putting the windows on screen) and Pages (the overlays themselves), to see which way the windows' cost goes
 
 ### Fixes
+- Race positions in Standings and Relative go by the laps iRacing credits each car with, which its own positions and results use. They went by iRacing's count of laps started, which a tow, a reset or a lap not credited can leave a lap or more ahead for the rest of the race: those cars, you included, showed places higher than they were until the flag
 - Overlay update rate Light no longer speeds up overlays that run slower than 10 updates a second (Weather and Garage cover went from 5 to 10 a second)
 
 ### Improvements
