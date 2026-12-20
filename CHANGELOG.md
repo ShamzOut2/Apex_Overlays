@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Fixes
+- Light update rate: the car's data back to 30 times a second (2.0.8 made it 20, and Driver inputs lagged behind the pedals)
+
 ## 2.0.8
 
 ### New features
