@@ -418,6 +418,8 @@ button.flag-row:hover { background: var(--panel-2); border-color: var(--line); }
 .mon-tile-val.warn { color: #ffb020; }
 .mon-tile-val.bad { color: var(--bad); }
 .mon-sub { margin: 4px 0 2px; font-size: 13px; }
+.mon-tile-sub { color: var(--dim); font-size: 11.5px; margin-top: 2px; }
+.mon-drive p { margin: 4px 0; }
 .cost-list { display: grid; gap: 3px; margin: 6px 0 12px; }
 .cost-row { display: grid; grid-template-columns: minmax(110px, 1.2fr) 2fr 80px 56px; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 6px; background: var(--panel-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .cost-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

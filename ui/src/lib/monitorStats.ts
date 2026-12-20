@@ -21,6 +21,8 @@ export const STATS: Stat[] = [
   { id: 'cpu', label: 'App CPU', help: 'Apex Overlays and all its overlay windows, % of your PC', value: (m) => pct(m.cpu), level: (m, w) => cpuLevel(m.cpu, w) },
   { id: 'cpuApp', label: 'Engine CPU', help: 'The app itself: telemetry, calculations, sending data', value: (m) => pct(m.cpuApp), level: (m, w) => cpuLevel(m.cpuApp, w) },
   { id: 'cpuWindows', label: 'Windows CPU', help: 'The overlay windows drawing (WebView2)', value: (m) => pct(m.cpuWindows), level: (m, w) => cpuLevel(m.cpuWindows, w) },
+  { id: 'cpuGpu', label: 'Drawing CPU', help: 'Part of Windows CPU: WebView2 putting the overlay windows on screen (its GPU process). Grows with how many overlays are shown and how often they change', value: (m) => pct(m.cpuGpu ?? 0), level: (m, w) => cpuLevel(m.cpuGpu ?? 0, w) },
+  { id: 'cpuPages', label: 'Pages CPU', help: 'Part of Windows CPU: the overlay pages themselves (their script, layout and painting)', value: (m) => pct(m.cpuPages ?? 0), level: (m, w) => cpuLevel(m.cpuPages ?? 0, w) },
   {
     id: 'topOverlay',
     label: 'Busiest overlay',

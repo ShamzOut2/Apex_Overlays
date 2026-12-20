@@ -6,6 +6,10 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ## Unreleased
 
+### New features
+- Monitoring records what the app uses while you drive (in the car, off pit road), with the settings window closed: back in the pits, "While you drive" shows the average and the busiest second (when, and how busy your whole PC was then), time spent above 8%, and the busiest overlays over the drive and at the peak. Each drive is also summed up in the log
+- Monitoring splits Windows CPU into Drawing (WebView2 putting the windows on screen) and Pages (the overlays themselves), to see which way the windows' cost goes
+
 ### Fixes
 - Overlay update rate Light no longer speeds up overlays that run slower than 10 updates a second (Weather and Garage cover went from 5 to 10 a second)
 
