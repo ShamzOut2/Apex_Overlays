@@ -507,6 +507,8 @@ pub struct Engine {
     remote_countries: std::collections::BTreeMap<i64, String>,
     /// Session time the leader took the chequered flag.
     checkered_at: Option<f64>,
+    /// The player's lap whose position was last written to the log (race only).
+    logged_pos_lap: i32,
     /// When the game first showed the white flag this race (the leader on its last lap).
     white_at: Option<f64>,
     last_session: (i64, i32),
@@ -575,6 +577,7 @@ impl Engine {
             remote_track: None,
             remote_countries: Default::default(),
             checkered_at: None,
+            logged_pos_lap: -1,
             white_at: None,
             last_session: (-1, -1),
             last_state: 0,
@@ -1185,6 +1188,35 @@ impl Engine {
     }
 
     /// Advance all derived state after the source has written a new telemetry row.
+    /// Each lap of a race, the player's position in the log: the app's (class and overall) and
+    /// iRacing's own, so a report of a wrong position can be checked against what both said.
+    fn log_position(&mut self) {
+        if !self.is_race() {
+            return;
+        }
+        let Ok(me) = usize::try_from(self.tel.player_idx) else { return };
+        let done = self.tel.cars.get(me).map_or(0, |c| c.lap_completed);
+        if done <= 0 || done == self.logged_pos_lap {
+            return;
+        }
+        self.logged_pos_lap = done;
+        let Some(r) = self.row(me) else { return };
+        let c = &self.tel.cars[me];
+        let classes = self.classes.len();
+        let mine = self.classes.iter().find(|k| self.static_of(me).is_some_and(|s| s.class.id == k.key.id));
+        log::info!(
+            "position after lap {done}: P{} in class{} (of {}), P{} overall (of {}); iRacing says P{} in class, P{} overall{}",
+            r.class_pos,
+            mine.map(|k| format!(" {}", k.key.name)).unwrap_or_default(),
+            mine.map_or(0, |k| k.count),
+            r.pos,
+            self.order.len(),
+            c.class_position,
+            c.position,
+            if classes > 1 { format!(" ({classes} classes)") } else { String::new() }
+        );
+    }
+
     pub fn tick(&mut self) {
         // A recorded outline or an official map arriving: the corners follow.
         let id = self.info.track_id;
@@ -1202,6 +1234,7 @@ impl Engine {
             self.fuel.new_session();
             self.energy.new_session();
             self.checkered_at = None;
+            self.logged_pos_lap = -1;
             self.white_at = None;
             self.ghost_hits = 0;
             self.sector_times = Default::default();
@@ -1218,6 +1251,7 @@ impl Engine {
         self.follow_race();
         self.update_slowdowns();
         self.compute_order();
+        self.log_position();
         self.compute_ir();
         let flags_now = self.tel.session_flags;
         let white_long_ago = self.white_at.is_none_or(|w| self.tel.session_time - w >= WHITE_LAP_MIN);
