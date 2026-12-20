@@ -181,7 +181,8 @@ function rebuild() {
   if (!topics.includes('player')) client.unsubscribe('player');
   // Light (least CPU): an overlay's own slower rates halved again (at least 10 a second).
   const light = config.updateRate === 'fast';
-  const rate = (hz: number | undefined) => (hz && light ? Math.max(10, Math.round(hz / 2)) : hz);
+  // Never faster than the overlay's own rate (a 5-a-second overlay stays at 5).
+  const rate = (hz: number | undefined) => (hz && light ? Math.min(hz, Math.max(10, Math.round(hz / 2))) : hz);
   baseRates.clear();
   for (const t of topics) baseRates.set(t, rate(def.rates?.[t]) ?? 0);
   applyRates();
