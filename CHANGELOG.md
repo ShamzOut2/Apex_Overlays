@@ -10,13 +10,13 @@ Each version groups its changes under `### New features`, `### Improvements` and
 - Monitoring records what the app uses while you drive (in the car, off pit road), with the settings window closed: back in the pits, "While you drive" shows the average and the busiest second (when, and how busy your whole PC was then), time spent above 8%, and the busiest overlays over the drive and at the peak. Each drive is also summed up in the log
 - Monitoring splits Windows CPU into Drawing (WebView2 putting the windows on screen) and Pages (the overlays themselves), to see which way the windows' cost goes
 
-### Fixes
-- Race positions in Standings and Relative go by the laps iRacing credits each car with, which its own positions and results use. They went by iRacing's count of laps started, which a tow, a reset or a lap not credited can leave a lap or more ahead for the rest of the race: those cars, you included, showed places higher than they were until the flag
-- Overlay update rate Light no longer speeds up overlays that run slower than 10 updates a second (Weather and Garage cover went from 5 to 10 a second)
-
 ### Improvements
 - The log notes your race position after each lap, the app's (in class and overall) beside iRacing's own, so a position that looks wrong can be checked afterwards
 - Car classes in hosted sessions: when a session has more than one class (a multiclass official, or a hosted session with a class per car) and iRacing leaves the classes without colours of their own (all white, black or the same), they get iRacing's multiclass colours by speed, fastest first: yellow, blue, pink, purple, green. Classes iRacing has coloured keep their colours
+
+### Fixes
+- Race positions in Standings and Relative go by the laps iRacing credits each car with, which its own positions and results use. They went by iRacing's count of laps started, which a tow, a reset or a lap not credited can leave a lap or more ahead for the rest of the race: those cars, you included, showed places higher than they were until the flag
+- Overlay update rate Light no longer speeds up overlays that run slower than 10 updates a second (Weather and Garage cover went from 5 to 10 a second)
 
 ## 2.0.6
 
