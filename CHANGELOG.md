@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 2.0.7
 
 ### New features
 - Monitoring records what the app uses while you drive (in the car, off pit road), with the settings window closed: back in the pits, "While you drive" shows the average and the busiest second (when, and how busy your whole PC was then), time spent above 8%, and the busiest overlays over the drive and at the peak. Each drive is also summed up in the log
