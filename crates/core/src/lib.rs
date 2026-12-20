@@ -381,6 +381,7 @@ fn run(
                     logging::set_context("");
                     log_context = (String::new(), i32::MIN);
                     hub.on_track.store(false, Ordering::Relaxed);
+                    hub.publish("presence", &presence(false, false));
                     logged_session = (0, String::new());
                     e.reset();
                     hub.connected.store(false, Ordering::Relaxed);
@@ -494,6 +495,9 @@ fn run(
                     hub.host(crate::hub::HostEvent::LeftPits);
                 }
                 hub.on_track.store(driving && !e.tel.on_pit_road, Ordering::Relaxed);
+                // In the car and on pit road, sent only when it changes: what overlays hide by
+                // (instead of each taking the 60 Hz player topic just for that).
+                hub.publish("presence", &presence(e.tel.is_on_track, e.tel.on_pit_road));
                 let t0 = std::time::Instant::now();
                 e.tick();
                 // The numbers for other apps, a few times a second while something reads them.
@@ -653,4 +657,9 @@ fn publish(e: &Engine, hub: &Hub, keys: &mut Keys, force: bool) {
         }
         hub.publish(t.name(), &t.build(e));
     }
+}
+
+/// The `presence` topic: in the car, and on pit road.
+fn presence(on_track: bool, on_pit_road: bool) -> String {
+    format!(r#"{{"onTrack":{on_track},"onPitRoad":{on_pit_road}}}"#)
 }

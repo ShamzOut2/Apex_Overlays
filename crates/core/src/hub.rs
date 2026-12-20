@@ -130,6 +130,31 @@ pub struct Hub {
     pub external: Mutex<(String, Option<std::time::Instant>)>,
     /// The last pit stop control message (for other apps).
     pub pit_message: Mutex<String>,
+    /// What each overlay window last said its drawing costs (see `OverlayCost`), and when.
+    pub overlay_costs: Mutex<HashMap<String, (std::time::Instant, OverlayCost)>>,
+}
+
+/// One overlay window's own measure of its drawing: the time its page spends turning data into
+/// what it shows (script, style and layout), and how often it does.
+#[derive(Debug, Clone, Default, Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlayCost {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub kind: String,
+    /// What the overlay is called (its own name, or its kind's).
+    #[serde(default)]
+    pub name: String,
+    /// Milliseconds of work per second (10 ms/s is 1% of one CPU core).
+    #[serde(default)]
+    pub ms: f32,
+    /// Updates drawn per second.
+    #[serde(default)]
+    pub updates: f32,
+    /// Hidden right now (draws nothing until shown).
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 /// Counters the monitor turns into rates.
@@ -162,6 +187,7 @@ impl Default for Hub {
             session_yaml: Mutex::new(String::new()),
             external: Default::default(),
             pit_message: Default::default(),
+            overlay_costs: Default::default(),
         }
     }
 }

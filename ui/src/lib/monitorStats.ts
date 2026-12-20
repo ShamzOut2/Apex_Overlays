@@ -21,6 +21,19 @@ export const STATS: Stat[] = [
   { id: 'cpu', label: 'App CPU', help: 'Apex Overlays and all its overlay windows, % of your PC', value: (m) => pct(m.cpu), level: (m, w) => cpuLevel(m.cpu, w) },
   { id: 'cpuApp', label: 'Engine CPU', help: 'The app itself: telemetry, calculations, sending data', value: (m) => pct(m.cpuApp), level: (m, w) => cpuLevel(m.cpuApp, w) },
   { id: 'cpuWindows', label: 'Windows CPU', help: 'The overlay windows drawing (WebView2)', value: (m) => pct(m.cpuWindows), level: (m, w) => cpuLevel(m.cpuWindows, w) },
+  {
+    id: 'topOverlay',
+    label: 'Busiest overlay',
+    help: 'The overlay window whose script does the most work, and how much each second (10 ms a second is 1% of one CPU core; drawing it on screen comes on top)',
+    value: (m) => {
+      const top = m.overlays?.find((c) => !c.hidden);
+      return top ? `${top.name} ${top.ms.toFixed(0)} ms/s` : '–';
+    },
+    level: (m) => {
+      const ms = m.overlays?.find((c) => !c.hidden)?.ms ?? 0;
+      return ms >= 15 ? 'bad' : ms >= 5 ? 'warn' : '';
+    },
+  },
   { id: 'systemCpu', label: 'PC CPU', help: 'Your whole PC, iRacing included', value: (m) => pct(m.systemCpu) },
   { id: 'memory', label: 'Memory', help: 'Memory used by the app and its windows', value: (m) => mb(m.memoryMb) },
   { id: 'memoryApp', label: 'Engine memory', help: 'Memory of the app itself', value: (m) => mb(m.memoryAppMb) },

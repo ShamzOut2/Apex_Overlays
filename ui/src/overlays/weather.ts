@@ -25,7 +25,8 @@ export const weather: OverlayDef = {
   name: 'Weather',
   description: 'Live weather with a wind compass that turns with your car (head, tail or crosswind at a glance), plus temperatures, sky, rain and track wetness.',
   topics: ['session', 'player'],
-  rates: { player: 15 },
+  // Only the car's heading, for the wind arrow.
+  rates: { player: 5 },
   size: [300, 170],
   settings: [
     { key: 'compassSize', label: 'Compass size', type: 'number', default: 8, min: 4, max: 20, step: 0.5, unit: 'em', group: 'Compass' },

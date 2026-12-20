@@ -39,6 +39,17 @@ pub struct MonitorOut {
     pub engine_cpu: f32,
     pub uptime: u64,
     pub cores: u32,
+    /// Each overlay window's drawing cost, costliest first (windows that reported lately).
+    pub overlays: Vec<crate::hub::OverlayCost>,
+}
+
+/// The overlays' latest costs, costliest first; windows silent for 10 s (closed) are dropped.
+fn overlay_costs(hub: &Hub) -> Vec<crate::hub::OverlayCost> {
+    let mut costs = hub.overlay_costs.lock().unwrap();
+    costs.retain(|_, (at, _)| at.elapsed() < Duration::from_secs(10));
+    let mut out: Vec<_> = costs.values().map(|(_, c)| crate::hub::OverlayCost { ms: round(c.ms, 1), updates: round(c.updates, 0), ..c.clone() }).collect();
+    out.sort_by(|a, b| b.ms.total_cmp(&a.ms).then_with(|| a.id.cmp(&b.id)));
+    out
 }
 
 /// The process and everything it started (WebView2 browser, renderer and GPU processes).
@@ -165,6 +176,7 @@ pub fn spawn(hub: Arc<Hub>) {
                 engine_cpu: round(tick_ns / 1e9 / dt * 100.0, 2),
                 uptime: started.elapsed().as_secs(),
                 cores: cores as u32,
+                overlays: overlay_costs(&hub),
             };
             hub.publish("monitor", &serde_json::to_string(&out).unwrap_or_default());
         }

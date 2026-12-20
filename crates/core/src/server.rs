@@ -11,10 +11,11 @@ use axum::routing::get;
 use axum::{Json, Router};
 use rust_embed::RustEmbed;
 use serde::Deserialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tokio::sync::broadcast::error::RecvError;
 
 #[derive(RustEmbed)]
@@ -504,6 +505,12 @@ enum ClientMsg {
     Unsub {
         topics: Vec<String>,
     },
+    /// Send `topic` to this window at most `hz` times a second (the newest each time; 0: as it
+    /// comes). Saves waking the window for updates it would throw away.
+    Rate {
+        topic: String,
+        hz: f32,
+    },
     SetEditMode {
         value: bool,
     },
@@ -553,6 +560,8 @@ enum ClientMsg {
         #[serde(default)]
         message: String,
     },
+    /// An overlay window's drawing cost over the last few seconds (for Monitoring).
+    Cost(crate::hub::OverlayCost),
     /// SimHub: what there is (found, plugin installed), or make and install the plugin.
     SimhubStatus,
     SimhubInstall,
@@ -605,11 +614,68 @@ async fn ws(upgrade: WebSocketUpgrade, State(s): State<AppState>) -> Response {
     upgrade.on_upgrade(move |socket| client(socket, s))
 }
 
+/// Per-window send rates: a topic limited to so many updates a second, when it last went,
+/// and the newest message held back until it may.
+#[derive(Default)]
+struct Rates(HashMap<String, Rate>);
+
+struct Rate {
+    gap: Duration,
+    last: Option<Instant>,
+    held: Option<Arc<str>>,
+}
+
+impl Rates {
+    /// `hz` 0: as it comes (anything held back goes straight away).
+    fn set(&mut self, topic: String, hz: f32) {
+        // A little early is fine: the window's frames are not exact either.
+        let gap = if hz.is_finite() && hz > 0.0 { Duration::from_secs_f32((1.0 / hz.min(1000.0) - 0.002).max(0.0)) } else { Duration::ZERO };
+        self.0.entry(topic).and_modify(|r| r.gap = gap).or_insert(Rate { gap, last: None, held: None });
+    }
+
+    /// Whether `msg` goes now; if not, it is held (replacing an older one) until `due`.
+    fn pass(&mut self, topic: &str, msg: &Arc<str>, now: Instant) -> bool {
+        let Some(r) = self.0.get_mut(topic) else { return true };
+        if r.last.is_none_or(|l| now.duration_since(l) >= r.gap) {
+            r.last = Some(now);
+            r.held = None;
+            true
+        } else {
+            r.held = Some(msg.clone());
+            false
+        }
+    }
+
+    /// When the next held message may go.
+    fn due(&self) -> Option<Instant> {
+        self.0.values().filter(|r| r.held.is_some()).filter_map(|r| r.last.map(|l| l + r.gap)).min()
+    }
+
+    /// Held messages that may go now.
+    fn release(&mut self, now: Instant) -> Vec<Arc<str>> {
+        let mut out = vec![];
+        for r in self.0.values_mut() {
+            if r.held.is_some() && r.last.is_none_or(|l| now.duration_since(l) >= r.gap) {
+                r.last = Some(now);
+                out.extend(r.held.take());
+            }
+        }
+        out
+    }
+
+    fn forget(&mut self, topic: &str) {
+        self.0.remove(topic);
+    }
+}
+
 async fn client(mut socket: WebSocket, s: AppState) {
     s.hub.clients.fetch_add(1, Ordering::Relaxed);
     let mut rx = s.hub.receiver();
     let mut subs: HashSet<String> = HashSet::new();
+    let mut rates = Rates::default();
+    let far = || tokio::time::Instant::now() + Duration::from_secs(3600);
     loop {
+        let due = rates.due().map(tokio::time::Instant::from_std).unwrap_or_else(far);
         tokio::select! {
             msg = socket.recv() => {
                 let text = match msg {
@@ -619,16 +685,34 @@ async fn client(mut socket: WebSocket, s: AppState) {
                 };
                 let Ok(m) = serde_json::from_str::<ClientMsg>(&text) else { continue };
                 let mut send_now: Vec<Arc<str>> = vec![];
-                handle(&s, m, &mut subs, &mut send_now);
+                match m {
+                    ClientMsg::Rate { topic, hz } => rates.set(topic, hz),
+                    ClientMsg::Unsub { ref topics } => {
+                        for t in topics {
+                            rates.forget(t);
+                        }
+                        handle(&s, m, &mut subs, &mut send_now);
+                    }
+                    m => handle(&s, m, &mut subs, &mut send_now),
+                }
                 for m in send_now {
                     if socket.send(Message::Text(m.to_string().into())).await.is_err() {
                         break;
                     }
                 }
             }
+            _ = tokio::time::sleep_until(due) => {
+                for msg in rates.release(Instant::now()) {
+                    if socket.send(Message::Text(msg.to_string().into())).await.is_err() {
+                        break;
+                    }
+                    s.hub.stats.bytes_sent.fetch_add(msg.len() as u64, Ordering::Relaxed);
+                    s.hub.stats.messages_sent.fetch_add(1, Ordering::Relaxed);
+                }
+            }
             r = rx.recv() => match r {
                 Ok((topic, msg)) => {
-                    if subs.contains(&*topic) {
+                    if subs.contains(&*topic) && rates.pass(&topic, &msg, Instant::now()) {
                         if socket.send(Message::Text(msg.to_string().into())).await.is_err() {
                             break;
                         }
@@ -666,6 +750,8 @@ fn handle(s: &AppState, m: ClientMsg, subs: &mut HashSet<String>, send_now: &mut
                 }
             }
         }
+        // Kept per connection (see `client`).
+        ClientMsg::Rate { .. } => {}
         ClientMsg::Unsub { topics } => {
             for t in topics {
                 if subs.remove(&t) {
@@ -758,6 +844,17 @@ fn handle(s: &AppState, m: ClientMsg, subs: &mut HashSet<String>, send_now: &mut
             }
         }),
         ClientMsg::ImportLeague { league_id, season_id } => import_league(s.clone(), league_id, season_id),
+        ClientMsg::Cost(mut c) => {
+            c.name = c.name.chars().take(60).collect();
+            c.kind = c.kind.chars().take(40).collect();
+            if !c.id.is_empty() && c.ms.is_finite() && c.updates.is_finite() {
+                let mut costs = s.hub.overlay_costs.lock().unwrap();
+                // Only so many (a page could make up ids).
+                if costs.len() < 200 || costs.contains_key(&c.id) {
+                    costs.insert(c.id.chars().take(80).collect(), (std::time::Instant::now(), c));
+                }
+            }
+        }
         ClientMsg::AutoSize { id, width, height } => s.hub.host(HostEvent::AutoSize { id, width, height }),
         ClientMsg::CheckUpdate | ClientMsg::InstallUpdate if !s.hub.updates_supported.load(Ordering::Relaxed) => {
             s.hub.publish("update", r#"{"status":"unsupported","message":"Updates are installed by the Apex Overlays desktop app"}"#);
@@ -882,6 +979,30 @@ pub fn merge_json(target: &mut serde_json::Value, patch: &serde_json::Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rates_hold_back_and_send_the_newest() {
+        let mut r = Rates::default();
+        let t0 = Instant::now();
+        let msg = |s: &str| -> Arc<str> { s.into() };
+        // Unlimited topics always pass.
+        assert!(r.pass("session", &msg("s"), t0));
+        r.set("player".into(), 10.0);
+        assert!(r.pass("player", &msg("a"), t0));
+        // Too soon: held, the newer replacing the older.
+        assert!(!r.pass("player", &msg("b"), t0 + Duration::from_millis(30)));
+        assert!(!r.pass("player", &msg("c"), t0 + Duration::from_millis(60)));
+        let due = r.due().unwrap();
+        assert!(due > t0 + Duration::from_millis(90) && due <= t0 + Duration::from_millis(100));
+        assert!(r.release(t0 + Duration::from_millis(80)).is_empty());
+        assert_eq!(r.release(due).iter().map(|m| m.to_string()).collect::<Vec<_>>(), ["c"]);
+        assert!(r.due().is_none());
+        // Back to as it comes: anything held goes at once.
+        assert!(!r.pass("player", &msg("d"), due + Duration::from_millis(10)));
+        r.set("player".into(), 0.0);
+        assert_eq!(r.release(due + Duration::from_millis(11)).len(), 1);
+        assert!(r.pass("player", &msg("e"), due + Duration::from_millis(12)));
+    }
 
     #[test]
     #[allow(clippy::result_large_err)]

@@ -937,6 +937,19 @@ export interface Monitor {
   engineCpu: number;
   uptime: number;
   cores: number;
+  /** Each overlay window's own drawing cost, costliest first. */
+  overlays?: OverlayCost[];
+}
+
+export interface OverlayCost {
+  id: string;
+  kind: string;
+  name: string;
+  /** Milliseconds of work per second (10 is 1% of one CPU core). */
+  ms: number;
+  /** Updates drawn per second. */
+  updates: number;
+  hidden: boolean;
 }
 
 export interface SavedLayout {
@@ -1329,6 +1342,8 @@ export interface TopicMap {
   forecast: Forecast;
   session: Session;
   player: Player;
+  /** In the car and on pit road: sent only when it changes. */
+  presence: Presence;
   cars: Cars;
   relative: Relative;
   standings: Standings;
@@ -1349,6 +1364,11 @@ export interface TopicMap {
   config: Config;
   leagueImport: LeagueImport;
   update: UpdateState;
+}
+
+export interface Presence {
+  onTrack: boolean;
+  onPitRoad: boolean;
 }
 
 export type TopicName = keyof TopicMap;

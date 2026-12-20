@@ -18,6 +18,8 @@ export const garageCover: OverlayDef = {
   description:
     'Hides your setup on stream: covers the setup menu while the garage (setup) screen is up, with your message or your own picture (a setup sponsor’s, say). Size the window over the game, or add it over the game capture in OBS.',
   topics: ['pit', 'status'],
+  // Only whether you are in the garage: 5 times a second is soon enough.
+  rates: { pit: 5 },
   size: [1920, 1080],
   commonDefaults: { hideWhenNotDriving: false },
   settings: [
