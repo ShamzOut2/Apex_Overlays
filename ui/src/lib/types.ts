@@ -924,6 +924,9 @@ export interface Monitor {
   cpu: number;
   cpuApp: number;
   cpuWindows: number;
+  /** The windows' CPU: drawing them on screen (GPU process), and the pages themselves. */
+  cpuGpu?: number;
+  cpuPages?: number;
   systemCpu: number;
   memoryMb: number;
   memoryAppMb: number;
@@ -939,6 +942,30 @@ export interface Monitor {
   cores: number;
   /** Each overlay window's own drawing cost, costliest first. */
   overlays?: OverlayCost[];
+  /** Recording a drive now, and the last one recorded (in the car, off pit road). */
+  driving?: boolean;
+  lastDrive?: DriveReport | null;
+}
+
+export interface DriveReport {
+  seconds: number;
+  cpu: number;
+  cpuApp: number;
+  cpuWindows: number;
+  systemCpu: number;
+  cpuGpu: number;
+  cpuPages: number;
+  peakAt: number;
+  peakCpu: number;
+  peakCpuApp: number;
+  peakCpuWindows: number;
+  peakSystemCpu: number;
+  peakCpuGpu: number;
+  peakCpuPages: number;
+  peakOverlays: OverlayCost[];
+  overlays: OverlayCost[];
+  /** Seconds above 8% of the PC. */
+  secondsHigh: number;
 }
 
 export interface OverlayCost {

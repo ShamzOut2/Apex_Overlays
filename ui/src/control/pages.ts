@@ -1889,9 +1889,50 @@ const monitorView = {
   /** The headline readings' graphs (last minute), and their history. */
   sparks: new Map<string, SVGPolylineElement>(),
   hist: new Map<string, number[]>(),
-  /** The table of each overlay's drawing cost. */
+  /** The table of each overlay's drawing cost, and the last drive's summary. */
   costs: null as HTMLElement | null,
+  drive: null as HTMLElement | null,
+  driveKey: '',
 };
+
+/** The last drive: what the app used while you drove (recorded with this page closed). */
+function drawDrive() {
+  const box = monitorView.drive;
+  const m = state.monitor;
+  if (!box || !m) return;
+  const r = m.lastDrive;
+  const key = `${m.driving ? 1 : 0}|${r ? `${r.seconds}|${r.peakAt}|${r.cpu}` : ''}`;
+  if (key === monitorView.driveKey) return;
+  monitorView.driveKey = key;
+  const pct = (v: number) => `${v.toFixed(1)}%`;
+  const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  if (!r) {
+    box.replaceChildren(h('p', 'dim small', m.driving ? 'Recording this drive: the summary shows here once you are back in the pits.' : 'Nothing recorded yet. Each time you drive (in the car, off pit road), the app records what it uses, even with this window closed, and sums it up here.'));
+    return;
+  }
+  const tile = (label: string, value: string, sub: string, help: string, warn = false) => {
+    const t = h('div', 'mon-tile');
+    t.title = help;
+    const v = h('div', `mon-tile-val${warn ? ' warn' : ''}`, value);
+    t.append(h('div', 'mon-tile-label', label), v, h('div', 'mon-tile-sub', sub));
+    return t;
+  };
+  const grid = h('div', 'mon-tiles');
+  grid.append(
+    tile('Average', pct(r.cpu), `engine ${pct(r.cpuApp)} · windows ${pct(r.cpuWindows)}`, 'The app and its overlay windows over the drive, % of your PC', r.cpu >= 5),
+    tile('Peak', pct(r.peakCpu), `${clock(r.peakAt)} in · PC ${pct(r.peakSystemCpu)}`, 'The busiest second of the drive, and how busy your whole PC was then', r.peakCpu >= 8),
+    tile('Windows at the peak', pct(r.peakCpuWindows), `drawing ${pct(r.peakCpuGpu)} · pages ${pct(r.peakCpuPages)}`, 'Drawing: WebView2 putting the windows on screen. Pages: the overlays themselves'),
+    tile('Drawing (average)', pct(r.cpuGpu), `pages ${pct(r.cpuPages)}`, 'Of the windows’ CPU: putting them on screen (GPU process) against the pages themselves'),
+    tile('Time above 8%', clock(r.secondsHigh), `of ${clock(r.seconds)} driven`, 'How long the app used more than 8% of your PC', r.secondsHigh > 0),
+  );
+  const busiest = (list: { name: string; ms: number }[]) => list.slice(0, 5).map((o) => `${o.name} ${o.ms.toFixed(1)} ms/s`).join(' · ') || '–';
+  box.replaceChildren(
+    h('p', 'dim small', `${m.driving ? 'Recording now. ' : ''}Last drive: ${clock(r.seconds)} in the car, off pit road.`),
+    grid,
+    h('p', 'small', `Busiest overlays over the drive: ${busiest(r.overlays)}`),
+    h('p', 'small', `At the peak: ${busiest(r.peakOverlays)}`),
+  );
+}
 
 /** Each overlay window's drawing cost: which overlays the "Windows CPU" goes on. */
 function drawCosts() {
@@ -1977,6 +2018,7 @@ function drawMonitor(record = false) {
     el.classList.toggle('bad', lvl === 'bad');
   }
   drawCosts();
+  drawDrive();
   // Each headline reading over the last minute, scaled to its own peak (with a floor).
   for (const [id, , floor] of HEADLINE) {
     const pts = monitorView.hist.get(id) ?? [];
@@ -2229,8 +2271,13 @@ function monitoringCard(): HTMLElement {
   // Which overlays the windows' CPU goes on.
   const costs = h('div', 'cost-list');
   monitorView.costs = costs;
+  const drive = h('div', 'mon-drive');
+  monitorView.drive = drive;
+  monitorView.driveKey = '';
   c.append(
     grid,
+    h('h4', 'mon-sub', 'While you drive'),
+    drive,
     h('h4', 'mon-sub', 'Each overlay'),
     h('p', 'dim small', 'The time each overlay window’s script spends a second working out what to show (10 ms/s is 1% of one CPU core), and how many updates it draws a second, busiest first. Drawing it on screen comes on top (part of Windows CPU above) and grows with it. Turning off overlays you don’t use, or setting Overlay update rate to Light, brings it down.'),
     costs,

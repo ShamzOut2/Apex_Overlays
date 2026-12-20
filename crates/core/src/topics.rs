@@ -1379,7 +1379,7 @@ pub fn relative_with(e: &Engine, side: usize) -> RelativeOut {
             } else if dp < -0.5 {
                 dp += 1.0;
             }
-            let lap_diff = if race { (c.progress() - fprog - dp as f64).round() as i32 } else { 0 };
+            let lap_diff = if race { (e.progress(r.idx) - fprog - dp as f64).round() as i32 } else { 0 };
             Some(RelRow {
                 d: driver(e, s),
                 x: extras(e, r.idx),
