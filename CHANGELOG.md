@@ -4,6 +4,20 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## 2.0.6
+
+### New features
+- Monitoring (General → Performance) lists each overlay window's own work, busiest first: milliseconds of script a second (10 ms/s is 1% of one CPU core) and updates drawn a second, so you can see which overlays the CPU goes on. The performance widget can show the busiest overlay too
+
+### Performance
+- Overlay windows are woken up less: the app sends each window only as many updates a second as it draws (before, every window was sent everything and threw most of it away), so quiet overlays use about a third of the CPU they did
+- Hidden overlays get their data once a second (enough to be up to date when they show) instead of at full rate
+- Overlays set to show only in the car, or not on pit road, know when from a small message sent only when that changes, instead of taking the car's 60 Hz data 10 times a second each
+- Garage cover, Pit lane, Safety and Weather update only as often as what they show needs (5, 15, 10 and 5 times a second)
+
+### Fixes
+- Overlay headers: when the session details are too long for the header, they're cut short (…) instead of running over the title and session badge (Relative's QUALIFYING badge under "SOF 2628")
+
 ## 2.0.5
 
 ### Fixes

@@ -1889,7 +1889,40 @@ const monitorView = {
   /** The headline readings' graphs (last minute), and their history. */
   sparks: new Map<string, SVGPolylineElement>(),
   hist: new Map<string, number[]>(),
+  /** The table of each overlay's drawing cost. */
+  costs: null as HTMLElement | null,
 };
+
+/** Each overlay window's drawing cost: which overlays the "Windows CPU" goes on. */
+function drawCosts() {
+  const box = monitorView.costs;
+  const m = state.monitor;
+  if (!box || !m) return;
+  const list = m.overlays ?? [];
+  if (!list.length) {
+    box.replaceChildren(h('p', 'dim small', 'No overlay windows open.'));
+    return;
+  }
+  const cfg = state.config;
+  const top = Math.max(5, ...list.map((c) => c.ms));
+  const rows = list.map((c) => {
+    const o = cfg?.overlays.find((x) => x.id === c.id);
+    const name = o?.name || c.name || byKind(c.kind)?.name || c.kind;
+    const bar = h('span', 'cost-bar');
+    bar.style.setProperty('--w', `${Math.min(100, (c.ms / top) * 100).toFixed(1)}%`);
+    // 10 ms of work a second is 1% of one core.
+    const row = h('div', `cost-row${c.ms >= 15 ? ' bad' : c.ms >= 5 ? ' warn' : ''}${c.hidden ? ' hidden' : ''}`);
+    row.append(
+      h('span', 'cost-name', name),
+      bar,
+      h('span', 'cost-ms', `${c.ms.toFixed(1)} ms/s`),
+      h('span', 'cost-hz', c.hidden ? 'hidden' : `${Math.round(c.updates)}/s`),
+    );
+    row.title = `${name}: ${c.ms.toFixed(1)} ms of script each second (${(c.ms / 10).toFixed(1)}% of one CPU core), ${Math.round(c.updates)} updates a second${c.hidden ? '; hidden, so drawing nothing' : ''}`;
+    return row;
+  });
+  box.replaceChildren(...rows);
+}
 
 /** The readings at the top of General, each with its last minute as a small graph. */
 const HEADLINE: [string, (m: NonNullable<typeof state.monitor>) => number, number][] = [
@@ -1943,6 +1976,7 @@ function drawMonitor(record = false) {
     el.classList.toggle('warn', lvl === 'warn');
     el.classList.toggle('bad', lvl === 'bad');
   }
+  drawCosts();
   // Each headline reading over the last minute, scaled to its own peak (with a floor).
   for (const [id, , floor] of HEADLINE) {
     const pts = monitorView.hist.get(id) ?? [];
@@ -2192,7 +2226,16 @@ function monitoringCard(): HTMLElement {
       location.hash = '#overlays';
     }),
   );
-  c.append(grid, row);
+  // Which overlays the windows' CPU goes on.
+  const costs = h('div', 'cost-list');
+  monitorView.costs = costs;
+  c.append(
+    grid,
+    h('h4', 'mon-sub', 'Each overlay'),
+    h('p', 'dim small', 'The time each overlay window’s script spends a second working out what to show (10 ms/s is 1% of one CPU core), and how many updates it draws a second, busiest first. Drawing it on screen comes on top (part of Windows CPU above) and grows with it. Turning off overlays you don’t use, or setting Overlay update rate to Light, brings it down.'),
+    costs,
+    row,
+  );
   drawMonitor();
   return c;
 }

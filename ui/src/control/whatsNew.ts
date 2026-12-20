@@ -23,6 +23,13 @@ export interface TourStop {
 /** The key changes, newest version first. */
 export const STOPS: TourStop[] = [
   {
+    since: '2.0.6',
+    page: 'general',
+    target: '.cost-list',
+    title: 'Lighter overlays, and which one costs what',
+    text: 'The overlays wake up less: each window is sent only as many updates as it draws, hidden overlays get their data once a second, and overlays that hide when you leave the car no longer take the 60 Hz car data just to know when. General → Performance → Monitoring now lists each overlay’s own work, busiest first, so you can see where the CPU goes.',
+  },
+  {
     since: '2.0.3',
     page: 'overlays',
     title: 'Track maps, checked against iRacing’s',

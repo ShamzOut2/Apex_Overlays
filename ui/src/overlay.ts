@@ -8,7 +8,7 @@ import type { Units } from './lib/format';
 import { type Ctx, type OverlayDef, schemaOf, type View } from './lib/overlay';
 import { merge, type Values } from './lib/settings';
 import { applyTheme } from './lib/theme';
-import type { Config, OverlayInstance, Player, Session, Status, TopicName } from './lib/types';
+import type { Config, OverlayInstance, Presence, Session, Status, TopicName } from './lib/types';
 import { byKind } from './overlays/registry';
 
 const q = new URLSearchParams(location.search);
@@ -33,7 +33,7 @@ let settings: Values = {};
 let key = '';
 let status: Status | null = null;
 let session: Session | null = null;
-let player: Player | null = null;
+let presence: Presence | null = null;
 let lastHidden: boolean | null = null;
 
 const units = (): Units => (config?.units === 'metric' || config?.units === 'imperial' ? config.units : (session?.units ?? 'metric'));
@@ -78,8 +78,8 @@ function onData(t: TopicName, d: unknown) {
   if (t === 'config') applyConfig(d as Config);
   else if (t === 'status') status = d as Status;
   else if (t === 'session') session = d as Session;
-  else if (t === 'player') player = d as Player;
-  if (t === 'status' || t === 'session' || t === 'player') updateVisibility();
+  else if (t === 'presence') presence = d as Presence;
+  if (t === 'status' || t === 'session' || t === 'presence') updateVisibility();
   if (t === 'session' && config?.units === 'auto' && key && !key.endsWith(`|${units()}`)) rebuild();
   if (view && def && (def.topics.includes(t) || def.extraTopics?.(settings).includes(t))) {
     // A hidden overlay skips drawing; it catches up with the newest data once shown.
@@ -88,17 +88,49 @@ function onData(t: TopicName, d: unknown) {
   }
 }
 
+/** Each topic's rate while shown (0: as it comes). */
+const baseRates = new Map<TopicName, number>();
+let ratesHidden: boolean | null = null;
+
+/** The rates to ask the app for: while hidden, the overlay draws nothing, so its data comes
+ *  only once a second (enough to catch up when shown); what decides showing it stays as is. */
+function applyRates() {
+  const hidden = document.body.classList.contains('hidden');
+  ratesHidden = hidden;
+  for (const [t, hz] of baseRates) {
+    const keep = t === 'status' || t === 'config' || t === 'session';
+    client.limit(t, hidden && !keep ? 1 : hz);
+  }
+}
+
 /** Topics that arrived while the overlay was hidden. */
 const stale = new Set<TopicName>();
 
 function deliver(t: TopicName, d: unknown) {
+  const t0 = performance.now();
   try {
     view?.update(t, d);
   } catch (err) {
     console.error(err);
   }
+  // Only the script's own time: forcing a layout here to count it too would add work.
+  cost.ms += performance.now() - t0;
+  cost.updates++;
   measureSoon();
 }
+
+/** This window's drawing cost, told to the app every few seconds for Monitoring. */
+const cost = { ms: 0, updates: 0, since: performance.now() };
+setInterval(() => {
+  const now = performance.now();
+  const secs = (now - cost.since) / 1000;
+  if (!preview && inst && secs > 0) {
+    client.send({ op: 'cost', id, kind: inst.kind, name: inst.name || def?.name || inst.kind, ms: cost.ms / secs, updates: cost.updates / secs, hidden: document.body.classList.contains('hidden') });
+  }
+  cost.ms = 0;
+  cost.updates = 0;
+  cost.since = now;
+}, 3000);
 
 function applyConfig(c: Config) {
   config = c;
@@ -138,18 +170,21 @@ function rebuild() {
   };
   view = def.create(panel, ctx);
   stale.clear();
-  // The 60 Hz player topic only when the overlay shows it or hides itself by it: just to
-  // know when to hide, a few times a second is plenty.
-  if (settings.hideWhenNotDriving || settings.hideInPits || def.topics.includes('player')) client.subscribe('player');
+  // Hiding unless in the car or on pit road goes by the small presence topic, sent only when
+  // it changes (not the 60 Hz player topic, which only the overlays that show it take).
+  if (settings.hideWhenNotDriving || settings.hideInPits) client.subscribe('presence');
   else {
-    client.unsubscribe('player');
-    player = null;
+    client.unsubscribe('presence');
+    presence = null;
   }
   const topics = [...def.topics, ...(def.extraTopics?.(settings) ?? [])];
+  if (!topics.includes('player')) client.unsubscribe('player');
   // Light (least CPU): an overlay's own slower rates halved again (at least 10 a second).
   const light = config.updateRate === 'fast';
   const rate = (hz: number | undefined) => (hz && light ? Math.max(10, Math.round(hz / 2)) : hz);
-  for (const t of ['player', ...topics] as TopicName[]) client.limit(t, rate(def.rates?.[t]) ?? (t === 'player' && !topics.includes('player') ? (light ? 5 : 10) : 0));
+  baseRates.clear();
+  for (const t of topics) baseRates.set(t, rate(def.rates?.[t]) ?? 0);
+  applyRates();
   client.subscribe(...topics);
   for (const t of topics) {
     const d = client.latest[t];
@@ -244,8 +279,8 @@ function updateVisibility() {
   let visible = true;
   if (!preview && status && !status.visible) visible = false;
   if (settings.hideWhenDisconnected && !(session?.connected ?? false)) visible = false;
-  if (settings.hideWhenNotDriving && !player?.onTrack) visible = false;
-  if (settings.hideInPits && player?.onPitRoad) visible = false;
+  if (settings.hideWhenNotDriving && !presence?.onTrack) visible = false;
+  if (settings.hideInPits && presence?.onPitRoad) visible = false;
   if (settings.raceOnly && !session?.isRace) visible = false;
   if (!client.connected) visible = false;
   // Only for the other game: hidden, even while moving overlays.
@@ -257,8 +292,8 @@ function updateVisibility() {
     const why = [
       !status.visible && 'all overlays hidden (show / hide)',
       settings.hideWhenDisconnected && !(session?.connected ?? false) && 'no game connected',
-      settings.hideWhenNotDriving && !player?.onTrack && 'not in the car (Hide unless I am in the car)',
-      settings.hideInPits && player?.onPitRoad && 'on pit road (Hide while on pit road)',
+      settings.hideWhenNotDriving && !presence?.onTrack && 'not in the car (Hide unless I am in the car)',
+      settings.hideInPits && presence?.onPitRoad && 'on pit road (Hide while on pit road)',
       settings.raceOnly && !session?.isRace && 'not a race (races only)',
       !client.connected && 'no connection to the app',
       wrongGame && `for the other game (${def.game})`,
@@ -268,6 +303,7 @@ function updateVisibility() {
     lastHidden = hidden;
   }
   document.body.classList.toggle('hidden', hidden);
+  if (hidden !== ratesHidden && baseRates.size) applyRates();
   if (!document.body.classList.contains('hidden') && stale.size) {
     for (const t of stale) if (client.latest[t] !== undefined) deliver(t, client.latest[t]);
     stale.clear();

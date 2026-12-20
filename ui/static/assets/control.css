@@ -417,6 +417,16 @@ button.flag-row:hover { background: var(--panel-2); border-color: var(--line); }
 .mon-tile-val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; position: relative; z-index: 1; }
 .mon-tile-val.warn { color: #ffb020; }
 .mon-tile-val.bad { color: var(--bad); }
+.mon-sub { margin: 4px 0 2px; font-size: 13px; }
+.cost-list { display: grid; gap: 3px; margin: 6px 0 12px; }
+.cost-row { display: grid; grid-template-columns: minmax(110px, 1.2fr) 2fr 80px 56px; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 6px; background: var(--panel-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.cost-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cost-bar { height: 6px; border-radius: 3px; background: var(--line); position: relative; overflow: hidden; }
+.cost-bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--w); background: var(--good); border-radius: 3px; }
+.cost-row.warn .cost-bar::after { background: #ffb020; }
+.cost-row.bad .cost-bar::after { background: var(--bad); }
+.cost-ms, .cost-hz { text-align: right; color: var(--dim); }
+.cost-row.hidden { opacity: 0.55; }
 .mon-spark { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 34px; opacity: 0.55; }
 .mon-spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .mon-widget { margin: 0; }

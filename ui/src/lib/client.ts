@@ -77,6 +77,7 @@ export class Client {
       // Lines written while the connection was down go first, so the log keeps their order.
       for (const m of this.outbox.splice(0)) ws.send(m);
       this.onConnection?.(true);
+      for (const [topic, hz] of this.rates) this.send({ op: 'rate', topic, hz });
       if (this.topics.size) this.send({ op: 'sub', topics: [...this.topics] });
     };
     ws.onmessage = (ev) => {
@@ -120,10 +121,19 @@ export class Client {
     }
   }
 
-  /** Deliver `topic` at most `hz` times a second (the newest data each time); 0 = as it comes. */
+  /** Rates asked of the app, per topic (sent again on reconnecting). */
+  private rates = new Map<string, number>();
+
+  /** Deliver `topic` at most `hz` times a second (the newest data each time); 0 = as it comes.
+   *  The app sends it no more often than that, so the window isn't woken for updates it would
+   *  only throw away. */
   limit(topic: string, hz: number) {
     if (hz > 0) this.gap.set(topic, 1000 / hz - 2);
     else this.gap.delete(topic);
+    if ((this.rates.get(topic) ?? 0) === hz) return;
+    if (hz > 0) this.rates.set(topic, hz);
+    else this.rates.delete(topic);
+    this.send({ op: 'rate', topic, hz });
   }
 
   private flush() {

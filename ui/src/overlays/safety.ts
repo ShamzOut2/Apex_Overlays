@@ -96,6 +96,7 @@ export const safety: OverlayDef = {
   description:
     'Pops up only when it matters: a yellow or meatball car ahead (with how far), a car serving a slow-down you can pass, and a faster class closing from behind.',
   topics: ['safety', 'status'],
+  rates: { safety: 10 },
   size: [400, 230],
   settings: [
     privateQualifyingSetting('Behaviour'),

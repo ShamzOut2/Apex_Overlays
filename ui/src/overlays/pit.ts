@@ -17,6 +17,8 @@ export const pit: OverlayDef = {
   description:
     'Shows when you head for the pits: when to brake for the pit lane, your speed and limiter, WAIT then GO in your box, and a reminder to switch the limiter off.',
   topics: ['pit', 'status'],
+  // Speed and distances to read, not to animate.
+  rates: { pit: 15 },
   size: [230, 200],
   settings: [
     { key: 'decel', label: 'Braking for the pit entry', type: 'number', default: 1.0, min: 0.3, max: 3, step: 0.1, unit: 'g', group: 'Pit entry', help: 'How hard you brake: the BRAKE sign lights up when you need this much to reach the limit at the line' },
