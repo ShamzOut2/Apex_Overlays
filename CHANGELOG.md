@@ -4,6 +4,19 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## 2.0.8
+
+### New features
+- Smoothness setting on Driver inputs, Input graph and Track map: how many times a second they redraw (as the update rate allows, 30, 20 or 15). Fewer is less drawing work for your PC; these are the overlays that redraw most. The input trace keeps the same length of time on screen at any rate
+- General → Performance → Drawing: "Draw overlays on the graphics card" has WebView2 draw the overlay windows on the graphics card instead of the processor. It can take a good part of the Drawing and Pages CPU off the processor, depending on your PC and driver. Takes effect when the app next starts; compare a drive in Monitoring
+
+### Fixes
+- The input trace kept a point per update, not per sixtieth of a second: with the Light update rate (30 a second) it showed twice the time set in Trace length
+
+### Performance
+- Overlay update rates retuned for the least work each mode can do. Light: the car's data, spotter and radar 20 times a second, the map 15, relative 5, standings 2, the session clock twice a second, fuel, tyres and laps once. Balanced: the car's data stays 60 (shift lights, inputs), spotter and radar 30, the map 20, relative 10 (was 20), standings 5 (was 10). Every tick: tables 20–30 and slow figures 10 a second instead of 60, which showed nothing more
+- Data box and the Garage 61 overlay take the car's data 10 times a second (was 20): they show numbers
+
 ## 2.0.7
 
 ### New features

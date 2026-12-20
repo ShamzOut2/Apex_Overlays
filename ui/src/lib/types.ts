@@ -793,6 +793,8 @@ export interface Config {
   /** Closing the settings window: ask, close everything, or keep the overlays running. */
   closeAction: 'ask' | 'quit' | 'keep';
   trayOnPitExit?: boolean;
+  /** WebView2 draws the windows on the graphics card (from the next start). */
+  gpuDrawing?: boolean;
   /** Animations in the settings window (off: none). */
   uiAnimations?: boolean;
   startupSplash?: boolean;

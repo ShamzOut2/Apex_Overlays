@@ -1,6 +1,6 @@
 import { h, show, style, text, toggle } from '../lib/dom';
 import * as f from '../lib/format';
-import type { OverlayDef } from '../lib/overlay';
+import { smoothnessSetting, type OverlayDef } from '../lib/overlay';
 import type { CarInfo, G61Reference, Garage61, Player } from '../lib/types';
 import { cornerSpeeds } from './cornerSpeeds';
 import { inputTrace, TRACE_SETTINGS } from './inputTrace';
@@ -42,10 +42,12 @@ export const inputs: OverlayDef = {
   name: 'Driver inputs',
   description: 'Throttle, brake and clutch bars with a scrolling input trace, steering wheel, gear, speed and RPM. Updates every telemetry tick.',
   topics: ['player', 'session', 'car'],
+  smooth: 'player',
   extraTopics: (v) => (v.g61Trace ? (['garage61'] as const) : []),
   size: [420, 140],
   regions: [['.shift-lights', 'showShiftLights'], ['.rpm', 'showRpm'], ['.trace', 'traceSeconds'], ['.bars', 'showBars'], ['.wheel-block', 'wheelStyle'], ['.speeds', 'showCornerSpeeds'], ['.gear', 'gearColor']],
   settings: [
+    smoothnessSetting('Layout', 'the pedals, wheel and trace'),
     {
       key: 'sideLayout',
       label: 'Wheel, speeds and gear',

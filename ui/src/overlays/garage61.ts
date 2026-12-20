@@ -30,7 +30,7 @@ export const garage61: OverlayDef = {
   description:
     'Your Garage 61 laps for the car and track: a live delta to your best (or your team’s, or an analysis lap) with the lap it predicts and sector by sector, your best, optimal lap and team best as targets, your teams’ leaderboard, fuel per lap and stats. Connect Garage 61 in Settings → Garage 61.',
   topics: ['garage61', 'player', 'trackmap'],
-  rates: { player: 20 },
+  rates: { player: 10 },
   size: [320, 300],
   settings: [
     {

@@ -1,6 +1,6 @@
 import { privateQualifyingSetting } from './common';
 import { fitCanvas, h, show, text } from '../lib/dom';
-import type { OverlayDef } from '../lib/overlay';
+import { smoothnessSetting, type OverlayDef } from '../lib/overlay';
 import { trackValue } from '../lib/settings';
 import { onColor } from '../lib/theme';
 import type { CarDot, Cars, Garage61, PitRejoin, SectorTimes, TrackMap } from '../lib/types';
@@ -14,9 +14,11 @@ export const trackmap: OverlayDef = {
   name: 'Track map',
   description: 'Every car on track. Three styles: the real circuit outline (recorded automatically from your first clean lap), a flat line and a round map.',
   topics: ['cars', 'trackmap'],
+  smooth: 'cars',
   extraTopics: (v) => [...(v.showRejoin ? (['pitrejoin'] as const) : []), ...(v.g61Markers ? (['garage61'] as const) : [])],
   size: [340, 340],
   settings: [
+    smoothnessSetting('Cars', 'the cars on the map'),
     privateQualifyingSetting('Cars'),
     { key: 'style', label: 'Style', type: 'select', default: 'full', options: [['full', 'Full circuit'], ['flat', 'Flat (straight line)'], ['round', 'Round']], group: 'Style' },
     { key: 'fallback', when: (v) => v.style === 'full', label: 'Until the outline is recorded', type: 'select', default: 'round', options: [['round', 'Use round map'], ['flat', 'Use flat map']], group: 'Style' },

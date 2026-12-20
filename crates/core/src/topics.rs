@@ -121,48 +121,28 @@ impl Topic {
         }
     }
 
-    /// Publish every n-th telemetry tick (60 Hz). Driving aids follow every tick; timing
-    /// tables can't be read faster than a few times a second, and each window parses all
-    /// it is sent.
+    /// How often each topic is sent, as every n-th telemetry tick (iRacing sends 60 a second),
+    /// for each Overlay update rate. Telemetry is always read 60 times a second, so nothing is
+    /// missed: only shown less often. What each kind of overlay needs:
+    /// - motion (input bars, the map's dots, radar): smooth from 20–30 a second;
+    /// - live numbers (gaps, delta, distances): read at 5–10 a second;
+    /// - tables (standings, battle): 2–5 a second;
+    /// - slow figures (fuel, tyres, laps, the session clock): once or a few times a second.
+    ///
+    /// Every window is also sent no more often than it draws (its own rates and Smoothness,
+    /// see `server::Rates`), and topics that only change now and then are sent when they do.
+    ///
+    /// Balanced (recommended): the car's data 60 a second for shift lights and inputs (other
+    /// overlays take it at their own rate), spotter and radar 30, the map 20, relative 10,
+    /// standings 5, slow figures 4.
     pub fn every(self) -> u64 {
         match self {
-            Topic::Player | Topic::Spotter => 1,
-            // The track map's dots: 30 a second is smooth (a car moves well under a pixel).
-            Topic::Cars | Topic::Pit => 2,
-            Topic::Relative | Topic::Safety => 3,
-            Topic::Standings | Topic::Battle => 6,
-            Topic::Session | Topic::Fuel | Topic::Tyres | Topic::Incidents | Topic::Laptimes | Topic::Energy => 15,
-            // Cars around you: 30 a second.
-            Topic::Radar => 2,
-            // A change shows within a tenth of a second (only sent when something changes).
-            Topic::CarSettings => 6,
-            Topic::TyreData => 15,
-            // Four times a second: it moves with you round the lap.
-            Topic::PitRejoin => 15,
-            // A click in the black box shows within a tenth of a second.
-            Topic::PitPlan => 6,
-            Topic::Rival => 15,
-            Topic::Stint => 30,
-            // A start's timing shows within a tenth of a second.
-            Topic::Prep => 6,
-            // Weather changes slowly: once a second.
-            Topic::Forecast => 60,
-            // Only re-sent when they change (see `publish`).
-            Topic::TrackMap | Topic::Car | Topic::Delta | Topic::Drivers | Topic::CornerTimes | Topic::Bookmarks => 1,
-        }
-    }
-
-    /// The "fast" update rate, the lightest on CPU and frame rate: inputs, spotter and pit
-    /// 30/s, track map 20/s, relative and safety alert 10/s, standings and battle 5/s.
-    /// Telemetry is still read at 60/s, so nothing is missed, only shown less often.
-    /// Light (least CPU): the driving aids at 30 a second, the tables and the slow numbers
-    /// (fuel, tyres, the session, car settings) a few times a second.
-    pub fn every_fast(self) -> u64 {
-        match self {
-            Topic::Player | Topic::Spotter => 2,
-            Topic::Cars | Topic::Radar => 3,
-            Topic::Pit | Topic::Relative | Topic::Safety => 6,
-            Topic::Standings | Topic::Battle | Topic::CarSettings | Topic::PitPlan => 12,
+            Topic::Player => 1,
+            Topic::Spotter | Topic::Radar => 2,
+            Topic::Cars => 3,
+            Topic::Pit => 4,
+            Topic::Relative | Topic::Safety | Topic::CarSettings | Topic::PitPlan | Topic::Prep => 6,
+            Topic::Standings | Topic::Battle => 12,
             Topic::Session
             | Topic::Fuel
             | Topic::Tyres
@@ -171,18 +151,57 @@ impl Topic {
             | Topic::Energy
             | Topic::TyreData
             | Topic::PitRejoin
-            | Topic::Rival => 30,
-            Topic::Stint => 60,
+            | Topic::Rival => 15,
+            Topic::Stint => 30,
+            Topic::Forecast => 60,
+            // Only re-sent when they change (see `publish`).
+            Topic::TrackMap | Topic::Car | Topic::Delta | Topic::Drivers | Topic::CornerTimes | Topic::Bookmarks => 1,
+        }
+    }
+
+    /// Light (least CPU and frame-rate impact): the car's data, spotter and radar 20 a
+    /// second, the map 15, pit 10, relative and safety 5, standings 2, the session clock twice
+    /// a second, slow figures once.
+    pub fn every_fast(self) -> u64 {
+        match self {
+            Topic::Player | Topic::Spotter | Topic::Radar => 3,
+            Topic::Cars => 4,
+            Topic::Pit => 6,
+            Topic::Relative | Topic::Safety | Topic::CarSettings | Topic::PitPlan | Topic::Prep => 12,
+            Topic::Standings | Topic::Battle | Topic::Session => 30,
+            Topic::Fuel
+            | Topic::Tyres
+            | Topic::Incidents
+            | Topic::Laptimes
+            | Topic::Energy
+            | Topic::TyreData
+            | Topic::PitRejoin
+            | Topic::Rival => 60,
+            Topic::Stint | Topic::Forecast => 120,
             t => t.every(),
         }
     }
 
-    /// Every tick: everything 60 a second, but the tables (standings, relative, battle,
-    /// safety) 30: redrawing a whole table faster costs a lot and shows nothing more.
+    /// Every tick (most CPU): the car's data, spotter, radar and the map 60 a second, pit,
+    /// relative and safety 30, standings 20, slow figures 10. Faster than that shows nothing
+    /// more: a table can't be read 60 times a second, and a fuel figure moves too slowly.
     pub fn every_full(self) -> u64 {
         match self {
-            Topic::Standings | Topic::Relative | Topic::Battle | Topic::Safety => 2,
-            _ => 1,
+            Topic::Player | Topic::Spotter | Topic::Radar | Topic::Cars => 1,
+            Topic::Pit | Topic::Relative | Topic::Safety | Topic::CarSettings | Topic::PitPlan | Topic::Prep => 2,
+            Topic::Standings | Topic::Battle => 3,
+            Topic::Session
+            | Topic::Fuel
+            | Topic::Tyres
+            | Topic::Incidents
+            | Topic::Laptimes
+            | Topic::Energy
+            | Topic::TyreData
+            | Topic::PitRejoin
+            | Topic::Rival => 6,
+            Topic::Stint => 15,
+            Topic::Forecast => 30,
+            t => t.every(),
         }
     }
 
@@ -2174,6 +2193,17 @@ mod tests {
         e.set_config(cfg);
         let r = fuel_out(&e).race.unwrap();
         assert_eq!((r.laps, r.exact, r.from), (30.0, true, "settings"));
+    }
+
+    #[test]
+    fn update_rates_go_from_most_to_least() {
+        // Every tick sends each topic at least as often as Balanced, Balanced at least as often
+        // as Light; and the car's data stays at 60 a second in Balanced (shift lights).
+        for t in Topic::ALL {
+            assert!(t.every_full() <= t.every() && t.every() <= t.every_fast(), "{}: {} {} {}", t.name(), t.every_full(), t.every(), t.every_fast());
+        }
+        assert_eq!(Topic::Player.every(), 1);
+        assert_eq!(Topic::Standings.every_fast(), 30);
     }
 
     #[test]

@@ -27,6 +27,16 @@ const PREFIX: &str = "ov-";
 /// Pending (position, size) of an overlay window, in logical pixels.
 type Geometry = (Option<(i32, i32)>, Option<(u32, u32)>);
 
+/// The browser options every WebView2 window of this run is made with (they must all match),
+/// fixed as the app starts.
+static BROWSER_ARGS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// wry's own default (Edge's pop-ups and SmartScreen off), plus GPU drawing when it is on.
+fn browser_args() -> &'static str {
+    BROWSER_ARGS.get().map(String::as_str).unwrap_or(DEFAULT_BROWSER_ARGS)
+}
+const DEFAULT_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+
 struct Core {
     /// The settings window was opened while driving on track: it stays open until you next
     /// drive out of the pits (rather than going to the tray as you leave the pits).
@@ -100,6 +110,7 @@ fn show_settings(app: &AppHandle) {
     }
     let url = core.url.parse().expect("valid url");
     let _ = WebviewWindowBuilder::new(app, SETTINGS, WebviewUrl::External(url))
+        .additional_browser_args(browser_args())
         .title("Apex Overlays")
         .inner_size(1240.0, 860.0)
         .min_inner_size(900.0, 600.0)
@@ -118,6 +129,7 @@ fn show_update_prompt(app: &AppHandle) {
     }
     let url = format!("{}?prompt=update", app.state::<Core>().url).parse().expect("valid url");
     let _ = WebviewWindowBuilder::new(app, UPDATE_PROMPT, WebviewUrl::External(url))
+        .additional_browser_args(browser_args())
         .title("Apex Overlays – update available")
         .inner_size(560.0, 560.0)
         .resizable(false)
@@ -135,6 +147,7 @@ fn show_update_prompt(app: &AppHandle) {
 fn show_splash_then_settings(app: &AppHandle) {
     let url = format!("http://127.0.0.1:{}/splash.html", app.state::<Core>().port).parse().expect("valid url");
     let built = WebviewWindowBuilder::new(app, SPLASH, WebviewUrl::External(url))
+        .additional_browser_args(browser_args())
         .title("Apex Overlays")
         .inner_size(520.0, 320.0)
         .transparent(true)
@@ -169,6 +182,7 @@ fn show_close_prompt(app: &AppHandle) {
     }
     let url = format!("{}?prompt=close", app.state::<Core>().url).parse().expect("valid url");
     let _ = WebviewWindowBuilder::new(app, CLOSE_PROMPT, WebviewUrl::External(url))
+        .additional_browser_args(browser_args())
         .title("Close Apex Overlays")
         .inner_size(460.0, 250.0)
         .resizable(false)
@@ -224,6 +238,7 @@ fn reconcile(app: &AppHandle) {
             None => {
                 let url = format!("http://127.0.0.1:{}/o/{}", core.port, o.id).parse().expect("valid url");
                 match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+                    .additional_browser_args(browser_args())
                     .title(if o.name.is_empty() { &o.kind } else { &o.name })
                     .transparent(true)
                     .decorations(false)
@@ -670,6 +685,10 @@ fn main() {
                     log::error!("could not start: {e}");
                     panic!("failed to start Apex Overlays: {e}")
                 });
+            let gpu = core.config.read(|c| c.gpu_drawing);
+            let args = if gpu { format!("{DEFAULT_BROWSER_ARGS} --enable-gpu-rasterization --enable-zero-copy --ignore-gpu-blocklist") } else { DEFAULT_BROWSER_ARGS.to_string() };
+            log::info!("overlay windows drawn {}", if gpu { "on the graphics card (GPU drawing on)" } else { "as WebView2 chooses (GPU drawing off)" });
+            let _ = BROWSER_ARGS.set(args);
             app.manage(Core {
                 opened_on_track: AtomicBool::new(false),
                 hub: core.hub.clone(),
