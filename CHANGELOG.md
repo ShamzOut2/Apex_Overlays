@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 2.0.6
 
 ### New features
 - Monitoring (General → Performance) lists each overlay window's own work, busiest first: milliseconds of script a second (10 ms/s is 1% of one CPU core) and updates drawn a second, so you can see which overlays the CPU goes on. The performance widget can show the busiest overlay too
