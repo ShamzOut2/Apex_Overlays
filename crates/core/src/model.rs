@@ -580,7 +580,7 @@ impl SessionInfo {
                     .collect(),
             })
             .collect();
-        let drivers = di
+        let mut drivers: Vec<Driver> = di
             .get("Drivers")
             .list()
             .iter()
@@ -627,6 +627,7 @@ impl SessionInfo {
                 incidents: d.get("CurDriverIncidentCount").i32_or(0),
             })
             .collect();
+        class_colors(&mut drivers);
         SessionInfo {
             track_id: wi.get("TrackID").i64().unwrap_or(0),
             track_name: wi.get("TrackName").string(),
@@ -802,9 +803,77 @@ pub fn session_state_label(s: i32) -> &'static str {
     }
 }
 
+/// iRacing's multiclass colours, fastest class first, as official multiclass races show them
+/// (yellow, blue, pink, purple, green); classes past the fifth get orange, white, then grey.
+pub const IRACING_CLASS_COLORS: [u32; 8] = [0xffda59, 0x33ceff, 0xff5888, 0xae6bff, 0x53ff77, 0xff9e3d, 0xffffff, 0xa0a0a0];
+
+/// More than one car class (a multiclass official, or a hosted session with a class per car):
+/// each class keeps iRacing's colour when iRacing gave every class one of its own. When it did
+/// not (hosted sessions can leave classes black, white or all the same colour), the classes get
+/// iRacing's multiclass colours in order of speed, fastest first, as an official race would.
+fn class_colors(drivers: &mut [Driver]) {
+    // Each class once: its expected lap time and colour (racing cars only).
+    let mut classes: Vec<(i64, f32, u32)> = vec![];
+    for d in drivers.iter().filter(|d| !d.is_pace_car && !d.is_spectator) {
+        if !classes.iter().any(|c| c.0 == d.class_id) {
+            classes.push((d.class_id, d.class_est_lap, d.class_color));
+        }
+    }
+    if classes.len() < 2 {
+        return;
+    }
+    let colors: Vec<u32> = classes.iter().map(|c| c.2 & 0xffffff).collect();
+    let own = colors.iter().enumerate().all(|(i, c)| *c != 0 && !colors[..i].contains(c));
+    if own {
+        return;
+    }
+    // Fastest first: the shortest expected lap (none known last), then iRacing's class order.
+    let lap = |t: f32| if t > 0.0 { t } else { f32::MAX };
+    classes.sort_by(|a, b| lap(a.1).total_cmp(&lap(b.1)).then(a.0.cmp(&b.0)));
+    for d in drivers.iter_mut() {
+        if let Some(i) = classes.iter().position(|c| c.0 == d.class_id) {
+            d.class_color = IRACING_CLASS_COLORS[i.min(IRACING_CLASS_COLORS.len() - 1)];
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Session info with one driver per (class id, expected lap, colour).
+    fn classes_yaml(cars: &[(i64, f32, &str)]) -> String {
+        let mut y = String::from("DriverInfo:\n DriverCarIdx: 0\n Drivers:\n");
+        for (i, (id, lap, color)) in cars.iter().enumerate() {
+            y += &format!(" - CarIdx: {i}\n   UserName: D{i}\n   CarClassID: {id}\n   CarClassEstLapTime: {lap}\n   CarClassColor: {color}\n");
+        }
+        y
+    }
+
+    fn colors_of(y: &str) -> Vec<u32> {
+        let s = SessionInfo::parse(y);
+        (0..s.drivers.len()).map(|i| s.driver(i).unwrap().class_color).collect()
+    }
+
+    #[test]
+    fn classes_get_iracing_colours_when_the_session_has_none() {
+        // A hosted session with a class per car, all left white: fastest class yellow, then
+        // blue, then pink, whatever order the cars are listed in.
+        let y = classes_yaml(&[(12, 130.0, "0xffffff"), (11, 100.0, "0xffffff"), (13, 145.0, "0xffffff"), (11, 100.0, "0xffffff")]);
+        assert_eq!(colors_of(&y), [0x33ceff, 0xffda59, 0xff5888, 0xffda59]);
+        // Black, or two classes sharing a colour: the same.
+        assert_eq!(colors_of(&classes_yaml(&[(1, 90.0, "0x000000"), (2, 95.0, "0x000000")])), [0xffda59, 0x33ceff]);
+        assert_eq!(colors_of(&classes_yaml(&[(1, 90.0, "0x33ceff"), (2, 95.0, "0x33ceff")])), [0xffda59, 0x33ceff]);
+    }
+
+    #[test]
+    fn classes_keep_the_colours_iracing_gave_them() {
+        // An official multiclass race: each class has its own colour already.
+        let y = classes_yaml(&[(4029, 100.0, "0xffda59"), (2523, 110.0, "0x33ceff"), (4083, 120.0, "0xae6bff")]);
+        assert_eq!(colors_of(&y), [0xffda59, 0x33ceff, 0xae6bff]);
+        // One class: left as iRacing has it, white included.
+        assert_eq!(colors_of(&classes_yaml(&[(7, 100.0, "0xffffff"), (7, 100.0, "0xffffff")])), [0xffffff, 0xffffff]);
+    }
 
     #[test]
     fn brake_bias_from_the_car_setup() {

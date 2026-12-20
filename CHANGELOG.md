@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Improvements
+- Car classes in hosted sessions: when a session has more than one class (a multiclass official, or a hosted session with a class per car) and iRacing leaves the classes without colours of their own (all white, black or the same), they get iRacing's multiclass colours by speed, fastest first: yellow, blue, pink, purple, green. Classes iRacing has coloured keep their colours
+
 ## 2.0.6
 
 ### New features
