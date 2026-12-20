@@ -50,6 +50,8 @@ export interface OverlayDef {
   since?: string;
   /** Topics this overlay needs less often than they are sent: at most this many times a second. */
   rates?: Partial<Record<TopicName, number>>;
+  /** The topic its Smoothness setting (`smoothnessSetting`) caps: how often it redraws. */
+  smooth?: TopicName;
   /** Has table columns, so "fit the window width to the columns" applies. */
   fitsWidth?: boolean;
   /** Drawn to fill its window (track map, radar, graphs...): the window is not fitted to it. */
@@ -59,6 +61,24 @@ export interface OverlayDef {
    *  table rows are covered for every overlay. */
   regions?: [string, string][];
   create(root: HTMLElement, ctx: Ctx): View;
+}
+
+/** How often an overlay redraws: fewer times a second for less drawing work (CPU). */
+export function smoothnessSetting(group: string, what: string): SettingDef {
+  return {
+    key: 'smoothness',
+    label: 'Smoothness',
+    type: 'select',
+    default: '0',
+    options: [
+      ['0', 'As smooth as the update rate allows'],
+      ['30', '30 times a second'],
+      ['20', '20 times a second'],
+      ['15', '15 times a second (least CPU)'],
+    ],
+    group,
+    help: `How many times a second ${what} redraws. Fewer is less drawing work for your PC (see Monitoring → While you drive), and moves a little less smoothly. Never faster than General → Overlay update rate`,
+  };
 }
 
 /** Full settings schema of an overlay: its own options plus the common ones. */

@@ -184,7 +184,12 @@ function rebuild() {
   // Never faster than the overlay's own rate (a 5-a-second overlay stays at 5).
   const rate = (hz: number | undefined) => (hz && light ? Math.min(hz, Math.max(10, Math.round(hz / 2))) : hz);
   baseRates.clear();
-  for (const t of topics) baseRates.set(t, rate(def.rates?.[t]) ?? 0);
+  // Smoothness (where the overlay has it): at most so many redraws a second.
+  const smooth = Number(settings.smoothness) || 0;
+  for (const t of topics) {
+    const hz = rate(def.rates?.[t]) ?? 0;
+    baseRates.set(t, smooth > 0 && t === def.smooth ? (hz > 0 ? Math.min(hz, smooth) : smooth) : hz);
+  }
   applyRates();
   client.subscribe(...topics);
   for (const t of topics) {

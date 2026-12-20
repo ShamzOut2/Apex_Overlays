@@ -4,6 +4,15 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### New features
+- Smoothness setting on Driver inputs, Input graph and Track map: how many times a second they redraw (as the update rate allows, 30, 20 or 15). Fewer is less drawing work for your PC; these are the overlays that redraw most. The input trace keeps the same length of time on screen at any rate
+- General → Performance → Drawing: "Draw overlays on the graphics card" has WebView2 draw the overlay windows on the graphics card instead of the processor. It can take a good part of the Drawing and Pages CPU off the processor, depending on your PC and driver. Takes effect when the app next starts; compare a drive in Monitoring
+
+### Fixes
+- The input trace kept a point per update, not per sixtieth of a second: with the Light update rate (30 a second) it showed twice the time set in Trace length
+
 ## 2.0.7
 
 ### New features

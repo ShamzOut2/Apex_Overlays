@@ -173,6 +173,8 @@ export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => b
 
   /** Where the newest point was drawn (canvas pixels), for drawing on from it. */
   let lastX = -1;
+  /** When the last update came (ms), to tell how many sixtieths it stands for. */
+  let lastAt = -1;
   /** Where the shading under the lines has been drawn to: whole pixels, so the slivers meet
    * exactly (soft edges side by side would show as stripes). */
   let fillX = -1;
@@ -193,12 +195,13 @@ export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => b
    * full redraw would put them; drawing a few pixels instead of every line's whole length
    * each tick is several times lighter.
    */
-  const step = () => {
+  const step = (k = 1) => {
     const w = canvas.width;
     const hh = canvas.height;
     const dpr = window.devicePixelRatio || 1;
     const pad = 2 * dpr;
-    const dx = w / (n - 1);
+    // `k` sixtieths of a second since the last point (fewer updates a second: longer steps).
+    const dx = (w / (n - 1)) * k;
     const y = (v: number) => hh - pad - v * (hh - pad * 2);
     let from = lastX;
     let to = lastX + dx;
@@ -219,7 +222,7 @@ export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => b
     if (fx1 > fx0) fillX = fx1;
     const at = (x: number, y0: number, y1: number) => (to > from ? y0 + ((y1 - y0) * Math.min(1, Math.max(0, (x - from) / (to - from)))) : y1);
     const cur = (head + n - 1) % n;
-    const prev = (head + n - 2) % n;
+    const prev = (head + n - 1 - k) % n;
     const width = (s.traceWidth as number) * dpr;
     g.lineCap = 'round';
     for (const [arr, color, fill, absArr, faint] of traces()) {
@@ -255,6 +258,28 @@ export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => b
   return {
     /** Record one telemetry tick and draw it. */
     push(p: Player) {
+      // The trace keeps one point each sixtieth of a second, whatever the update rate: an
+      // update after longer than that fills the sixtieths between (in a straight line from
+      // the last), so a slower rate keeps the same length of time on screen.
+      const now = performance.now();
+      const since = lastAt < 0 ? 1000 / 60 : now - lastAt;
+      lastAt = now;
+      // A long pause (hidden, no data): one point, not a ramp.
+      const k = since > 500 ? 1 : Math.max(1, Math.min(8, Math.round((since * 60) / 1000)));
+      const last = (head + n - 1) % n;
+      for (let j = 1; j < k; j++) {
+        const f = j / k;
+        const at = (head + j - 1) % n;
+        thr[at] = thr[last] + (p.throttle - thr[last]) * f;
+        brk[at] = brk[last] + (p.brake - brk[last]) * f;
+        clt[at] = clt[last] + (p.clutch - clt[last]) * f;
+        ste[at] = ste[last] + (-p.steering - ste[last]) * f;
+        abs[at] = p.abs ? 1 : 0;
+        rThr[at] = rThr[last];
+        rBrk[at] = rBrk[last];
+        if (s.traceSteering) steH[at] = steerY(ste[at]);
+      }
+      head = (head + k - 1) % n;
       thr[head] = p.throttle;
       brk[head] = p.brake;
       clt[head] = p.clutch;
@@ -294,9 +319,9 @@ export function inputTrace(canvas: HTMLCanvasElement, s: Values, clutch: () => b
         steH[head] = steerY(ste[head]);
       }
       head = (head + 1) % n;
-      filled = Math.min(n, filled + 1);
+      filled = Math.min(n, filled + k);
       if (fitCanvas(canvas) || lastX < 0 || filled < 2 || rescaled) redraw();
-      else step();
+      else step(k);
     },
     /** Draws the whole trace again from its history. */
     redraw,

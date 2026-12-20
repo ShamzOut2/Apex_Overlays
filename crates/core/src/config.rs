@@ -87,6 +87,10 @@ pub struct Config {
     /// Close the settings window to the tray when you drive out of the pits (it frees the
     /// CPU and memory its window uses; the overlays keep running).
     pub tray_on_pit_exit: bool,
+    /// WebView2 draws the overlay windows on the graphics card (GPU rasterization, zero-copy,
+    /// past Chromium's GPU blocklist) instead of leaving it to Chromium's choice. Takes effect
+    /// when the app next starts: every window of a run shares one set of browser options.
+    pub gpu_drawing: bool,
     /// Animations in the settings window (the lights at connecting, pages settling in...).
     pub ui_animations: bool,
     /// The Apex Overlays start-up screen, when the app starts from closed (not when the window
@@ -230,6 +234,7 @@ impl Default for Config {
             game: "auto".into(),
             close_action: "ask".into(),
             tray_on_pit_exit: true,
+            gpu_drawing: false,
             ui_animations: true,
             startup_splash: true,
             lmu_private_qualifying: true,

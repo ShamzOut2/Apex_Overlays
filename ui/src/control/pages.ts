@@ -2935,6 +2935,7 @@ const generalPage: Page = {
       updateRate: cfg.updateRate ?? 'balanced',
       closeAction: cfg.closeAction ?? 'ask',
       trayOnPitExit: cfg.trayOnPitExit ?? true,
+      gpuDrawing: cfg.gpuDrawing ?? false,
       lmuPrivateQualifying: cfg.lmuPrivateQualifying ?? true,
       uiAnimations: cfg.uiAnimations ?? true,
       startupSplash: cfg.startupSplash ?? true,
@@ -2987,6 +2988,14 @@ const generalPage: Page = {
               group: 'Performance',
             },
             {
+              key: 'gpuDrawing',
+              label: 'Draw overlays on the graphics card',
+              type: 'bool',
+              default: false,
+              help: 'Has WebView2 draw the overlay windows on your graphics card (GPU rasterization, zero-copy) instead of the processor where it would otherwise. It can take a good part of the Drawing and Pages CPU in Monitoring off the processor; how much depends on your PC and graphics driver. Restart Apex Overlays for it to take effect, then compare a drive in Monitoring → While you drive. Turn it off again if overlays flicker or look wrong',
+              group: 'Performance',
+            },
+            {
               key: 'closeAction',
               label: 'When I close this window',
               type: 'select',
@@ -3031,6 +3040,7 @@ const generalPage: Page = {
       if (k === 'updateRate') cfg.updateRate = v as 'fast' | 'balanced' | 'full';
       if (k === 'closeAction') cfg.closeAction = v as 'ask' | 'quit' | 'keep';
       if (k === 'trayOnPitExit') cfg.trayOnPitExit = v as boolean;
+      if (k === 'gpuDrawing') cfg.gpuDrawing = v as boolean;
       if (k === 'startupSplash') cfg.startupSplash = v as boolean;
       if (k === 'uiAnimations') {
         cfg.uiAnimations = v as boolean;
@@ -3328,6 +3338,7 @@ const generalPage: Page = {
     monitorView.sparks.clear();
     const tiles = headlineTiles();
     section('Performance', 'rate', 'Overlay update rate', [rateRow()]);
+    section('Performance', 'gpu', 'Drawing', [settingRow('gpuDrawing')]);
     section('Performance', 'window', 'This window', [settingRow('trayOnPitExit'), settingRow('closeAction'), settingRow('uiAnimations'), settingRow('startupSplash')]);
     section('Performance', 'monitoring', 'Monitoring', [], cardBody(monitoringCard()));
 

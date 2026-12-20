@@ -1,5 +1,5 @@
 import { h } from '../lib/dom';
-import type { OverlayDef } from '../lib/overlay';
+import { smoothnessSetting, type OverlayDef } from '../lib/overlay';
 import type { G61Reference, Garage61, Player } from '../lib/types';
 import { inputTrace, TRACE_SETTINGS } from './inputTrace';
 
@@ -12,10 +12,12 @@ export const inputGraph: OverlayDef = {
   description:
     'The scrolling throttle, brake and clutch trace on its own, so it can sit anywhere on screen. Switch the graph off in Driver inputs if you use this instead.',
   topics: ['player'],
+  smooth: 'player',
   extraTopics: (v) => (v.g61Trace ? (['garage61'] as const) : []),
   size: [360, 110],
   regions: [['.trace', 'traceSeconds']],
   settings: [
+    smoothnessSetting('Trace', 'the trace'),
     ...TRACE_SETTINGS,
     { key: 'showClutch', label: 'Clutch', type: 'bool', default: true, group: 'Trace' },
     { key: 'background', label: 'Darker background behind the graph', type: 'bool', default: true, group: 'Look' },
