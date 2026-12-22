@@ -24,6 +24,7 @@ const sector = (v: number | null | undefined) => (v == null ? '–' : v >= 60 ? 
 
 export const laptimes: OverlayDef = {
   kind: 'laptimes',
+  designs: true,
   cpu: 'low',
   name: 'Lap times',
   description:

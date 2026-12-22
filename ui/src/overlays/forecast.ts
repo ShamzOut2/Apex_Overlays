@@ -97,6 +97,7 @@ const SAMPLE: Forecast = {
 
 export const forecast: OverlayDef = {
   kind: 'forecast',
+  designs: true,
   cpu: 'low',
   name: 'Weather forecast',
   description:

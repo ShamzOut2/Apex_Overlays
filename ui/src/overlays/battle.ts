@@ -8,6 +8,7 @@ import { nameWithTeam, NUMBER_COLOR_SETTING, numberChip, privateQualifyingSettin
 
 export const battle: OverlayDef = {
   kind: 'battle',
+  designs: true,
   cpu: 'low',
   name: 'Battle box',
   description: 'The car ahead and behind in your class: gap, whether it is closing and how fast, laps until contact and lap time comparison.',

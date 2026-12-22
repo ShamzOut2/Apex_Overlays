@@ -23,6 +23,13 @@ export interface TourStop {
 /** The key changes, newest version first. */
 export const STOPS: TourStop[] = [
   {
+    since: '2.0.9',
+    page: 'theme',
+    target: '.field[data-key="design"]',
+    title: 'Three designs for the data overlays',
+    text: 'Theme → Design: Classic, Modern (pit wall) or Professional (tiles), for the standings, relative, fuel calculator and the other data overlays at once. Standings and Relative can keep a look of their own under Layout → Look.',
+  },
+  {
     since: '2.0.8',
     page: 'general',
     title: 'Less drawing work while you drive',

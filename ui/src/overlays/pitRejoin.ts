@@ -31,6 +31,7 @@ const FROM: Record<PitRejoin['stopFrom'], string> = { plan: 'black box', set: 's
 
 export const pitRejoin: OverlayDef = {
   kind: 'pitRejoin',
+  designs: true,
   cpu: 'low',
   name: 'Pit rejoin',
   description:

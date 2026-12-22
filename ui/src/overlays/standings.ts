@@ -91,13 +91,14 @@ export const standings: OverlayDef = {
     const s = ctx.settings;
     const dec = s.gapDecimals as number;
     const overall = s.mode === 'overall';
-    applyLook(root, s);
+    applyLook(root, s, ctx.theme);
     root.classList.toggle('no-stripe', s.classStripe === false);
     root.classList.toggle('mode-overall', overall);
     const modern = root.classList.contains('modern');
     const close = s.closeGap as number;
     const battles = modern && s.battleLine !== false;
-    const podium = modern && s.podium !== false;
+    // Gold, silver and bronze: in the modern look as set, always in the professional one.
+    const podium = (modern && s.podium !== false) || root.classList.contains('pro');
     /** Within the "close" gap of the car directly ahead (in the list shown). */
     const closeBehind = (r: StandRow, ahead: StandRow | null | undefined) => {
       const pos = overall ? r.position : r.classPosition;

@@ -22,6 +22,7 @@ const SAMPLE: RivalData = {
 
 export const rival: OverlayDef = {
   kind: 'rival',
+  designs: true,
   cpu: 'low',
   name: 'Rival',
   description:

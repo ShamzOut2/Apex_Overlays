@@ -13,7 +13,7 @@ use tokio::sync::watch;
 pub const HIDDEN_KINDS: &[&str] = &[];
 
 /// Bumped when [`Config::migrate`] has something new to do.
-pub const CONFIG_VERSION: u32 = 2;
+pub const CONFIG_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1009,6 +1009,30 @@ impl Config {
                 self.vr.mode = "auto".into();
             }
         }
+        if self.version < 3 {
+            // 2.0.9: Standings and Relative follow Theme → Design unless set on their own. The
+            // ones made before keep the look they had (modern, the old default).
+            let keep_modern = |list: &mut Vec<OverlayInstance>| {
+                for o in list.iter_mut().filter(|o| o.kind == "standings" || o.kind == "relative") {
+                    if !o.settings.is_object() {
+                        o.settings = serde_json::json!({});
+                    }
+                    if let Some(m) = o.settings.as_object_mut() {
+                        m.entry("look").or_insert_with(|| "modern".into());
+                    }
+                }
+            };
+            keep_modern(&mut self.overlays);
+            for l in &mut self.layouts {
+                keep_modern(&mut l.overlays);
+            }
+            for g in self.game_sets.values_mut() {
+                keep_modern(&mut g.overlays);
+                for l in &mut g.layouts {
+                    keep_modern(&mut l.overlays);
+                }
+            }
+        }
         for l in &mut self.leagues {
             l.upgrade_roles();
         }
@@ -1283,6 +1307,20 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn standings_and_relative_made_before_keep_the_modern_look() {
+        let mut c = Config { version: 2, ..Config::default() };
+        let o = |id: &str, kind: &str, settings: serde_json::Value| OverlayInstance { id: id.into(), kind: kind.into(), name: String::new(), enabled: true, x: 0, y: 0, width: 100, height: 100, settings, vr_rect: None };
+        c.overlays = vec![o("s", "standings", serde_json::json!({})), o("r", "relative", serde_json::json!({ "look": "classic" })), o("f", "fuel", serde_json::json!({}))];
+        c.layouts = vec![Layout { id: "l".into(), name: "L".into(), overlays: vec![o("s2", "standings", serde_json::Value::Null)], sessions: vec![] }];
+        c.migrate();
+        assert_eq!(c.overlays[0].settings["look"], "modern");
+        assert_eq!(c.overlays[1].settings["look"], "classic", "a look set by hand stays");
+        assert!(c.overlays[2].settings.get("look").is_none(), "other overlays untouched");
+        assert_eq!(c.layouts[0].overlays[0].settings["look"], "modern");
+        assert_eq!(c.version, CONFIG_VERSION);
+    }
 
     #[test]
     fn each_game_keeps_its_own_overlays_and_layouts() {

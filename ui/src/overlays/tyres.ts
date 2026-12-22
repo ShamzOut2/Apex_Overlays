@@ -14,6 +14,7 @@ const MESSAGES: Record<TyreRecommendation, [string, string]> = {
 
 export const tyres: OverlayDef = {
   kind: 'tyres',
+  designs: true,
   cpu: 'low',
   name: 'Tyre advisor',
   description: 'Tells you when to switch between slicks and wets: track wetness, rain trend, what the rest of your class is running and the wet/dry lap time crossover.',

@@ -6,7 +6,12 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ## Unreleased
 
+### New features
+- Theme → Design: Classic, Modern or Professional for the data overlays (Standings, Relative, Fuel calculator, Battle box, Lap times, Sector compare, Corner times, Rival, Incident tracker, Session info, Pit strategy, Stint planner, Pit rejoin, Virtual energy, Tyre advisor, Tyre data, Delta bar, In-Car Setup, Weather forecast, Performance monitor). Modern: the pit-wall look the standings and relative had, now on all of them: condensed figures, slanted chips and an accent slash. Professional: no single panel, each part on its own rounded tile with the game showing between; the header a bar of its own on one line; in the standings and relative the car number on the class colour, a class bar on every row, gold, silver and bronze for the top three and the column titles on a bar of their own. Start lights, shift lights, flags, the spotter and the other signal overlays look the same in every design
+- Standings and Relative: Layout → Look can follow Theme → Design, or keep a look of its own (Modern, Classic or Professional). Those set up before keep the modern look they had
+
 ### Fixes
+- Standings and Relative headers: in a narrow overlay the session details go on a line of their own under the title instead of being cut down to almost nothing (since 2.0.6, keeping the title and session badge whole squeezed them out)
 - Light update rate: the car's data back to 30 times a second (2.0.8 made it 20, and Driver inputs lagged behind the pedals)
 
 ### Removed

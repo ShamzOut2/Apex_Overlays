@@ -35,6 +35,19 @@ export const FONTS: { id: string; label: string; family: string; stretch?: strin
 
 export const THEME: SettingDef[] = [
   {
+    key: 'design',
+    label: 'Design',
+    type: 'select',
+    default: 'classic',
+    options: [
+      ['classic', 'Classic'],
+      ['modern', 'Modern (pit wall)'],
+      ['pro', 'Professional (tiles)'],
+    ],
+    group: 'Design',
+    help: 'The look of the data overlays: Standings, Relative, Fuel calculator, Battle box, Lap times, Sector compare, Corner times, Rival, Incident tracker, Session info, Pit strategy, Stint planner, Pit rejoin, Virtual energy, Tyre advisor, Tyre data, Delta bar, In-Car Setup, Weather forecast and Performance monitor. Modern: condensed figures, slanted chips and an accent slash. Professional: each part on its own rounded tile, the header a bar of its own, car numbers on the class colour. Start lights, shift lights, flags, spotter and the other signal overlays look the same in every design. Standings and Relative can also be set on their own (Layout → Look)',
+  },
+  {
     key: 'font',
     label: 'Overlay font',
     type: 'select',
@@ -102,6 +115,18 @@ export const THEME: SettingDef[] = [
 
 /** The theme's values, with the font choice worked out: themes saved before the font list
  *  existed keep a font they typed in (as "custom"). */
+/** The design picked under Theme → Design. */
+export type Design = 'classic' | 'modern' | 'pro';
+export function designOf(theme: Values | undefined): Design {
+  const d = theme?.design;
+  return d === 'modern' || d === 'pro' ? d : 'classic';
+}
+
+/** The class an overlay that follows the design gets for it (none for classic). */
+export function designClass(d: Design): string {
+  return d === 'modern' ? 'mod' : d === 'pro' ? 'pro' : '';
+}
+
 export function themeValues(stored: Values | undefined): Values {
   const t = merge(THEME, stored);
   if (stored?.font == null && typeof stored?.fontFamily === 'string' && stored.fontFamily.trim() && stored.fontFamily !== STANDARD_FONT) t.font = 'custom';

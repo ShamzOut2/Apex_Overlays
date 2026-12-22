@@ -30,6 +30,7 @@ type State = 'ok' | 'marginal' | 'short' | 'none';
 
 export const fuel: OverlayDef = {
   kind: 'fuel',
+  designs: true,
   cpu: 'low',
   name: 'Fuel calculator',
   description:

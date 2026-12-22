@@ -126,6 +126,7 @@ function meter() {
 
 export const carsettings: OverlayDef = {
   kind: 'carsettings',
+  designs: true,
   cpu: 'moderate',
   name: 'In-Car Setup',
   description:
