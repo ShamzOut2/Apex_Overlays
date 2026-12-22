@@ -7,6 +7,7 @@ import { BADGE_COLORS, classBadge } from '../lib/classBadges';
 import { chip, contrast, type Col } from '../lib/table';
 import type { Driver, Extras, Garage61, PitCmd } from '../lib/types';
 import type { Units } from '../lib/format';
+import { type Design, designOf } from '../lib/theme';
 
 /** ISO code → flag emoji (rendered by the bundled flag font). Handles GB-SCT style UK nations. */
 const flags = new Map<string, string>();
@@ -693,19 +694,26 @@ export function tireCell(c: HTMLElement, wet: boolean | null) {
  * line the standings').
  */
 export function lookSettings(kind: 'relative' | 'standings'): SettingDef[] {
-  const modern = (v: Values) => (v.look ?? 'modern') === 'modern';
+  // Which look: its own, or the one under Theme → Design. The settings form has no theme in
+  // hand, so the modern-only options show for "modern" and "follow the design".
+  const modern = (v: Values) => (v.look ?? 'theme') === 'modern' || (v.look ?? 'theme') === 'theme';
   return [
     {
       key: 'look',
       label: 'Look',
       type: 'select',
-      default: 'modern',
+      default: 'theme',
       options: [
+        ['theme', 'As Theme → Design'],
         ['modern', 'Modern (pit wall)'],
         ['classic', 'Classic'],
+        ['pro', 'Professional (tiles)'],
       ],
       group: 'Layout',
-      help: 'Modern: condensed figures, slanted number chips and class headers' + (kind === 'relative' ? ', gap bars and gain/loss arrows' : ', battle lines and podium colours'),
+      help:
+        'As Theme → Design: the look picked for all the data overlays. Modern: condensed figures, slanted number chips and class headers' +
+        (kind === 'relative' ? ', gap bars and gain/loss arrows' : ', battle lines and podium colours') +
+        '. Professional: each row its own rounded tile, the car number on the class colour, gold, silver and bronze for the top three',
     },
     {
       key: 'figuresFont', when: modern,
@@ -736,10 +744,18 @@ export function lookSettings(kind: 'relative' | 'standings'): SettingDef[] {
   ];
 }
 
-/** Applies the look (modern/classic) and its colours to an overlay's root. */
-export function applyLook(root: HTMLElement, s: Values) {
-  const modern = (s.look ?? 'modern') === 'modern';
+/** The look a relative or standings has: its own, or Theme → Design's. */
+export function lookOf(s: Values, theme: Values): Design {
+  const own = (s.look as string) ?? 'theme';
+  return own === 'modern' || own === 'classic' || own === 'pro' ? own : designOf(theme);
+}
+
+/** Applies the look (modern / classic / professional) and its colours to an overlay's root. */
+export function applyLook(root: HTMLElement, s: Values, theme: Values) {
+  const look = lookOf(s, theme);
+  const modern = look === 'modern';
   root.classList.toggle('modern', modern);
+  root.classList.toggle('pro', look === 'pro');
   if (!modern) return;
   root.classList.toggle('figures-overlay', s.figuresFont === 'overlay');
   root.style.setProperty('--close', (s.closeColor as string) || '#3dd6f5');

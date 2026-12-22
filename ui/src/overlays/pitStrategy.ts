@@ -35,6 +35,7 @@ const NAMES: Record<string, [string, string, string, string]> = {
 
 export const pitStrategy: OverlayDef = {
   kind: 'pitStrategy',
+  designs: true,
   cpu: 'low',
   name: 'Pit strategy',
   description:

@@ -7,7 +7,7 @@ import { reportErrors } from './lib/errors';
 import type { Units } from './lib/format';
 import { type Ctx, type OverlayDef, schemaOf, type View } from './lib/overlay';
 import { merge, type Values } from './lib/settings';
-import { applyTheme } from './lib/theme';
+import { applyTheme, designClass, designOf } from './lib/theme';
 import type { Config, OverlayInstance, Presence, Session, Status, TopicName } from './lib/types';
 import { byKind } from './overlays/registry';
 
@@ -154,6 +154,9 @@ function rebuild() {
   const theme = applyTheme(config.theme, document.documentElement, { scale: settings.scale as number, bgOpacity: settings.bgOpacity as number, opacity: settings.opacity as number, fontSize: settings.textSize as number });
   custom.textContent = settings.customCss as string;
   panel.className = `panel kind-${def.kind}${settings.autoHeight && !def.fill ? ' auto-height' : ''}${settings.autoWidth && def.fitsWidth && !def.fill && !preview ? ' auto-width' : ''}`;
+  // Theme → Design, for the overlays that follow it.
+  const dc = def.designs ? designClass(designOf(theme)) : '';
+  if (dc) panel.classList.add('designed', dc);
   setupAutoSize();
   panel.replaceChildren();
   const ctx: Ctx = {

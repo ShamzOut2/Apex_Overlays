@@ -159,12 +159,13 @@ impl Topic {
         }
     }
 
-    /// Light (least CPU and frame-rate impact): the car's data, spotter and radar 20 a
-    /// second, the map 15, pit 10, relative and safety 5, standings 2, the session clock twice
-    /// a second, slow figures once.
+    /// Light (least CPU and frame-rate impact): the car's data 30 a second (driver inputs at
+    /// 20 felt laggy), spotter and radar 20, the map 15, pit 10, relative and safety 5,
+    /// standings 2, the session clock twice a second, slow figures once.
     pub fn every_fast(self) -> u64 {
         match self {
-            Topic::Player | Topic::Spotter | Topic::Radar => 3,
+            Topic::Player => 2,
+            Topic::Spotter | Topic::Radar => 3,
             Topic::Cars => 4,
             Topic::Pit => 6,
             Topic::Relative | Topic::Safety | Topic::CarSettings | Topic::PitPlan | Topic::Prep => 12,

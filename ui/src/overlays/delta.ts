@@ -41,6 +41,7 @@ interface Pick {
 
 export const delta: OverlayDef = {
   kind: 'delta',
+  designs: true,
   cpu: 'high',
   name: 'Delta bar',
   description:

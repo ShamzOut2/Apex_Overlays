@@ -36,6 +36,7 @@ const SAMPLE: Incidents = {
 
 export const incidents: OverlayDef = {
   kind: 'incidents',
+  designs: true,
   cpu: 'low',
   name: 'Incident tracker',
   description:

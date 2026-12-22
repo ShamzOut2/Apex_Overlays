@@ -23,6 +23,7 @@ const hm = (secs: number) => {
 
 export const stint: OverlayDef = {
   kind: 'stint',
+  designs: true,
   cpu: 'low',
   name: 'Stint planner',
   description:

@@ -36,6 +36,7 @@ const SAMPLE: CornerTimes = {
 
 export const cornerTimes: OverlayDef = {
   kind: 'cornerTimes',
+  designs: true,
   cpu: 'low',
   name: 'Corner times',
   description:

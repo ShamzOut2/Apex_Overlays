@@ -2984,7 +2984,7 @@ const generalPage: Page = {
                 ['balanced', 'Balanced (recommended)'],
                 ['full', 'Every tick (most CPU)'],
               ],
-              help: 'Light: the least CPU and FPS impact: the car’s data, spotter and radar 20 times a second, the map 15, relative 5, standings 2, fuel, tyres and laps once a second. Balanced: the car’s data 60 a second (shift lights, inputs), spotter and radar 30, the map 20, relative 10, standings 5, fuel and tyres 4. Every tick: the car, spotter, radar and map 60 a second, relative 30, standings 20, slow figures 10. Each overlay also redraws only as often as it needs (Smoothness on the busiest ones).',
+              help: 'Light: the least CPU and FPS impact: the car’s data (inputs, shift lights) 30 times a second, spotter and radar 20, the map 15, relative 5, standings 2, fuel, tyres and laps once a second. Balanced: the car’s data 60 a second (shift lights, inputs), spotter and radar 30, the map 20, relative 10, standings 5, fuel and tyres 4. Every tick: the car, spotter, radar and map 60 a second, relative 30, standings 20, slow figures 10. Each overlay also redraws only as often as it needs (Smoothness on the busiest ones).',
               group: 'Performance',
             },
             {

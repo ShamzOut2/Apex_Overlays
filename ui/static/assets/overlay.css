@@ -110,9 +110,12 @@ body.preview { background: #2a2f38 repeating-conic-gradient(#323843 0 25%, #2a2f
 /* Header strip */
 .header {
   display: flex;
+  /* The session details beside the title, or on a line of their own under it when they don't
+     fit there (in a narrow overlay): never squeezed away to nothing. */
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: 1.2em;
+  gap: 0.15em 1.2em;
   padding: 0.45em 0.75em;
   background: var(--header);
   border-bottom: 2px solid var(--accent);
@@ -1288,3 +1291,163 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .panel.modern .sp-tile.best { border-left-color: #b84dff; }
 .panel.modern .sp-tile.bad { border-left-color: var(--bad); }
 .panel.modern .sp-bar { border-radius: 0; }
+
+/* ============================== Theme → Design ============================== */
+/* ===== Theme → Design for the data overlays that follow it (`designs` in their definition):
+   the panel gets `designed` and `mod` (Modern) or `pro` (Professional). Standings and Relative
+   have their own looks (`modern`, `pro`) above. ===== */
+
+/* ---------- MODERN (pit wall) ---------- */
+.panel.designed.mod { --fig: 'Barlow Condensed', var(--font); --slant: 0.32em; }
+/* Title lines: condensed spaced capitals over a hairline with the accent slash. */
+.panel.designed.mod :is(.ct-head, .fc-head, .lt-head, .pr-head, .ps-head, .rv-head, .st-head, .td-head, .header) { position: relative; padding-bottom: 0.35em; margin-bottom: 0.15em; border-bottom: 1px solid var(--subtle); }
+.panel.designed.mod :is(.ct-head, .fc-head, .lt-head, .pr-head, .ps-head, .rv-head, .st-head, .td-head, .header)::after { content: ''; position: absolute; left: 0; bottom: -1px; width: 3.8em; height: 2px; background: var(--accent); transform: skewX(-30deg); }
+.panel.designed.mod :is(.ct-title, .fc-title, .lt-title, .mon-title, .pr-title, .ps-title, .rv-title, .st-title, .td-title, .title) { font-family: var(--fig); font-size: 1.08em; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+/* Figures condensed. */
+.panel.designed.mod :is(.num, .big, .ct-val, .ct-lap, .ct-gap, .dl-value, .dl-pred, .dl-value2, .dl-time2, .fc-temp, .inc-pts, .inc-total, .lt-c, .mon-val, .pr-pos, .pr-gap, .pr-laps, .ps-fuel-val, .ps-chip-val, .rv-gap, .rv-sec-v, .rv-pos, .sc-d, .sc-car, .sc-me, .value, .st-time, .st-dval, .st-num, .td-tyre, .stats, .msg, .current, .cs-line) { font-family: var(--fig); letter-spacing: 0.01em; }
+.panel.designed.mod :is(.big, .dl-value, .st-time, .pr-pos, .rv-gap, .ps-fuel-val) { font-weight: 700; }
+.panel.designed.mod .dl-value { font-size: 2.3em; }
+/* Labels in condensed spaced capitals. */
+.panel.designed.mod :is(.label, .ct-label, .fc-label, .mon-label, .ps-label, .ps-chip-label, .rv-sec-k, .cs-label, .sc-k, .lt-hd .lt-c, .sc-headrow > span:not(.sc-car), .wet-label) { font-family: var(--fig); letter-spacing: 0.14em; text-transform: uppercase; }
+/* Chips, tags and pills slanted. */
+.panel.designed.mod :is(.cls, .td-pill, .ps-chip, .inc-chip, .rv-num, .pr-num, .st-num, .banner) { border-radius: 0 !important; clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); padding-left: 0.7em; padding-right: 0.7em; }
+.panel.designed.mod :is(.fc-card, .td-card, .card, .item, .cs-item) { border-radius: 0; }
+.panel.designed.mod :is(.fill, .dl-fill, .dl-fill2, .ct-bar, .st-bar, .seg, .fc-bar) { border-radius: 0; }
+.panel.designed.mod .wet-gauge .seg { transform: skewX(-18deg); }
+
+/* ---------- PROFESSIONAL (tiles) ---------- */
+/* No single panel: each part of the overlay its own rounded tile, the game showing between. */
+.panel.designed.pro { padding: 0 !important; gap: var(--pro-gap) !important; }
+.panel.designed.pro > :not(.pit-toast, .edit-frame) { border-radius: var(--pro-r); background: var(--bg); }
+.panel.designed.pro > :empty { display: none; }
+/* Room inside every tile (the parts below set their own where they need different). */
+.panel.designed.pro > :not(.pit-toast, .edit-frame, .dl-bar, .fl-bar, canvas) { padding: 0.45em 0.75em; }
+.panel.designed.pro > :is(.lt-table, .sc-table, .inc-list, .fc-row, .td-grid, .pr-cars, .st-drivers, .rv-sectors, .ps-chips, .mon-grid, .ct-cells, .cs-strip, .fl-stats) { padding: 0.45em 0.7em; }
+.panel.designed.pro > :is(.dl-top, .dl-ref, .dl-opt, .dl-row2, .inc-summary, .inc-hint, .pr-pos, .pr-loss, .pr-note, .ps-main, .ps-note, .rv-gaprow, .rv-laps, .st-main, .st-left, .st-race, .td-note, .fc-note, .banner, .wet-label, .stats, .reasons, .wet-gauge, .rv-empty, .ct-empty, .en-none, .cs-empty, .inc-empty) { padding: 0.45em 0.75em; }
+/* Title lines: the header bar, title written normally, the accent line along its foot. */
+.panel.designed.pro > :is(.ct-head, .fc-head, .lt-head, .pr-head, .ps-head, .rv-head, .st-head, .td-head, .header, .mon-title) { padding: 0.45em 0.8em; background: var(--header); box-shadow: inset 0 -2px 0 var(--accent); border: none; }
+.panel.designed.pro :is(.ct-title, .fc-title, .lt-title, .mon-title, .pr-title, .ps-title, .rv-title, .st-title, .td-title, .header .title) { display: inline-block; font-size: 1em; font-weight: 800; letter-spacing: 0.01em; text-transform: lowercase; }
+.panel.designed.pro :is(.ct-title, .fc-title, .lt-title, .mon-title, .pr-title, .ps-title, .rv-title, .st-title, .td-title, .header .title)::first-letter { text-transform: uppercase; }
+/* Labels small spaced capitals; figures firm. */
+.panel.designed.pro :is(.label, .ct-label, .fc-label, .mon-label, .ps-label, .ps-chip-label, .rv-sec-k, .cs-label, .sc-k, .lt-hd .lt-c, .sc-headrow > span:not(.sc-car), .wet-label) { color: var(--pro-label); font-size: 0.66em; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.panel.designed.pro :is(.big, .dl-value, .st-time, .pr-pos, .rv-gap, .ps-fuel-val, .value, .mon-val, .ct-val) { font-weight: 700; }
+/* Inner cards and chips: softly rounded, flat. */
+.panel.designed.pro :is(.fc-card, .td-card, .ps-chip, .inc-chip, .item, .cs-item, .td-pill, .tag, .cls, .banner) { border-radius: 6px; box-shadow: none; }
+.panel.designed.pro :is(.pr-num, .rv-num, .num) { border-radius: 5px; font-weight: 800; }
+/* Battle box: each car a tile of its own. */
+.panel.designed.pro.battle > .card { padding: 0.5em 0.75em; }
+/* Session info: each figure its own tile. */
+.panel.designed.pro.session-info { background: none !important; }
+.panel.designed.pro.session-info > .item { padding: 0.35em 0.7em; }
+/* Delta bar: the bar a slim rounded gauge inside its own tile. */
+.panel.designed.pro.delta > .dl-bar { margin: 0.15em 0.5em; border-radius: 999px; background: color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; }
+.panel.designed.pro .dl-value { font-size: 2em; }
+.panel.designed.pro.battle .num .chip::before { content: '#'; opacity: 0.55; }
+
+/* Theme → Design: Professional. Floating tiles. No single panel: the header is its own bar and each
+   row its own rounded tile with a small gap, the game showing between them. Positions sit on a
+   solid tile of the class colour; the header has two lines (title, then the details). */
+.panel.pro {
+  --pro-gap: 3px;
+  --pro-r: 7px;
+  --pro-line: color-mix(in srgb, var(--text) 10%, transparent);
+  --pro-label: color-mix(in srgb, var(--dim) 90%, transparent);
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  text-shadow: none;
+  gap: var(--pro-gap);
+}
+
+/* Header: its own bar, everything on one line: title and session badge, then the details. */
+.panel.pro .header {
+  align-items: center;
+  padding: 0.5em 0.9em;
+  border: none;
+  border-radius: var(--pro-r);
+  background: var(--header);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.panel.pro .header .title { font-size: 1.05em; font-weight: 800; letter-spacing: 0.01em; text-transform: none; }
+.panel.pro .header .title::first-letter { text-transform: uppercase; }
+.panel.pro .header .info { color: var(--dim); font-size: 0.86em; font-weight: 500; }
+.panel.pro .header-left { gap: 0.6em; }
+.panel.pro .session-badge {
+  padding: 0.18em 0.55em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 12%, transparent) !important;
+  color: var(--text) !important;
+  font-size: 0.62em;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+.panel.pro .session-badge[data-type='race'] { background: var(--accent) !important; color: var(--on-accent, #fff) !important; }
+
+/* Tables: column titles float above the tiles; every row a tile. */
+.panel.pro .table, .panel.pro .sections, .panel.pro .body { gap: var(--pro-gap); background: none; }
+.panel.pro .body, .panel.pro .section { display: flex; flex-direction: column; gap: var(--pro-gap); }
+.panel.pro .row.head { padding: 0.32em 0.8em 0.3em 0.9em; border-radius: var(--pro-r); background: color-mix(in srgb, var(--header) 85%, transparent) !important; }
+.panel.pro .row.head .cell { color: var(--pro-label); font-size: 0.62em; font-weight: 700; letter-spacing: 0.12em; }
+.panel.pro .row:not(.head) {
+  padding: calc(var(--row-pad) + 0.1em) 0.8em calc(var(--row-pad) + 0.1em) 0.35em;
+  border-radius: var(--pro-r);
+  background: var(--bg) !important;
+}
+/* The class colour as a slim bar at the far left of each row tile. */
+.panel.pro .stripe .row:not(.head)::before, .panel.pro .section .row:not(.head)::before { display: block; left: 0.3em; top: 22%; bottom: 22%; width: 3px; border-radius: 2px; }
+.panel.pro .row:not(.head) { padding-left: 0.9em; }
+/* Positions plain: gold, silver and bronze for the podium, the rest white. */
+.panel.pro .row:not(.head) :is(.c-pos, .c-overall) { font-weight: 800; }
+.panel.pro .row.p1 .c-pos { color: #ffd166; }
+.panel.pro .row.p2 .c-pos { color: #d3dae4; }
+.panel.pro .row.p3 .c-pos { color: #e3a26f; }
+/* The car number, with its #, on a solid tile of the class colour. */
+.panel.pro .c-number .chip { min-width: 3.1em; padding: 0 0.45em; border-radius: 5px; font-weight: 800; line-height: 1.55; }
+.panel.pro .c-number .chip::before { content: '#'; opacity: 0.55; margin-right: 0.05em; }
+.panel.pro .row:not(.head) :is(.c-gap, .c-interval, .c-lastLap, .c-bestLap) { font-weight: 400; }
+.panel.pro .row:not(.head) .c-name { font-weight: 600; }
+.panel.pro .chip, .panel.pro .ir-pill { border-radius: 4px; box-shadow: none; }
+
+/* Your row: a crisp outline in your colour. */
+.panel.pro .row.player { background: color-mix(in srgb, var(--player) 14%, var(--bg)) !important; box-shadow: inset 0 0 0 1.5px var(--player); color: var(--text); }
+.panel.pro .row.player :is(.c-name, .c-pos) { color: var(--player); }
+.panel.pro .row.pit, .panel.pro .row.out { opacity: 0.6; }
+
+/* Class headers: a label above the class's tiles, its name in the class colour. */
+.panel.pro .class-head { padding: 0.45em 0.8em 0.05em; margin: 0; border: none; background: none; align-items: center; }
+.panel.pro .class-name { color: var(--class, var(--accent)); font-size: 0.82em; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
+.panel.pro .class-head .info { color: var(--dim); opacity: 1; font-size: 0.76em; }
+
+/* ---- Fuel calculator, professional: the parts as tiles. The laps left large and white on
+   its tile with the status as a coloured line along its top; the figures in small tiles,
+   label above value. */
+.panel.fuel.pro { padding: 0 !important; }
+.panel.fuel.pro .fl-top, .panel.fuel.pro .fl-main, .panel.fuel.pro .fl-bar, .panel.fuel.pro .fl-coach, .panel.fuel.pro .fl-stats { background: none; }
+.panel.fuel.pro .fl-top { padding: 0.55em 0.8em; border-radius: var(--pro-r) var(--pro-r) 0 0; background: var(--header); box-shadow: inset 0 2px 0 var(--tone); margin-bottom: calc(var(--pro-gap) * -1); }
+.panel.fuel.pro .fl-label { font-size: 0.62em; font-weight: 700; letter-spacing: 0.12em; color: var(--pro-label); }
+.panel.fuel.pro .fl-top > .fl-label { color: var(--text); font-size: 0.9em; letter-spacing: 0.01em; text-transform: none; font-weight: 800; }
+.panel.fuel.pro .fl-pill { background: none; color: var(--tone); padding: 0; font-size: 0.68em; }
+.panel.fuel.pro .fl-main { padding: 0.5em 0.8em 0.3em; background: var(--bg); }
+.panel.fuel.pro .fl-hero { color: var(--text); font-weight: 700; font-size: 3em; }
+.panel.fuel.pro .fl-bar { --fl-gap: 0px; height: 0.5em; margin: 0; padding: 0 0.8em 0.7em; background: var(--bg); border-radius: 0 0 var(--pro-r) var(--pro-r); box-sizing: content-box; }
+.panel.fuel.pro .fl-seg { border-radius: 0; }
+.panel.fuel.pro .fl-seg:first-child { border-radius: 999px 0 0 999px; }
+.panel.fuel.pro .fl-seg:last-child { border-radius: 0 999px 999px 0; }
+.panel.fuel.pro .fl-coach { padding: 0.5em 0.8em; border-radius: var(--pro-r); background: var(--bg); }
+.panel.fuel.pro .fl-stats { gap: var(--pro-gap); padding: 0; border: none !important; }
+.panel.fuel.pro .fl-stats > * { padding: 0.45em 0.7em; border-radius: var(--pro-r); background: var(--bg); text-align: left !important; }
+.panel.fuel.pro .fl-val { font-size: 1.25em; font-weight: 700; }
+
+/* ---- Fuel calculator, modern (pit wall) ---- */
+.panel.fuel.mod { --fig: 'Barlow Condensed', var(--font); --slant: 0.32em; }
+.panel.fuel.mod .fl-num { font-family: var(--fig); letter-spacing: 0; }
+.panel.fuel.mod .fl-hero { font-size: 4.4em; font-weight: 700; }
+.panel.fuel.mod .fl-val { font-size: 1.75em; font-weight: 600; }
+.panel.fuel.mod .fl-label { font-family: var(--fig); font-size: 0.86em; letter-spacing: 0.18em; }
+.panel.fuel.mod .fl-pill { border-radius: 0; padding: 0.3em 1.1em 0.26em; font-family: var(--fig); font-size: 0.9em; letter-spacing: 0.14em; clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
+.panel.fuel.mod .fl-top { position: relative; padding-bottom: 0.45em; border-bottom: 1px solid var(--subtle); }
+.panel.fuel.mod .fl-top::after { content: ''; position: absolute; left: 0; bottom: -1px; width: 4.5em; height: 2px; background: var(--accent); transform: skewX(-30deg); }
+.panel.fuel.mod .fl-seg { border-radius: 0; transform: skewX(-18deg); }
+.panel.fuel.mod .fl-hbar { border-radius: 0; }
+.panel.fuel.pro .fl-main { margin-bottom: calc(var(--pro-gap) * -1); }
+.panel.fuel.pro .fl-box { padding: 0.45em 0.7em; border-radius: var(--pro-r); background: var(--bg); }

@@ -62,8 +62,6 @@ struct Core {
     update: tokio::sync::Mutex<Option<tauri_plugin_updater::Update>>,
     /// Overlay id -> its window's native handle, for VR capture (Windows).
     hwnds: Mutex<HashMap<String, isize>>,
-    /// Overlay windows with Windows' blur behind them now (frosted glass, theme).
-    blurred: Mutex<HashSet<String>>,
 }
 
 struct GroupDrag {
@@ -208,12 +206,6 @@ fn reconcile(app: &AppHandle) {
     let in_vr = core.vr_active.load(Ordering::Relaxed);
     let mut wanted = Vec::new();
     let mut hwnds = HashMap::new();
-    // Blur (theme): Windows blurs the game behind each overlay's window, the overlay drawing
-    // its background (frosted or not) over that. Not with the background clear, nor for the
-    // garage cover.
-    let theme = |k: &str| cfg.theme.get(k).cloned();
-    let blur_wanted = theme("blur").and_then(|v| v.as_bool()) == Some(true) && theme("backgroundOpacity").and_then(|v| v.as_f64()).is_none_or(|o| o > 0.0);
-    let mut blurred = core.blurred.lock().unwrap();
     for o in cfg.overlays.iter().filter(|o| o.enabled && !apex_core::config::HIDDEN_KINDS.contains(&o.kind.as_str())) {
         let label = label_for(&o.id);
         wanted.push(label.clone());
@@ -267,26 +259,10 @@ fn reconcile(app: &AppHandle) {
         if let Ok(h) = win.hwnd() {
             hwnds.insert(o.id.clone(), h.0 as isize);
         }
-        let blur = blur_wanted && o.kind != "garageCover";
-        if blur != blurred.contains(&label) {
-            let effects = blur.then(|| tauri::window::EffectsBuilder::new().effect(tauri::window::Effect::Blur).build());
-            match win.set_effects(effects) {
-                Ok(()) => {
-                    if blur {
-                        blurred.insert(label.clone());
-                    } else {
-                        blurred.remove(&label);
-                    }
-                }
-                Err(e) => log::warn!("overlay {}: could not {} the blur behind it: {e}", o.id, if blur { "add" } else { "take away" }),
-            }
-        }
         let clickable = edit || core.interactive.lock().unwrap().contains(&label);
         let _ = win.set_ignore_cursor_events(!clickable);
         let _ = if visible || edit { win.show() } else { win.hide() };
     }
-    blurred.retain(|l| wanted.contains(l));
-    drop(blurred);
     for (label, w) in app.webview_windows() {
         if label.starts_with(PREFIX) && !wanted.contains(&label) {
             log::info!("overlay window closed: {}", label.trim_start_matches(PREFIX));
@@ -702,7 +678,6 @@ fn main() {
                 group_drag: Mutex::new(None),
                 update: tokio::sync::Mutex::new(None),
                 hwnds: Mutex::new(HashMap::new()),
-                blurred: Mutex::new(HashSet::new()),
             });
             let handle = app.handle().clone();
             tray(&handle)?;

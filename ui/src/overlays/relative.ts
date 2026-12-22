@@ -53,7 +53,8 @@ export const relative: OverlayDef = {
   ],
   create(root, ctx) {
     const s = ctx.settings;
-    applyLook(root, s);
+    applyLook(root, s, ctx.theme);
+    const pro = root.classList.contains('pro');
     const modern = root.classList.contains('modern');
     const close = s.closeGap as number;
     const range = s.gapBarRange as number;
@@ -122,6 +123,10 @@ export const relative: OverlayDef = {
             // Modern look: a car within the "close" gap, and the gap bar behind the row.
             close: modern && !r.isFocus && Math.abs(r.gap) < close,
             near: bars && !r.isFocus && Math.abs(r.gap) < range,
+            // Professional: gold, silver and bronze for the top three in class.
+            p1: pro && r.classPosition === 1,
+            p2: pro && r.classPosition === 2,
+            p3: pro && r.classPosition === 3,
           }),
           (row, r) => {
             row.style.setProperty('--class', stripeColor(r, s));

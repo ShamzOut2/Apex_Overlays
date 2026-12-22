@@ -41,6 +41,7 @@ const edge = (corner: number, k: number) => (k === 1 ? 'MIDDLE' : (corner % 2 ==
 
 export const tyredata: OverlayDef = {
   kind: 'tyredata',
+  designs: true,
   cpu: 'moderate',
   name: 'Tyre data',
   description:

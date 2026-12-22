@@ -50,6 +50,8 @@ export interface OverlayDef {
   since?: string;
   /** Topics this overlay needs less often than they are sent: at most this many times a second. */
   rates?: Partial<Record<TopicName, number>>;
+  /** Its look follows Theme → Design (Classic, Modern, Professional). */
+  designs?: boolean;
   /** The topic its Smoothness setting (`smoothnessSetting`) caps: how often it redraws. */
   smooth?: TopicName;
   /** Has table columns, so "fit the window width to the columns" applies. */
