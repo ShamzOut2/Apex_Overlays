@@ -23,8 +23,8 @@ pub struct LapProfile {
 }
 
 impl LapProfile {
-    /// One telemetry tick for the car. `est`: a lap time it should be near (its class's
-    /// estimate or its pace), to leave out laps far from it.
+    /// One telemetry tick for the car. `est`: roughly what its laps take (its pace or its
+    /// class's estimate), to leave out a first lap that cannot be one.
     pub fn update(&mut self, c: &CarTel, now: f64, est: f32) {
         if !c.in_world() || !(0.0..=1.0).contains(&c.pct) {
             self.clean = false;
@@ -52,7 +52,13 @@ impl LapProfile {
             let at = if span > 0.0 { lt + dt * ((1.0 - lp) / span) as f64 } else { now };
             if let Some(start) = self.start {
                 let time = (at - start) as f32;
-                let plausible = est <= 0.0 || (est * 0.6..est * 1.6).contains(&time);
+                // Near the car's own last clean lap once it has one; until then only far from
+                // anything a lap could be (the class's estimate can be well out: the reason for
+                // all this).
+                let plausible = match self.done.as_ref() {
+                    Some((_, prev)) => (prev * 0.6..prev * 1.6).contains(&time),
+                    None => time > 5.0 && (est <= 0.0 || (est * 0.25..est * 4.0).contains(&time)),
+                };
                 if self.clean && plausible && self.cur.len() == BINS && self.cur.iter().all(|t| t.is_finite()) {
                     self.done = Some((std::mem::take(&mut self.cur), time));
                 }
@@ -103,6 +109,13 @@ impl LapProfile {
     /// The last clean lap's time.
     pub fn lap_time(&self) -> Option<f32> {
         self.done.as_ref().map(|(_, t)| *t)
+    }
+
+    /// How long this car takes to get from `from` to `to` (both 0..1), going forward round the
+    /// lap: from nothing to just under a lap.
+    pub fn time_to(&self, from: f32, to: f32) -> Option<f32> {
+        let l = self.lap_time()?;
+        Some((self.time_at(to)? - self.time_at(from)?).rem_euclid(l))
     }
 
     /// The time from a car at `from` to one at `to` (both 0..1), on this lap: positive when

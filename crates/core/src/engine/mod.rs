@@ -1203,8 +1203,26 @@ impl Engine {
     pub fn relative_gap(&self, focus: usize, idx: usize) -> f32 {
         // On the focus car's own time round the lap, once it has driven a clean lap: how long it
         // takes to get to where the other car is (ahead), or since it was where it is (behind).
+        // Timed by whoever has to cover the stretch between them: a car ahead by how long the
+        // focus car takes to get to where it is, a car behind by how long it takes to get to the
+        // focus car (in a multi-class race a much faster car behind is closer than a slower one
+        // the same distance back). Each car's own time round its last clean lap.
         let (cf, ci) = (&self.tel.cars[focus], &self.tel.cars[idx]);
         if cf.in_world() && ci.in_world() {
+            let mut along = ci.pct - cf.pct;
+            if along > 0.5 {
+                along -= 1.0;
+            } else if along < -0.5 {
+                along += 1.0;
+            }
+            if along < 0.0 {
+                if let Some(t) = self.hist[idx].profile.time_to(ci.pct, cf.pct) {
+                    return -t;
+                }
+            } else if let Some(t) = self.hist[focus].profile.time_to(cf.pct, ci.pct) {
+                return t;
+            }
+            // The other car has no clean lap yet: on the focus car's.
             if let Some(g) = self.hist[focus].profile.gap(cf.pct, ci.pct) {
                 return g;
             }
@@ -2226,6 +2244,30 @@ pub(crate) mod tests {
         let (gap, laps) = e.time_between(1, 0);
         assert_eq!(laps, 0);
         assert!((gap.unwrap() - 10.0).abs() < 0.3, "{gap:?}");
+    }
+
+    #[test]
+    fn a_car_behind_is_timed_by_how_long_it_takes_to_reach_you() {
+        // You lap in 100 s, the car behind (another class) in 50 s at the same proportions round
+        // the lap. 0.1 of the lap behind you it is 5 s away by its own pace (10 s by yours).
+        let mut e = engine(2, true);
+        let mut t = 0.0f64;
+        while t < 260.0 {
+            for (i, lap_s) in [(0usize, 100.0f64), (1, 50.0)] {
+                let s = t / lap_s;
+                let lap = s.floor() as i32 + 1;
+                e.tel.cars[i] = CarTel { lap, lap_completed: lap - 1, pct: s.fract() as f32, surface: surface::ON_TRACK, ..Default::default() };
+            }
+            e.tel.session_time = t;
+            e.tick();
+            t += 1.0 / 60.0;
+        }
+        e.tel.cars[0].pct = 0.6;
+        e.tel.cars[1].pct = 0.5;
+        assert!((e.relative_gap(0, 1) + 5.0).abs() < 0.2, "{}", e.relative_gap(0, 1));
+        // Ahead of you, the same 0.1 of the lap is 10 s: how long you take to get there.
+        e.tel.cars[1].pct = 0.7;
+        assert!((e.relative_gap(0, 1) - 10.0).abs() < 0.2, "{}", e.relative_gap(0, 1));
     }
 
     #[test]

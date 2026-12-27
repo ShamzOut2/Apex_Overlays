@@ -7,7 +7,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### Fixes
-- Relative gaps (and the battle box, safety alert and standings gaps) on long tracks and in multi-class races: they now come from your car's own time round the lap, taken from your last clean lap: how long you take to get to where a car ahead is, or since you were where a car behind is. They came from iRacing's estimated times against each class's lap-time estimate, which on a long track with several classes (the Nürburgring 24h layout) could put them many seconds out. Until you have driven a clean lap they are worked out as before
+- Relative gaps (and the battle box, safety alert and standings gaps) on long tracks and in multi-class races: they now come from each car's own time round the lap, taken from its last clean lap: a car ahead by how long you take to get to where it is, a car behind by how long it takes to get to you. In a multi-class race a much faster car behind shows as closer than a slower one the same distance back, as it is. They came from iRacing's estimated times against each class's lap-time estimate, which on a long track with several classes (the Nürburgring 24h layout) could put them many seconds out. Until you have driven a clean lap they are worked out as before
 
 ### Improvements
 - Race positions: when the app's position for you and iRacing's differ by three places or more at the line, the log lists the cars of your class the two put in a different order, with their laps, where they are on the lap and whether they are in the pits, so the cause can be found
