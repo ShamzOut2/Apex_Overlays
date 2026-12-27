@@ -1223,6 +1223,45 @@ impl Engine {
             c.position,
             if classes > 1 { format!(" ({classes} classes)") } else { String::new() }
         );
+        // When the two disagree by a few places, the cars of the class they put in different
+        // order, with what each count is made from, so the cause can be found from the log.
+        if c.class_position > 0 && (r.class_pos - c.class_position).abs() >= 3 {
+            let cls = self.static_of(me).map(|s| s.class.id.clone()).unwrap_or_default();
+            let mut odd: Vec<(i32, String)> = self
+                .order
+                .iter()
+                .filter(|o| self.static_of(o.idx).is_some_and(|s| s.class.id == cls))
+                .filter_map(|o| {
+                    let t = &self.tel.cars[o.idx];
+                    if t.class_position <= 0 || (o.class_pos - t.class_position).abs() < 2 {
+                        return None;
+                    }
+                    let number = self.static_of(o.idx).map_or("?", |s| s.number.as_str());
+                    let state = if !t.in_world() { " out" } else if t.on_pit_road { " pit" } else { "" };
+                    Some((
+                        t.class_position,
+                        format!(
+                            "#{number} app P{} iR P{} lap {}/{} done at {:.3} (offset {}, last {:.1}){state}{}",
+                            o.class_pos,
+                            t.class_position,
+                            t.lap,
+                            t.lap_completed,
+                            t.pct,
+                            self.hist[o.idx].lap_offset,
+                            t.last_lap,
+                            if o.idx == me { " (you)" } else { "" }
+                        ),
+                    ))
+                })
+                .collect();
+            odd.sort_by_key(|(p, _)| *p);
+            let n = odd.len();
+            log::info!(
+                "position check: {n} car(s) of the class in a different order to iRacing's: {}{}",
+                odd.iter().take(16).map(|(_, t)| t.as_str()).collect::<Vec<_>>().join("; "),
+                if n > 16 { " …" } else { "" }
+            );
+        }
     }
 
     pub fn tick(&mut self) {
@@ -2125,6 +2164,25 @@ pub(crate) mod tests {
         assert_eq!((a.last, a.total, a.unit, a.filling), (41.5, 41.5, "L", false));
         // iRacing does not tell other cars' fuel.
         assert!(crate::topics::extras(&e, 1).fuel_added.is_none());
+    }
+
+    #[test]
+    fn a_position_far_from_iracings_is_written_out_car_by_car() {
+        // Six cars in one class (even car numbers), the app and iRacing far apart for the
+        // player: the check runs over the class without trouble.
+        let mut e = engine(12, true);
+        for i in 0..12 {
+            place(&mut e, i, 5, 0.9 - i as f32 * 0.05);
+        }
+        for (k, i) in (0..12).step_by(2).enumerate() {
+            e.tel.cars[i].class_position = 6 - k as i32;
+        }
+        e.tick();
+        assert_eq!(e.row(0).unwrap().class_pos, 1);
+        assert_eq!(e.logged_pos_lap, 4, "the lap was written to the log");
+        // Not again for the same lap.
+        e.tick();
+        assert_eq!(e.logged_pos_lap, 4);
     }
 
     #[test]
