@@ -77,12 +77,15 @@ impl LapProfile {
         let (Some(start), true) = (self.start, self.cur.len() == BINS) else { return };
         let first = (from * BINS as f32).ceil() as usize;
         let last = ((to * BINS as f32).floor() as usize).min(BINS - 1);
-        for b in first..=last {
+        if first > last {
+            return;
+        }
+        for (b, slot) in self.cur.iter_mut().enumerate().take(last + 1).skip(first) {
             let at = b as f32 / BINS as f32;
             let k = if to > from { ((at - from) / (to - from)).clamp(0.0, 1.0) } else { 1.0 };
             let t = t0 + (t1 - t0) * k as f64 - start;
-            if self.cur[b].is_nan() {
-                self.cur[b] = t.max(0.0) as f32;
+            if slot.is_nan() {
+                *slot = t.max(0.0) as f32;
             }
         }
     }
