@@ -6,6 +6,7 @@ pub mod dashsignals;
 pub mod divebomb;
 pub mod fuel;
 pub mod incidents;
+pub mod lapprofile;
 pub mod laps;
 pub mod pit;
 pub mod pitcontrol;
@@ -79,6 +80,8 @@ pub struct LapRec {
 pub struct CarHist {
     pub seen: bool,
     pub last_progress: f64,
+    /// The car's time round its last clean lap, for the relative's gaps.
+    pub profile: lapprofile::LapProfile,
     /// How far iRacing's count of laps started (CarIdxLap) runs ahead of the laps it credits
     /// (CarIdxLapCompleted, what its results and positions go by): normally 0 (on lap n+1 with
     /// n done). A tow, a reset or a lap not credited can leave it off by one or more for the
@@ -1176,6 +1179,19 @@ impl Engine {
         if dp < 0.0 {
             return (Some(0.0), 0);
         }
+        // On the car behind's own time round the lap, once it has driven a clean lap: how long
+        // it takes to get to where the car ahead is.
+        let (ca, cb) = (&self.tel.cars[ahead], &self.tel.cars[behind]);
+        let prof = &self.hist[behind].profile;
+        if ca.in_world() && cb.in_world() {
+            if let (Some(ta), Some(tb), Some(l)) = (prof.time_at(ca.pct), prof.time_at(cb.pct), prof.lap_time()) {
+                let t = (ta - tb).rem_euclid(l);
+                // Near the line the lap count and the fraction can disagree on which side a car is.
+                let along = (ca.pct - cb.pct).rem_euclid(1.0);
+                let t = if (along - dp as f32).abs() > 0.5 { dp as f32 * l } else { t };
+                return (Some(t.clamp(0.0, l)), 0);
+            }
+        }
         let l = self.ref_lap(behind);
         let df = (self.lap_frac(ahead) - self.lap_frac(behind)).rem_euclid(1.0);
         // Near the line the time and distance fractions can disagree on which side a car is.
@@ -1185,6 +1201,15 @@ impl Engine {
 
     /// On-track gap from the focus car to `idx` (positive = `idx` is ahead on track).
     pub fn relative_gap(&self, focus: usize, idx: usize) -> f32 {
+        // On the focus car's own time round the lap, once it has driven a clean lap: how long it
+        // takes to get to where the other car is (ahead), or since it was where it is (behind).
+        let (cf, ci) = (&self.tel.cars[focus], &self.tel.cars[idx]);
+        if cf.in_world() && ci.in_world() {
+            if let Some(g) = self.hist[focus].profile.gap(cf.pct, ci.pct) {
+                return g;
+            }
+        }
+        // Until then: by iRacing's estimated times against each class's lap-time estimate.
         let mut df = self.lap_frac(idx) - self.lap_frac(focus);
         if df > 0.5 {
             df -= 1.0;
@@ -1681,6 +1706,7 @@ impl Engine {
                 }
             }
             h.lane_on = on_pit;
+            h.profile.update(c, now, pace);
             if !c.in_world() {
                 h.yellow_at = None;
                 h.repair_at = None;
@@ -2164,6 +2190,42 @@ pub(crate) mod tests {
         assert_eq!((a.last, a.total, a.unit, a.filling), (41.5, 41.5, "L", false));
         // iRacing does not tell other cars' fuel.
         assert!(crate::topics::extras(&e, 1).fuel_added.is_none());
+    }
+
+    #[test]
+    fn relative_gaps_follow_the_cars_own_time_round_the_lap() {
+        // Two cars 10 s apart on a 100 s lap that is slow over its first half (two thirds of the
+        // time) and fast over the second, and iRacing's estimated times useless (three times
+        // too long for the class's estimate). Once a lap has been driven the gap is the real one,
+        // wherever on the lap they are.
+        let mut e = engine(2, true);
+        let pct_at = |s: f64| -> f32 {
+            let s = s.rem_euclid(100.0);
+            (if s < 200.0 / 3.0 { s / (200.0 / 3.0) * 0.5 } else { 0.5 + (s - 200.0 / 3.0) / (100.0 / 3.0) * 0.5 }) as f32
+        };
+        let mut gaps = vec![];
+        let mut t = 0.0f64;
+        while t < 400.0 {
+            for (i, behind) in [(0usize, 0.0f64), (1, 10.0)] {
+                let s = (t - behind).max(0.0);
+                let lap = (s / 100.0).floor() as i32 + 1;
+                e.tel.cars[i] = CarTel { lap, lap_completed: lap - 1, pct: pct_at(s), est_time: pct_at(s) * 300.0, surface: surface::ON_TRACK, ..Default::default() };
+            }
+            e.tel.session_time = t;
+            e.tick();
+            if t > 330.0 && (t * 60.0).round() as i64 % 300 == 0 {
+                gaps.push(e.relative_gap(0, 1));
+            }
+            t += 1.0 / 60.0;
+        }
+        assert!(!gaps.is_empty());
+        for g in gaps {
+            assert!((g + 10.0).abs() < 0.3, "car 1 is 10 s behind, relative says {g}");
+        }
+        // The standings' interval says the same.
+        let (gap, laps) = e.time_between(1, 0);
+        assert_eq!(laps, 0);
+        assert!((gap.unwrap() - 10.0).abs() < 0.3, "{gap:?}");
     }
 
     #[test]
