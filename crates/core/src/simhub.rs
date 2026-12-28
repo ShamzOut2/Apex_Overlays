@@ -119,6 +119,7 @@ pub fn plugin_source_with(actions: &[(String, String)], data_dir: &Path, tab: bo
     let acts = actions.iter().map(|(id, _)| cs_string(id)).collect::<Vec<_>>().join(", ");
     let port_file = cs_string(&data_dir.join(PORT_FILE).to_string_lossy());
     let pages = crate::simhubdash::PAGE_IDS.iter().map(|p| cs_string(p)).collect::<Vec<_>>().join(", ");
+    let shapes = crate::simhubdash::idle::LOGO_SHAPES.iter().map(|x| format!("{x:.2}")).collect::<Vec<_>>().join(", ");
     format!(
         r##"// Apex Overlays for SimHub. Made by Apex Overlays on this PC; made again from its settings.
 using System;
@@ -193,6 +194,10 @@ namespace ApexOverlaysSimHub
             public bool Status {{ get; set; }}
             public string Accent {{ get; set; }}
             public string Background {{ get; set; }}
+            // A logo of your own in the middle of the page (copied beside these settings), and
+            // its width over its height.
+            public string CustomLogo {{ get; set; }}
+            public double CustomLogoAspect {{ get; set; }}
             public IdleSettings()
             {{
                 Enabled = true; Message = "Ready when you are"; Clock = true; Clock24 = true; Date = true; Logo = true; Status = true;
@@ -211,6 +216,50 @@ namespace ApexOverlaysSimHub
         public void SaveIdle()
         {{
             try {{ File.WriteAllText(IdleFile(), new JavaScriptSerializer().Serialize(Idle)); }} catch {{ }}
+        }}
+
+        // The logo boxes on the idle page, by shape (width over height): the one nearest the
+        // logo's own shows it, so it is never squashed (`simhubdash::idle::LOGO_SHAPES`).
+        static readonly double[] LogoShapes = new double[] {{ {shapes} }};
+
+        // A custom logo for the idle page: a copy of the picture (a new name each time, so
+        // SimHub shows the new one), its shape read from it. Null or empty: none.
+        public string SetCustomLogo(string from)
+        {{
+            try
+            {{
+                var dir = Path.GetDirectoryName(PortFile);
+                foreach (var old in Directory.GetFiles(dir, "simhub-idle-logo-*.png"))
+                    try {{ File.Delete(old); }} catch {{ }}
+                if (string.IsNullOrEmpty(from))
+                {{
+                    Idle.CustomLogo = "";
+                    Idle.CustomLogoAspect = 0;
+                    SaveIdle();
+                    return null;
+                }}
+                var frame = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(from), System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+                if (frame.PixelWidth <= 0 || frame.PixelHeight <= 0) return "That picture could not be read.";
+                var to = Path.Combine(dir, "simhub-idle-logo-" + DateTime.Now.Ticks + ".png");
+                File.Copy(from, to, true);
+                Idle.CustomLogo = to;
+                Idle.CustomLogoAspect = (double)frame.PixelWidth / frame.PixelHeight;
+                SaveIdle();
+                return null;
+            }}
+            catch (Exception e) {{ return "The logo could not be used: " + e.Message; }}
+        }}
+
+        string CustomLogoPath() {{ return !string.IsNullOrEmpty(Idle.CustomLogo) && File.Exists(Idle.CustomLogo) ? Idle.CustomLogo : ""; }}
+
+        // Which logo box: the shape nearest the logo's (-1: no custom logo).
+        int CustomLogoBox()
+        {{
+            if (CustomLogoPath() == "" || Idle.CustomLogoAspect <= 0) return -1;
+            int best = 0;
+            for (int i = 1; i < LogoShapes.Length; i++)
+                if (Math.Abs(Math.Log(LogoShapes[i] / Idle.CustomLogoAspect)) < Math.Abs(Math.Log(LogoShapes[best] / Idle.CustomLogoAspect))) best = i;
+            return best;
         }}
 
         // "#RRGGBB" as SimHub's "#AARRGGBB".
@@ -316,6 +365,8 @@ namespace ApexOverlaysSimHub
             this.AttachDelegate("Idle.Background", () => Argb(Idle.Background, "#FF0B0D12"));
             var logo = LogoPath();
             this.AttachDelegate("Idle.LogoPath", () => File.Exists(logo) ? logo : "");
+            this.AttachDelegate("Idle.CustomLogoPath", () => CustomLogoPath());
+            this.AttachDelegate("Idle.CustomLogoBox", () => CustomLogoBox());
             foreach (var f in EvoFields)
             {{
                 var name = f;

@@ -6,6 +6,9 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ## Unreleased
 
+### New features
+- SimHub dashboards' idle page: a logo of your own (SimHub → Apex Overlays → Idle page → Your own logo; a PNG keeps its transparency), large in the middle of the page with the clock, date and message under it. It keeps its own shape on every screen size, and is copied in so the file can be moved afterwards
+
 ### Improvements
 - The SimHub dashboards are set up in SimHub: the Apex Overlays tab in SimHub's left menu has every setting of the dashboards (the race dashboard's accent, its boxes and what a tap goes through, the chips along the bottom, the shift lights and rev bar, the standings, relative and timing views, the gear box's ignition key, the background that lights up for flags with each signal's colour, style, effect, strength, time and order, and the reset), with which dashboard the all-in-one shows and the idle page. Apex Overlays' settings window points there (the dashboards' hotkeys stay under Hotkeys)
 - The overlay windows are always drawn on the graphics card (GPU rasterization, zero-copy): the "Draw overlays on the graphics card" setting is gone

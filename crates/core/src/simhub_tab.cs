@@ -181,7 +181,44 @@
             root.Children.Add(Check("Clock", idle.Clock, delegate(bool v) { idle.Clock = v; }));
             root.Children.Add(Check("24-hour clock", idle.Clock24, delegate(bool v) { idle.Clock24 = v; }));
             root.Children.Add(Check("Date", idle.Date, delegate(bool v) { idle.Date = v; }));
-            root.Children.Add(Check("Apex Overlays logo", idle.Logo, delegate(bool v) { idle.Logo = v; }));
+            root.Children.Add(Check("Apex Overlays logo (when there is no logo of your own)", idle.Logo, delegate(bool v) { idle.Logo = v; }));
+
+            // A logo of your own, large in the middle of the page (a PNG keeps its transparency).
+            var logoName = new System.Windows.Controls.TextBlock();
+            logoName.Opacity = 0.75;
+            logoName.VerticalAlignment = System.Windows.VerticalAlignment.Center;
+            logoName.Margin = new System.Windows.Thickness(10, 0, 0, 0);
+            System.Action showLogo = delegate
+            {
+                var has = !string.IsNullOrEmpty(idle.CustomLogo) && File.Exists(idle.CustomLogo);
+                logoName.Text = has ? "Set: shown large in the middle, the clock, date and message under it" : "None: the Apex Overlays logo over the clock";
+            };
+            showLogo();
+            var choose = new System.Windows.Controls.Button();
+            choose.Content = "Choose a logo…";
+            choose.Padding = new System.Windows.Thickness(12, 4, 12, 4);
+            choose.Click += delegate
+            {
+                var pick = new Microsoft.Win32.OpenFileDialog();
+                pick.Title = "A logo for the idle page";
+                pick.Filter = "PNG pictures (*.png)|*.png";
+                if (pick.ShowDialog() != true) return;
+                var problem = plugin.SetCustomLogo(pick.FileName);
+                if (problem != null) System.Windows.MessageBox.Show(problem, "Apex Overlays");
+                showLogo();
+            };
+            var removeLogo = new System.Windows.Controls.Button();
+            removeLogo.Content = "Remove";
+            removeLogo.Padding = new System.Windows.Thickness(12, 4, 12, 4);
+            removeLogo.Margin = new System.Windows.Thickness(6, 0, 0, 0);
+            removeLogo.Click += delegate { plugin.SetCustomLogo(null); showLogo(); };
+            var logoRow = new System.Windows.Controls.StackPanel();
+            logoRow.Orientation = System.Windows.Controls.Orientation.Horizontal;
+            logoRow.Children.Add(choose);
+            logoRow.Children.Add(removeLogo);
+            logoRow.Children.Add(logoName);
+            root.Children.Add(Row("Your own logo", logoRow));
+            root.Children.Add(Note("A PNG with a clear background looks best. It is copied in, so the file can be moved afterwards. It is never stretched: it fits the middle of the page in its own shape."));
             root.Children.Add(Check("Whether Apex Overlays is running (bottom left)", idle.Status, delegate(bool v) { idle.Status = v; }));
             var idleAccent = new System.Windows.Controls.TextBox();
             idleAccent.Text = idle.Accent;
