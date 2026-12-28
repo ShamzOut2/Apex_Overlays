@@ -31,7 +31,7 @@ type Geometry = (Option<(i32, i32)>, Option<(u32, u32)>);
 /// fixed as the app starts.
 static BROWSER_ARGS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// wry's own default (Edge's pop-ups and SmartScreen off), plus GPU drawing when it is on.
+/// wry's own default (Edge's pop-ups and SmartScreen off), plus GPU drawing.
 fn browser_args() -> &'static str {
     BROWSER_ARGS.get().map(String::as_str).unwrap_or(DEFAULT_BROWSER_ARGS)
 }
@@ -661,10 +661,10 @@ fn main() {
                     log::error!("could not start: {e}");
                     panic!("failed to start Apex Overlays: {e}")
                 });
-            let gpu = core.config.read(|c| c.gpu_drawing);
-            let args = if gpu { format!("{DEFAULT_BROWSER_ARGS} --enable-gpu-rasterization --enable-zero-copy --ignore-gpu-blocklist") } else { DEFAULT_BROWSER_ARGS.to_string() };
-            log::info!("overlay windows drawn {}", if gpu { "on the graphics card (GPU drawing on)" } else { "as WebView2 chooses (GPU drawing off)" });
-            let _ = BROWSER_ARGS.set(args);
+            // The overlay windows are drawn on the graphics card (GPU rasterization, zero-copy),
+            // whatever Chromium's blocklist says, which takes their drawing off the processor.
+            let _ = BROWSER_ARGS.set(format!("{DEFAULT_BROWSER_ARGS} --enable-gpu-rasterization --enable-zero-copy --ignore-gpu-blocklist"));
+            log::info!("overlay windows drawn on the graphics card");
             app.manage(Core {
                 opened_on_track: AtomicBool::new(false),
                 hub: core.hub.clone(),

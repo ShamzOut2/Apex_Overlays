@@ -33,7 +33,7 @@ export const STOPS: TourStop[] = [
     since: '2.0.8',
     page: 'general',
     title: 'Less drawing work while you drive',
-    text: 'Driver inputs, Input graph and Track map have a Smoothness setting: redraw 30, 20 or 15 times a second for less CPU. General → Performance → Drawing can have WebView2 draw the overlays on your graphics card (from the next start). Monitoring → While you drive shows the difference after a stint.',
+    text: 'Driver inputs, Input graph and Track map have a Smoothness setting: redraw 30, 20 or 15 times a second for less CPU. The overlays are drawn on your graphics card. Monitoring → While you drive shows the difference after a stint.',
   },
   {
     since: '2.0.6',

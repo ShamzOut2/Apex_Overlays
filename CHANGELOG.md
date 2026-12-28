@@ -6,7 +6,12 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ## Unreleased
 
+### Improvements
+- The SimHub dashboards are set up in SimHub: the Apex Overlays tab in SimHub's left menu has every setting of the dashboards (the race dashboard's accent, its boxes and what a tap goes through, the chips along the bottom, the shift lights and rev bar, the standings, relative and timing views, the gear box's ignition key, the background that lights up for flags with each signal's colour, style, effect, strength, time and order, and the reset), with which dashboard the all-in-one shows and the idle page. Apex Overlays' settings window points there (the dashboards' hotkeys stay under Hotkeys)
+- The overlay windows are always drawn on the graphics card (GPU rasterization, zero-copy): the "Draw overlays on the graphics card" setting is gone
+
 ### Fixes
+- SimHub's left menu showed the Apex Overlays icon as a white square: the icon is now made through SimHub's own icon maker, as its own plugins' are (else loaded keeping its transparency), so it shows the Apex mark
 - Race positions: a car the game stops sending a position for (not in the world here) but goes on crediting with laps is still racing: it is moved on from its last credited lap at its pace instead of being left where it was last seen, where you would pass it in the order without passing it on track. Cars that stop being credited with laps (in the garage, retired) stay where they were
 
 ## 2.1.0

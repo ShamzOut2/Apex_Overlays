@@ -276,17 +276,74 @@ fn html_escape(s: &str) -> String {
 
 /// The SimHub dashboards' settings (Settings → App → SimHub race dashboard), for the SimHub
 /// plugin's own tab: `{"dash": {...}, "views": [[id, name]...]}`.
+/// The SimHub dashboards' settings, for the plugin's tab in SimHub (where they are set), with
+/// the names of what can be picked: the boxes' views, the chips and the background's signals.
 async fn simhub_dash_get(s: State<AppState>) -> Json<serde_json::Value> {
-    let d = s.config.read(|c| c.simhub_dash.clone());
+    let mut d = s.config.read(|c| c.simhub_dash.clone());
+    // Every signal, in the order set (the new ones at the end), and the 8 chips.
+    d.background.signals = d.background.signals();
+    if d.chips.len() != 8 {
+        d.chips = crate::config::SimhubDash::CHIPS.iter().map(|c| c.to_string()).collect();
+    }
     let names = ["Standings", "Relative", "Fuel calculator", "Track map", "Incidents", "Pit strategy", "Timing", "Tyres", "Gaps"];
     let views: Vec<[&str; 2]> = crate::simhubdash::WIDGETS.iter().zip(names).map(|(id, n)| [*id, n]).collect();
-    Json(serde_json::json!({ "dash": d, "views": views }))
+    Json(serde_json::json!({ "dash": d, "views": views, "chips": DASH_CHIP_NAMES, "signals": DASH_SIGNAL_NAMES }))
 }
+
+/// What a chip along the race dashboard's bottom can show (`racemain::chip_kinds`), by name.
+const DASH_CHIP_NAMES: [[&str; 2]; 23] = [
+    ["TC", "TC"],
+    ["TC2", "TC 2"],
+    ["ABS", "ABS"],
+    ["BB", "Brake bias"],
+    ["MAP", "Throttle map"],
+    ["MIX", "Fuel mix"],
+    ["AIR", "Air temperature"],
+    ["TRACK", "Track temperature"],
+    ["SESSION", "Session time left"],
+    ["LAPS", "Laps left"],
+    ["LAP", "Lap (of the race)"],
+    ["FUEL", "Laps of fuel"],
+    ["POS", "Class position"],
+    ["INC", "Incidents"],
+    ["DELTA", "Delta"],
+    ["LAST", "Last lap"],
+    ["BEST", "Best lap"],
+    ["G61D", "Garage 61: delta to the reference lap"],
+    ["G61OPT", "Garage 61: my optimal lap"],
+    ["G61TEAM", "Garage 61: my teams' best"],
+    ["G61LAPS", "Garage 61: my laps in this car here"],
+    ["CLOCK", "Time of day"],
+    ["NONE", "Nothing"],
+];
+
+/// The race dashboard background's signals (`DashSignal::ALL`), by name.
+const DASH_SIGNAL_NAMES: [[&str; 2]; 11] = [
+    ["checkered", "Chequered flag"],
+    ["red", "Red flag"],
+    ["black", "Black flag (penalty)"],
+    ["repair", "Meatball (repair)"],
+    ["yellow", "Yellow flag / caution"],
+    ["debris", "Debris"],
+    ["blue", "Blue flag"],
+    ["white", "White flag (last lap)"],
+    ["green", "Green flag"],
+    ["pitLimiter", "Pit limiter on"],
+    ["lowFuel", "Low fuel"],
+];
 
 /// Changes some of the SimHub dashboards' settings: the fields given (as in the GET), the rest
 /// kept. A value the settings cannot take changes nothing.
 async fn simhub_dash_put(s: State<AppState>, Json(patch): Json<serde_json::Value>) -> StatusCode {
     let Some(patch) = patch.as_object() else { return StatusCode::BAD_REQUEST };
+    // {"reset": true}: every setting as it started, the boxes and what shows now kept.
+    if patch.get("reset").and_then(|v| v.as_bool()) == Some(true) {
+        s.config.update(|c| {
+            let d = &c.simhub_dash;
+            c.simhub_dash = crate::config::SimhubDash { left: d.left.clone(), right: d.right.clone(), which: d.which.clone(), evo_view: d.evo_view.clone(), ..Default::default() };
+        });
+        return StatusCode::NO_CONTENT;
+    }
     let mut v = serde_json::to_value(s.config.read(|c| c.simhub_dash.clone())).unwrap_or_default();
     for (k, x) in patch {
         v[k] = x.clone();

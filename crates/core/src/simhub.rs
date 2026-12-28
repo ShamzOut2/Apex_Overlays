@@ -39,23 +39,53 @@ pub fn properties() -> Vec<String> {
 const TAB_MEMBERS: &str = r#"
         public string LeftMenuTitle { get { return "Apex Overlays"; } }
 
+        // SimHub draws its menu icons from their shape (white, tinted when picked): the Apex mark
+        // alone, white on clear. Made once.
+        private System.Windows.Media.ImageSource menuIcon;
+        private bool menuIconTried;
+
         public System.Windows.Media.ImageSource PictureIcon
         {
             get
             {
+                if (menuIconTried) return menuIcon;
+                menuIconTried = true;
+                var path = Path.Combine(Path.GetDirectoryName(LogoPath()), "ApexOverlays.menu.png");
+                if (!File.Exists(path)) return null;
+                // As SimHub's own plugins give theirs: through its ToIcon (found while running,
+                // so a SimHub without it still loads the plugin).
                 try
                 {
-                    // SimHub draws its menu icons from their shape (white, tinted when picked):
-                    // the Apex mark alone, white on clear.
-                    var path = Path.Combine(Path.GetDirectoryName(LogoPath()), "ApexOverlays.menu.png");
-                    if (!File.Exists(path)) return null;
+                    var bitmap = new System.Drawing.Bitmap(path);
+                    var asm = typeof(IPlugin).Assembly;
+                    Type[] types;
+                    try { types = asm.GetTypes(); }
+                    catch (System.Reflection.ReflectionTypeLoadException e) { types = e.Types; }
+                    foreach (var t in types)
+                    {
+                        if (t == null || !t.IsAbstract || !t.IsSealed) continue;
+                        foreach (var m in t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+                        {
+                            var ps = m.GetParameters();
+                            if (m.Name != "ToIcon" || ps.Length != 2 || !ps[1].ParameterType.IsAssignableFrom(typeof(System.Drawing.Bitmap)) || !ps[0].ParameterType.IsInstanceOfType(this)) continue;
+                            var icon = m.Invoke(null, new object[] { this, bitmap }) as System.Windows.Media.ImageSource;
+                            if (icon != null) return menuIcon = icon;
+                        }
+                    }
+                }
+                catch { }
+                // Else straight from the file, kept with its transparency (premultiplied BGRA, as
+                // WPF draws with), so it is never taken for a solid square.
+                try
+                {
                     var bmp = new System.Windows.Media.Imaging.BitmapImage();
                     bmp.BeginInit();
                     bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-                    bmp.DecodePixelWidth = 64;
                     bmp.UriSource = new Uri(path);
                     bmp.EndInit();
-                    return bmp;
+                    var clear = new System.Windows.Media.Imaging.FormatConvertedBitmap(bmp, System.Windows.Media.PixelFormats.Pbgra32, null, 0);
+                    clear.Freeze();
+                    return menuIcon = clear;
                 }
                 catch { return null; }
             }
@@ -536,6 +566,8 @@ pub fn install(data_dir: &Path, actions: &[(String, String)]) -> Result<String, 
         simhub.join("SimHub.Plugins.dll"),
         simhub.join("GameReaderCommon.dll"),
         fw.join("System.Web.Extensions.dll"),
+        // The menu icon goes through SimHub's ToIcon, which takes a System.Drawing bitmap.
+        fw.join("System.Drawing.dll"),
         fw.join("WPF").join("PresentationCore.dll"),
         fw.join("WPF").join("PresentationFramework.dll"),
         fw.join("WPF").join("WindowsBase.dll"),
@@ -691,6 +723,15 @@ mod tests {
         let bare = plugin_source_with(&[], Path::new("C:/x"), false);
         assert!(!bare.contains("IWPFSettingsV2") && !bare.contains("ApexTab") && bare.contains("Idle.Message"));
         assert_eq!(bare.matches('{').count(), bare.matches('}').count());
+    }
+
+    /// The plugin's source, written to APEX_PLUGIN_SRC to check it with a C# compiler
+    /// (`mcs --parse` checks its syntax without SimHub's libraries).
+    #[test]
+    #[ignore]
+    fn write_plugin_source() {
+        let Ok(to) = std::env::var("APEX_PLUGIN_SRC") else { return };
+        std::fs::write(to, plugin_source(&[("toggleVisibility".into(), "Show / hide".into())], std::path::Path::new("C:/data"))).unwrap();
     }
 
     #[test]
