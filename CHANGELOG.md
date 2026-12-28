@@ -10,6 +10,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 - Your safety rating change beside your licence in the Standings and Relative (green ▲ / red ▼, as the iRating's gain or loss beside it): Layout → Column style → Your safety rating change next to your licence
 
 ### Improvements
+- The overlay windows are drawn as WebView2 chooses again: forcing them onto the graphics card (2.1.1) made their drawing cost more on a measured PC, not less
 - The SR estimate (that and the SR ± column) follows iRacing's beginners' guide: the corners per incident each licence class needs for 2.00, 3.00, 4.00 and 4.99, from your current rating, by your share of the 2300 corners it is averaged over. It was a rough guess that took no account of your rating now
 
 ## 2.1.1

@@ -87,8 +87,8 @@ pub struct Config {
     /// Close the settings window to the tray when you drive out of the pits (it frees the
     /// CPU and memory its window uses; the overlays keep running).
     pub tray_on_pit_exit: bool,
-    /// No longer used: the overlay windows are always drawn on the graphics card (2.1.1). Kept so
-    /// settings saved by 2.0.8–2.1.0 still read.
+    /// No longer used (GPU drawing was a setting in 2.0.8–2.1.0, always on in 2.1.1, off since).
+    /// Kept so settings saved then still read.
     pub gpu_drawing: bool,
     /// Animations in the settings window (the lights at connecting, pages settling in...).
     pub ui_animations: bool,
