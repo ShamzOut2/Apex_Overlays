@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 2.2.0
 
 ### New features
 - One window for all your overlays: they share one see-through window on each monitor, each where you put it (your layouts are kept as they are), so Windows draws one surface instead of one for each overlay and the app uses less processor and memory. Moving, resizing, moving all together, edit mode and overlays with buttons work as before; in VR each overlay keeps its own window. General → Performance → Overlay windows goes back to a window for each
