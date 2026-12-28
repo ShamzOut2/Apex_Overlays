@@ -2,8 +2,9 @@
 //!
 //! iRacing publishes neither formula. The iRating estimate is the widely used
 //! community model (the "SOF iRating calculator" spreadsheet), which is usually
-//! within a few points. The SR estimate is a rough corners-per-incident model and
-//! only indicates direction and approximate size.
+//! within a few points. The SR estimate follows iRacing's beginners' guide: the corners per
+//! incident each licence class needs for 2.00, 3.00, 4.00 and 4.99 SR, and SR as an average
+//! over your recent corners. It is close, not exact: iRacing does not publish the formula.
 
 use crate::config::PointsConfig;
 use std::f32::consts::LN_2;
@@ -66,29 +67,52 @@ pub fn ir_changes(expected: &[f32], started: &[bool]) -> Vec<f32> {
     out
 }
 
-/// Corners per incident needed to hold safety rating, by licence class (community ballpark).
-fn target_cpi(class: char) -> f32 {
+/// Corners per incident (CPI) that bring a licence class's safety rating to 2.00, 3.00, 4.00
+/// and 4.99 (iRacing's beginners' guide, page 23). Each class needs half as many again as the
+/// one below: an incident costs more the higher the licence.
+fn cpi_table(class: char) -> [f32; 4] {
     match class.to_ascii_uppercase() {
-        'R' => 8.0,
-        'D' => 18.0,
-        'C' => 35.0,
-        'B' => 55.0,
-        'A' => 75.0,
-        _ => 80.0,
+        'R' => [7.5, 15.0, 22.5, 33.8],
+        'D' => [11.25, 22.5, 33.8, 50.5],
+        'C' => [16.9, 33.8, 50.5, 76.0],
+        'B' => [25.25, 50.5, 76.0, 114.0],
+        'A' => [38.0, 76.0, 114.0, 171.0],
+        // Pro (and Pro/WC).
+        _ => [57.0, 114.0, 171.0, 256.3],
     }
 }
 
-/// Rough SR change for this session so far.
-pub fn sr_change(class: char, corners: f32, incidents: i32) -> f32 {
-    if corners <= 0.0 {
+/// The safety rating a session at `cpi` corners per incident leads to, for a licence class:
+/// between the guide's points as their ratios go (2.00 to 3.00 is double the CPI, each step
+/// after half as many again), below 2.00 on the same slope, at most 4.99.
+pub fn sr_for_cpi(class: char, cpi: f32) -> f32 {
+    let [c2, c3, c4, c5] = cpi_table(class);
+    if !cpi.is_finite() || cpi >= c5 {
+        return 4.99;
+    }
+    let between = |from: f32, to: f32, at: f32, span: f32| at + span * (cpi.max(0.01) / from).ln() / (to / from).ln();
+    let sr = if cpi >= c4 {
+        between(c4, c5, 4.0, 0.99)
+    } else if cpi >= c3 {
+        between(c3, c4, 3.0, 1.0)
+    } else {
+        between(c2, c3, 2.0, 1.0)
+    };
+    sr.clamp(0.0, 4.99)
+}
+
+/// Corners your safety rating is averaged over: a session moves it towards the rating its CPI
+/// leads to by its share of these (the guide's "last 2300 corners", about 10 to 15 races).
+pub const SR_CORNERS: f32 = 2300.0;
+
+/// The SR change this session so far: towards the rating the session's corners per incident
+/// lead to, by the share of the averaged corners it has driven. `sr` is the rating now.
+pub fn sr_change(class: char, sr: f32, corners: f32, incidents: i32) -> f32 {
+    if corners <= 0.0 || sr <= 0.0 {
         return 0.0;
     }
-    let target = target_cpi(class);
-    // One "virtual" incident at target CPI keeps short sessions near zero.
-    let cpi = (corners + target) / (incidents.max(0) as f32 + 1.0);
-    let x = (cpi / target).log2() * 0.05 * (corners / 200.0);
-    let x = if x < 0.0 { x * 2.5 } else { x };
-    x.clamp(-1.5, 1.0)
+    let cpi = if incidents > 0 { corners / incidents as f32 } else { f32::INFINITY };
+    (sr_for_cpi(class, cpi) - sr) * (corners / SR_CORNERS).min(1.0)
 }
 
 /// Points for a finishing position (1-based) under a league points system.
@@ -164,10 +188,25 @@ mod tests {
     }
 
     #[test]
-    fn safety_rating_direction() {
-        assert!(sr_change('B', 240.0, 0) > 0.05);
-        assert!(sr_change('B', 240.0, 8) < -0.05);
-        assert!(sr_change('B', 12.0, 0).abs() < 0.01);
+    fn safety_rating_from_the_guides_table() {
+        // At the guide's points, the guide's ratings.
+        for (class, cpis) in [('R', [7.5, 15.0, 22.5, 33.8]), ('C', [16.9, 33.8, 50.5, 76.0]), ('A', [38.0, 76.0, 114.0, 171.0])] {
+            for (cpi, sr) in cpis.into_iter().zip([2.0, 3.0, 4.0, 4.99]) {
+                assert!((sr_for_cpi(class, cpi) - sr).abs() < 0.01, "{class} {cpi}: {}", sr_for_cpi(class, cpi));
+            }
+        }
+        // The same corners per incident is worth less the higher the licence.
+        assert!(sr_for_cpi('D', 30.0) > sr_for_cpi('B', 30.0));
+        // A clean 180-corner race at C 3.00: up, by its share of the 2300 corners.
+        let clean = sr_change('C', 3.0, 180.0, 0);
+        assert!((clean - (4.99 - 3.0) * 180.0 / 2300.0).abs() < 0.001, "{clean}");
+        // Just holding 3.00 at C (33.8 corners per incident): no change.
+        assert!(sr_change('C', 3.0, 169.0, 5).abs() < 0.01);
+        // 8x in 240 corners at B 3.00 (30 per incident): down.
+        assert!(sr_change('B', 3.0, 240.0, 8) < -0.05);
+        // Early on, little either way; no licence (another game): nothing.
+        assert!(sr_change('B', 3.0, 12.0, 0) < 0.02);
+        assert_eq!(sr_change('B', 0.0, 200.0, 1), 0.0);
     }
 
     #[test]
