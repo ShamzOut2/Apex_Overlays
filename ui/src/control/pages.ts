@@ -2511,6 +2511,7 @@ const generalPage: Page = {
       updateRate: cfg.updateRate ?? 'balanced',
       closeAction: cfg.closeAction ?? 'ask',
       trayOnPitExit: cfg.trayOnPitExit ?? true,
+      overlayWindows: cfg.overlayWindows ?? 'single',
       lmuPrivateQualifying: cfg.lmuPrivateQualifying ?? true,
       uiAnimations: cfg.uiAnimations ?? true,
       startupSplash: cfg.startupSplash ?? true,
@@ -2525,6 +2526,18 @@ const generalPage: Page = {
             { key: 'shiftUseShared', label: 'Use shared engine curves', type: 'bool', default: true, group: 'Display', help: 'Until your own laps say where to change up in each gear, the shift lights use everyone’s curve for the car with your gearing. Only the game and the car are sent to get it' },
             { key: 'pitUseShared', label: 'Use shared stop times', type: 'bool', default: true, group: 'Display', help: 'Stop times from other drivers’ shared stops, for a car you have not stopped in yet (your own stops always come first). Only the car’s ID is sent to get them' },
             { key: 'units', label: 'Units', type: 'select', default: 'auto', options: [['auto', 'Same as the game'], ['metric', 'Metric'], ['imperial', 'Imperial']], group: 'Display' },
+            {
+              key: 'overlayWindows',
+              label: 'Overlay windows',
+              type: 'select',
+              default: 'single',
+              options: [
+                ['single', 'One window for all overlays'],
+                ['separate', 'A window for each overlay'],
+              ],
+              group: 'Display',
+              help: 'One window over each monitor holds all its overlays, each where you put it: one surface for Windows to draw, which takes less of your processor and memory than a window for each. In VR each overlay has its own window either way',
+            },
             {
               key: 'ratingsOfficialOnly',
               label: 'iRating / SR only in official races',
@@ -2607,6 +2620,7 @@ const generalPage: Page = {
       if (k === 'updateRate') cfg.updateRate = v as 'fast' | 'balanced' | 'full';
       if (k === 'closeAction') cfg.closeAction = v as 'ask' | 'quit' | 'keep';
       if (k === 'trayOnPitExit') cfg.trayOnPitExit = v as boolean;
+      if (k === 'overlayWindows') cfg.overlayWindows = v as string;
       if (k === 'startupSplash') cfg.startupSplash = v as boolean;
       if (k === 'uiAnimations') {
         cfg.uiAnimations = v as boolean;
@@ -2904,6 +2918,7 @@ const generalPage: Page = {
     monitorView.sparks.clear();
     const tiles = headlineTiles();
     section('Performance', 'rate', 'Overlay update rate', [rateRow()]);
+    section('Performance', 'windows', 'Overlay windows (desktop app)', [settingRow('overlayWindows')]);
     section('Performance', 'window', 'This window', [settingRow('trayOnPitExit'), settingRow('closeAction'), settingRow('uiAnimations'), settingRow('startupSplash')]);
     section('Performance', 'monitoring', 'Monitoring', [], cardBody(monitoringCard()));
 

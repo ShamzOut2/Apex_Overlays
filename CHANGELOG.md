@@ -7,6 +7,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### New features
+- One window for all your overlays: they share one see-through window on each monitor, each where you put it (your layouts are kept as they are), so Windows draws one surface instead of one for each overlay and the app uses less processor and memory. Moving, resizing, moving all together, edit mode and overlays with buttons work as before; in VR each overlay keeps its own window. General → Performance → Overlay windows goes back to a window for each
 - Your safety rating change beside your licence in the Standings and Relative (green ▲ / red ▼, as the iRating's gain or loss beside it): Layout → Column style → Your safety rating change next to your licence
 
 ### Improvements

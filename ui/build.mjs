@@ -11,7 +11,7 @@ mkdirSync('dist/assets/fonts', { recursive: true });
 cpSync('node_modules/country-flag-emoji-polyfill/dist/TwemojiCountryFlags.woff2', 'dist/assets/fonts/TwemojiCountryFlags.woff2');
 
 const options = {
-  entryPoints: { overlay: 'src/overlay.ts', control: 'src/control.ts' },
+  entryPoints: { overlay: 'src/overlay.ts', control: 'src/control.ts', host: 'src/host.ts' },
   outdir: 'dist/assets',
   bundle: true,
   format: 'esm',

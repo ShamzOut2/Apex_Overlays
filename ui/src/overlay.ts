@@ -68,10 +68,34 @@ function logLine(message: string) {
 let wasConnected = false;
 let lostAt = 0;
 
-edit.addEventListener('mousedown', (e) => {
+/** In one window with the other overlays (the desktop app's host page): moving, resizing,
+ *  fitting to content and taking clicks go to that page instead of to a window of its own. */
+const hosted = q.has('host') && window.parent !== window;
+const toHost = (m: object) => window.parent.postMessage({ apex: true, ...m }, location.origin);
+
+edit.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   e.preventDefault();
-  client.send(e.target === grip ? { op: 'resize', id, dir: 'SouthEast' } : { op: 'drag', id });
+  const mode = e.target === grip ? 'resize' : 'move';
+  if (!hosted) {
+    client.send(mode === 'resize' ? { op: 'resize', id, dir: 'SouthEast' } : { op: 'drag', id });
+    return;
+  }
+  // The pointer is kept while the button is down, wherever it goes; the host moves the frame.
+  const from = { x: e.screenX, y: e.screenY };
+  edit.setPointerCapture(e.pointerId);
+  toHost({ type: 'drag', phase: 'start', mode });
+  const move = (ev: PointerEvent) => toHost({ type: 'drag', phase: 'move', dx: ev.screenX - from.x, dy: ev.screenY - from.y });
+  const up = (ev: PointerEvent) => {
+    move(ev);
+    toHost({ type: 'drag', phase: 'end' });
+    edit.removeEventListener('pointermove', move);
+    edit.removeEventListener('pointerup', up);
+    edit.removeEventListener('pointercancel', up);
+  };
+  edit.addEventListener('pointermove', move);
+  edit.addEventListener('pointerup', up);
+  edit.addEventListener('pointercancel', up);
 });
 
 function onData(t: TopicName, d: unknown) {
@@ -167,7 +191,12 @@ function rebuild() {
       return units();
     },
     latest: client.latest,
-    send: (m) => client.send(m),
+    send: (m) => {
+      // Taking clicks (buttons): the host window decides where it takes them.
+      const o = m as { op?: string; value?: boolean };
+      if (hosted && o.op === 'setInteractive') toHost({ type: 'interactive', value: !!o.value });
+      else client.send(m);
+    },
     limit: (t, hz) => client.limit(t, hz),
     log: logLine,
   };
@@ -225,7 +254,8 @@ function setupAutoSize() {
     // Only remember a size the app has actually been told.
     if (!client.connected) return;
     lastSize = { width, height };
-    client.send({ op: 'autoSize', id, width, height });
+    if (hosted) toHost({ type: 'autoSize', width, height });
+    else client.send({ op: 'autoSize', id, width, height });
     // A window fitted to almost nothing looks as if the overlay was switched off (not worth a
     // line while it starts, before its data has come).
     if (height >= 40) everBig = true;
