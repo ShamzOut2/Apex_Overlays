@@ -103,6 +103,9 @@ pub struct CarHist {
     /// Took the chequered flag.
     pub finished: bool,
     pub prev_completed: i32,
+    /// Laps iRacing credits the car with while it is not in the world here (no position sent),
+    /// and when the last was: it is still racing, out of sight.
+    pub unseen: Option<(i32, f64)>,
     pub last_cross_at: f64,
     pub laps_led_overall: i32,
     pub laps_led_class: i32,
@@ -1125,6 +1128,11 @@ impl Engine {
         let c = &self.tel.cars[idx];
         if c.in_world() {
             c.progress() - self.hist[idx].lap_offset as f64
+        } else if let Some((done, at)) = self.hist[idx].unseen {
+            // No position sent for it, but iRacing keeps crediting it with laps: on from its last
+            // credited lap at its pace, not left where it was last seen.
+            let since = ((self.tel.session_time - at) / self.ref_lap(idx).max(1.0) as f64).clamp(0.0, 0.99);
+            (done as f64 + 1.0 + since).max(self.hist[idx].last_progress)
         } else {
             self.hist[idx].last_progress
         }
@@ -1728,8 +1736,14 @@ impl Engine {
             if !c.in_world() {
                 h.yellow_at = None;
                 h.repair_at = None;
+                // Credited with a lap while out of sight: still racing (see `progress`).
+                if h.seen && c.lap_completed > h.prev_completed {
+                    h.unseen = Some((c.lap_completed, now));
+                    h.prev_completed = c.lap_completed;
+                }
                 continue;
             }
+            h.unseen = None;
             if h.seen && c.lap_completed > h.prev_completed {
                 h.last_cross_at = now;
                 if racing {
@@ -2268,6 +2282,40 @@ pub(crate) mod tests {
         // Ahead of you, the same 0.1 of the lap is 10 s: how long you take to get there.
         e.tel.cars[1].pct = 0.7;
         assert!((e.relative_gap(0, 1) - 10.0).abs() < 0.2, "{}", e.relative_gap(0, 1));
+    }
+
+    #[test]
+    fn a_car_out_of_sight_still_credited_with_laps_keeps_its_place() {
+        // Car 2 (your class) drops out of the world 0.1 of a lap ahead of you, but iRacing goes
+        // on crediting it with laps: it stays ahead, not passed where it was last seen.
+        let mut e = engine(4, true);
+        place(&mut e, 0, 5, 0.50);
+        place(&mut e, 2, 5, 0.60);
+        e.tel.session_time = 100.0;
+        e.tick();
+        e.tel.cars[2] = CarTel { lap: -1, lap_completed: 4, pct: -1.0, surface: surface::NOT_IN_WORLD, ..Default::default() };
+        e.tick();
+        // It crosses the line out of sight (credited with lap 5) while you are just short of it.
+        place(&mut e, 0, 5, 0.95);
+        e.tel.session_time = 160.0;
+        e.tel.cars[2].lap_completed = 5;
+        e.tick();
+        // You cross and drive on; it goes on at its pace (100 s a lap): still ahead.
+        place(&mut e, 0, 6, 0.05);
+        e.tel.session_time = 170.0;
+        e.tick();
+        assert_eq!(e.row(2).unwrap().class_pos, 1, "still ahead");
+        assert_eq!(e.row(0).unwrap().class_pos, 2);
+        // One that is not credited with laps (in the garage) stays where it was: you pass it.
+        let mut e = engine(4, true);
+        place(&mut e, 0, 5, 0.50);
+        place(&mut e, 2, 5, 0.60);
+        e.tick();
+        e.tel.cars[2] = CarTel { lap: -1, lap_completed: 4, pct: -1.0, surface: surface::NOT_IN_WORLD, ..Default::default() };
+        e.tick();
+        place(&mut e, 0, 6, 0.20);
+        e.tick();
+        assert_eq!(e.row(0).unwrap().class_pos, 1);
     }
 
     #[test]
