@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 2.1.1
 
 ### New features
 - SimHub dashboards' idle page: a logo of your own (SimHub → Apex Overlays → Idle page → Your own logo; a PNG keeps its transparency), large in the middle of the page with the clock, date and message under it. It keeps its own shape on every screen size, and is copied in so the file can be moved afterwards
