@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Fixes
+- Race positions: a car the game stops sending a position for (not in the world here) but goes on crediting with laps is still racing: it is moved on from its last credited lap at its pace instead of being left where it was last seen, where you would pass it in the order without passing it on track. Cars that stop being credited with laps (in the garage, retired) stay where they were
+
 ## 2.1.0
 
 ### Fixes
