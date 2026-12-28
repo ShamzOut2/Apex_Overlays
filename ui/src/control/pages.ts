@@ -1240,6 +1240,16 @@ const themePage: Page = {
         'Customise',
         form(THEME, values, (k, v) => {
           cfg.theme = { ...cfg.theme, [k]: v };
+          // A new design is for all the data overlays: Standings and Relative set to a look of
+          // their own (those from before 2.0.9 were kept on Modern) follow it too. Layout →
+          // Look sets one apart again afterwards.
+          if (k === 'design') {
+            const follow = (list: { kind: string; settings: Record<string, unknown> }[] | undefined) => {
+              for (const o of list ?? []) if ((o.kind === 'standings' || o.kind === 'relative') && o.settings?.look && o.settings.look !== 'theme') o.settings.look = 'theme';
+            };
+            follow(cfg.overlays);
+            for (const l of cfg.layouts ?? []) follow(l.overlays);
+          }
           save();
           applyUiTheme(cfg.theme, document.documentElement);
         }),

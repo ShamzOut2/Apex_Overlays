@@ -45,7 +45,7 @@ export const THEME: SettingDef[] = [
       ['pro', 'Professional (tiles)'],
     ],
     group: 'Design',
-    help: 'The look of the data overlays: Standings, Relative, Fuel calculator, Battle box, Lap times, Sector compare, Corner times, Rival, Incident tracker, Session info, Pit strategy, Stint planner, Pit rejoin, Virtual energy, Tyre advisor, Tyre data, Delta bar, In-Car Setup, Weather forecast and Performance monitor. Modern: condensed figures, slanted chips and an accent slash. Professional: each part on its own rounded tile, the header a bar of its own, car numbers on the class colour. Start lights, shift lights, flags, spotter and the other signal overlays look the same in every design. Standings and Relative can also be set on their own (Layout → Look)',
+    help: 'The look of the data overlays: Standings, Relative, Fuel calculator, Battle box, Lap times, Sector compare, Corner times, Rival, Incident tracker, Session info, Pit strategy, Stint planner, Pit rejoin, Virtual energy, Tyre advisor, Tyre data, Delta bar, In-Car Setup, Weather forecast and Performance monitor. Modern: condensed figures, slanted chips and an accent slash. Professional: each part on its own rounded tile, the header a bar of its own, car numbers on the class colour. Start lights, shift lights, flags, spotter and the other signal overlays look the same in every design. Changing it brings Standings and Relative along too; afterwards either can be set apart under Layout → Look',
   },
   {
     key: 'font',
