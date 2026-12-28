@@ -87,9 +87,14 @@ pub struct Config {
     /// Close the settings window to the tray when you drive out of the pits (it frees the
     /// CPU and memory its window uses; the overlays keep running).
     pub tray_on_pit_exit: bool,
-    /// No longer used: the overlay windows are always drawn on the graphics card (2.1.1). Kept so
-    /// settings saved by 2.0.8–2.1.0 still read.
+    /// No longer used (GPU drawing was a setting in 2.0.8–2.1.0, always on in 2.1.1, off since).
+    /// Kept so settings saved then still read.
     pub gpu_drawing: bool,
+    /// The overlays on screen (desktop app): "single", one window on each monitor holding all
+    /// its overlays (one surface to draw, one browser process), or "separate", a window for
+    /// each overlay (as before 2.2). In VR they are separate whatever this says: the headset
+    /// takes each overlay's window on its own.
+    pub overlay_windows: String,
     /// Animations in the settings window (the lights at connecting, pages settling in...).
     pub ui_animations: bool,
     /// The Apex Overlays start-up screen, when the app starts from closed (not when the window
@@ -234,6 +239,7 @@ impl Default for Config {
             close_action: "ask".into(),
             tray_on_pit_exit: true,
             gpu_drawing: false,
+            overlay_windows: "single".into(),
             ui_animations: true,
             startup_splash: true,
             lmu_private_qualifying: true,

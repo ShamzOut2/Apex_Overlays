@@ -56,6 +56,13 @@ pub enum HostEvent {
         id: String,
         value: bool,
     },
+    /// One overlay window for all (`Config::overlay_windows` "single"): where a host window needs
+    /// mouse clicks (overlays being edited, ones with buttons), as [x, y, width, height] in the
+    /// logical pixels overlay positions use. Empty: click-through everywhere.
+    HostRegions {
+        host: String,
+        rects: Vec<[f64; 4]>,
+    },
     /// The overlays started (true) or stopped (false) showing in the headset: the windows move
     /// to their VR positions, or back to their screen positions.
     VrActive {

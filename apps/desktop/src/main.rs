@@ -23,6 +23,8 @@ const UPDATE_PROMPT: &str = "update-prompt";
 const CLOSE_PROMPT: &str = "close-prompt";
 const SPLASH: &str = "splash";
 const PREFIX: &str = "ov-";
+/// One window for all the overlays on a monitor (`Config::overlay_windows` "single").
+const HOST_PREFIX: &str = "host-";
 
 /// Pending (position, size) of an overlay window, in logical pixels.
 type Geometry = (Option<(i32, i32)>, Option<(u32, u32)>);
@@ -31,7 +33,7 @@ type Geometry = (Option<(i32, i32)>, Option<(u32, u32)>);
 /// fixed as the app starts.
 static BROWSER_ARGS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// wry's own default (Edge's pop-ups and SmartScreen off), plus GPU drawing.
+/// wry's own default (Edge's pop-ups and SmartScreen off).
 fn browser_args() -> &'static str {
     BROWSER_ARGS.get().map(String::as_str).unwrap_or(DEFAULT_BROWSER_ARGS)
 }
@@ -55,6 +57,10 @@ struct Core {
     auto_size: Mutex<HashMap<String, (f64, f64)>>,
     /// Overlays that take mouse clicks right now (e.g. the incident list's replay buttons).
     interactive: Mutex<HashSet<String>>,
+    /// One window for all: where each host window takes clicks (logical pixels), and whether it
+    /// takes them now (the cursor over one of those places).
+    host_regions: Mutex<HashMap<String, Vec<[f64; 4]>>>,
+    host_clickable: Mutex<HashMap<String, bool>>,
     /// "Move all together": the overlay being dragged, its start position and every other
     /// overlay's start position (logical pixels).
     group_drag: Mutex<Option<GroupDrag>>,
@@ -204,6 +210,19 @@ fn reconcile(app: &AppHandle) {
     let edit = core.hub.edit_mode.load(Ordering::Relaxed);
     let visible = core.hub.visible.load(Ordering::Relaxed);
     let in_vr = core.vr_active.load(Ordering::Relaxed);
+    // One window for all (not in VR: the headset takes each overlay's own window).
+    if cfg.overlay_windows != "separate" && !in_vr {
+        for (label, w) in app.webview_windows() {
+            if label.starts_with(PREFIX) {
+                log::info!("overlay window closed: {} (one window for all)", label.trim_start_matches(PREFIX));
+                let _ = w.close();
+            }
+        }
+        core.hwnds.lock().unwrap().clear();
+        reconcile_hosts(app, &cfg, visible || edit);
+        return;
+    }
+    close_hosts(app, &[]);
     let mut wanted = Vec::new();
     let mut hwnds = HashMap::new();
     for o in cfg.overlays.iter().filter(|o| o.enabled && !apex_core::config::HIDDEN_KINDS.contains(&o.kind.as_str())) {
@@ -270,6 +289,154 @@ fn reconcile(app: &AppHandle) {
         }
     }
     *core.hwnds.lock().unwrap() = hwnds;
+}
+
+/// A monitor as the host windows use it: its name for the window, its place in physical pixels,
+/// and in the logical pixels overlay positions use (each monitor's own scaling).
+struct Screen {
+    label: String,
+    phys: (i32, i32, u32, u32),
+    logical: [f64; 4],
+}
+
+fn screens(app: &AppHandle) -> Vec<Screen> {
+    let list = app.available_monitors().unwrap_or_default();
+    list.iter()
+        .enumerate()
+        .map(|(i, m)| {
+            let (pos, size, scale) = (m.position(), m.size(), m.scale_factor().max(0.1));
+            Screen {
+                label: format!("{HOST_PREFIX}{}", i + 1),
+                phys: (pos.x, pos.y, size.width, size.height),
+                logical: [pos.x as f64 / scale, pos.y as f64 / scale, size.width as f64 / scale, size.height as f64 / scale],
+            }
+        })
+        .collect()
+}
+
+/// The monitor an overlay is on: the one holding its top-left corner (a little in), else the
+/// nearest, as its own window would have been.
+fn screen_for(list: &[Screen], x: f64, y: f64) -> Option<usize> {
+    let (px, py) = (x + 8.0, y + 8.0);
+    list.iter().position(|s| px >= s.logical[0] && py >= s.logical[1] && px < s.logical[0] + s.logical[2] && py < s.logical[1] + s.logical[3]).or_else(|| {
+        list.iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let cx = px.clamp(s.logical[0], s.logical[0] + s.logical[2]);
+                let cy = py.clamp(s.logical[1], s.logical[1] + s.logical[3]);
+                (i, (cx - px).powi(2) + (cy - py).powi(2))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    })
+}
+
+/// One window for all: a window over each monitor with overlays on it, the overlays in it as
+/// frames at their places (the page asks the `hosts` topic which, and where it is).
+fn reconcile_hosts(app: &AppHandle, cfg: &Config, show: bool) {
+    let core = app.state::<Core>();
+    let list = screens(app);
+    let mut ids: Vec<Vec<String>> = vec![vec![]; list.len()];
+    for o in cfg.overlays.iter().filter(|o| o.enabled && !apex_core::config::HIDDEN_KINDS.contains(&o.kind.as_str())) {
+        if let Some(i) = screen_for(&list, o.x as f64, o.y as f64) {
+            ids[i].push(o.id.clone());
+        }
+    }
+    let hosts: serde_json::Map<String, serde_json::Value> = list
+        .iter()
+        .zip(&ids)
+        .filter(|(_, ids)| !ids.is_empty())
+        .map(|(s, ids)| (s.label.clone(), serde_json::json!({ "x": s.logical[0], "y": s.logical[1], "width": s.logical[2], "height": s.logical[3], "ids": ids })))
+        .collect();
+    core.hub.publish("hosts", &serde_json::Value::Object(hosts.clone()).to_string());
+    let wanted: Vec<String> = hosts.keys().cloned().collect();
+    for s in list.iter().filter(|s| wanted.contains(&s.label)) {
+        let win = match app.get_webview_window(&s.label) {
+            Some(w) => w,
+            None => {
+                let url = format!("http://127.0.0.1:{}/host?host={}", core.port, s.label).parse().expect("valid url");
+                match WebviewWindowBuilder::new(app, &s.label, WebviewUrl::External(url))
+                    .additional_browser_args(browser_args())
+                    .title("Apex Overlays")
+                    .transparent(true)
+                    .decorations(false)
+                    .shadow(false)
+                    .always_on_top(true)
+                    .skip_taskbar(true)
+                    .resizable(false)
+                    .focused(false)
+                    .visible(false)
+                    .build()
+                {
+                    Ok(w) => {
+                        log::info!("overlay window opened for {} overlays on monitor {} ({}x{} at {},{})", ids[list.iter().position(|x| x.label == s.label).unwrap_or(0)].len(), s.label.trim_start_matches(HOST_PREFIX), s.phys.2, s.phys.3, s.phys.0, s.phys.1);
+                        let _ = w.set_ignore_cursor_events(true);
+                        core.host_clickable.lock().unwrap().insert(s.label.clone(), false);
+                        w
+                    }
+                    Err(e) => {
+                        log::error!("could not open the overlay window for {}: {e}", s.label);
+                        continue;
+                    }
+                }
+            }
+        };
+        // Exactly over the monitor, in its own pixels.
+        if win.outer_position().ok().map(|p| (p.x, p.y)) != Some((s.phys.0, s.phys.1)) {
+            let _ = win.set_position(tauri::PhysicalPosition::new(s.phys.0, s.phys.1));
+        }
+        // A pixel short of the monitor's height: a window covering a whole monitor reads to
+        // Windows as a full-screen program (the taskbar hidden, notifications held back).
+        let size = (s.phys.2, s.phys.3.saturating_sub(1));
+        if win.inner_size().ok().map(|z| (z.width, z.height)) != Some(size) {
+            let _ = win.set_size(tauri::PhysicalSize::new(size.0, size.1));
+        }
+        let _ = if show { win.show() } else { win.hide() };
+    }
+    close_hosts(app, &wanted);
+}
+
+/// The host windows other than `keep` closed.
+fn close_hosts(app: &AppHandle, keep: &[String]) {
+    let core = app.state::<Core>();
+    for (label, w) in app.webview_windows() {
+        if label.starts_with(HOST_PREFIX) && !keep.contains(&label) {
+            log::info!("overlay window closed for monitor {}", label.trim_start_matches(HOST_PREFIX));
+            let _ = w.close();
+            core.host_regions.lock().unwrap().remove(&label);
+            core.host_clickable.lock().unwrap().remove(&label);
+        }
+    }
+    if keep.is_empty() {
+        core.hub.publish("hosts", "{}");
+    }
+}
+
+/// One window for all: each host window takes clicks only with the cursor over one of its
+/// places for them (overlays being edited, ones with buttons), click-through elsewhere.
+fn follow_cursor(app: &AppHandle) {
+    let core = app.state::<Core>();
+    let regions = core.host_regions.lock().unwrap().clone();
+    // Nowhere to take clicks and none taken (racing): nothing to follow.
+    if regions.values().all(|r| r.is_empty()) && !core.host_clickable.lock().unwrap().values().any(|c| *c) {
+        return;
+    }
+    let cursor = app.cursor_position().ok();
+    for (label, rects) in regions {
+        let Some(w) = app.get_webview_window(&label) else { continue };
+        let want = !rects.is_empty()
+            && cursor.is_some_and(|c| {
+                // In the logical pixels of the monitor the window is on, as the places are.
+                let scale = w.scale_factor().unwrap_or(1.0).max(0.1);
+                let (x, y) = (c.x / scale, c.y / scale);
+                rects.iter().any(|r| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3])
+            });
+        let mut now = core.host_clickable.lock().unwrap();
+        if now.get(&label) != Some(&want) {
+            now.insert(label.clone(), want);
+            let _ = w.set_ignore_cursor_events(!want);
+        }
+    }
 }
 
 fn sync_geometry(w: &WebviewWindow, x: i32, y: i32, width: u32, height: u32) {
@@ -391,6 +558,14 @@ fn handle_host_event(app: &AppHandle, ev: HostEvent) {
                 }
             }
         }
+        HostEvent::HostRegions { host, rects } => {
+            let core = app.state::<Core>();
+            if !host.starts_with(HOST_PREFIX) {
+                return;
+            }
+            core.host_regions.lock().unwrap().insert(host, rects);
+            follow_cursor(app);
+        }
         HostEvent::LeftPits => {
             let core = app.state::<Core>();
             if app.get_webview_window(SETTINGS).is_none() || !core.config.read(|c| c.tray_on_pit_exit) {
@@ -435,8 +610,9 @@ fn handle_host_event(app: &AppHandle, ev: HostEvent) {
 /// The monitors, for picking the one the overlays go on: each one's place and size on the
 /// desktop in the logical pixels overlay positions use, its resolution and scaling, and which
 /// is the main one. Published as the `monitors` topic (sent only when it changes).
-fn publish_monitors(app: &AppHandle) {
-    let Ok(list) = app.available_monitors() else { return };
+/// True when they changed (a monitor plugged in, taken away or rearranged).
+fn publish_monitors(app: &AppHandle) -> bool {
+    let Ok(list) = app.available_monitors() else { return false };
     let primary = app.primary_monitor().ok().flatten().map(|m| (*m.position(), *m.size()));
     let monitors: Vec<serde_json::Value> = list
         .iter()
@@ -458,7 +634,7 @@ fn publish_monitors(app: &AppHandle) {
             })
         })
         .collect();
-    app.state::<Core>().hub.publish("monitors", &serde_json::Value::Array(monitors).to_string());
+    app.state::<Core>().hub.publish("monitors", &serde_json::Value::Array(monitors).to_string())
 }
 
 fn publish_update(app: &AppHandle, v: serde_json::Value) {
@@ -661,10 +837,9 @@ fn main() {
                     log::error!("could not start: {e}");
                     panic!("failed to start Apex Overlays: {e}")
                 });
-            // The overlay windows are drawn on the graphics card (GPU rasterization, zero-copy),
-            // whatever Chromium's blocklist says, which takes their drawing off the processor.
-            let _ = BROWSER_ARGS.set(format!("{DEFAULT_BROWSER_ARGS} --enable-gpu-rasterization --enable-zero-copy --ignore-gpu-blocklist"));
-            log::info!("overlay windows drawn on the graphics card");
+            // WebView2 draws as it chooses: forcing GPU rasterization and zero-copy (2.1.1) made
+            // the drawing cost more on a measured PC, not less.
+            let _ = BROWSER_ARGS.set(DEFAULT_BROWSER_ARGS.to_string());
             app.manage(Core {
                 opened_on_track: AtomicBool::new(false),
                 hub: core.hub.clone(),
@@ -675,6 +850,8 @@ fn main() {
                 vr_active: AtomicBool::new(false),
                 auto_size: Mutex::new(HashMap::new()),
                 interactive: Mutex::new(HashSet::new()),
+                host_regions: Mutex::new(HashMap::new()),
+                host_clickable: Mutex::new(HashMap::new()),
                 group_drag: Mutex::new(None),
                 update: tokio::sync::Mutex::new(None),
                 hwnds: Mutex::new(HashMap::new()),
@@ -718,6 +895,10 @@ fn main() {
                 let mut host = hub.host_events();
                 let mut cfg = config.subscribe();
                 let mut tick = tokio_interval();
+                // One window for all: the cursor followed while a host window takes clicks
+                // somewhere (about 30 times a second; nothing to do otherwise).
+                let mut cursor_tick = tokio::time::interval(Duration::from_millis(33));
+                cursor_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
                 // The monitors now, then every few seconds (one plugged in or rearranged).
                 publish_monitors(&h);
                 let mut ticks = 0u32;
@@ -740,11 +921,13 @@ fn main() {
                                 register_hotkeys(&h);
                             }
                         }
+                        _ = cursor_tick.tick() => follow_cursor(&h),
                         _ = tick.tick() => {
                             flush_geometry(&h);
                             ticks += 1;
-                            if ticks.is_multiple_of(12) {
-                                publish_monitors(&h);
+                            // The monitors changed: the windows (one for all) go where they now are.
+                            if ticks.is_multiple_of(12) && publish_monitors(&h) {
+                                reconcile(&h);
                             }
                         }
                     }

@@ -90,6 +90,8 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/", get(|s: State<AppState>| async move { asset(&s, "control.html") }))
         .route("/o/{id}", get(|s: State<AppState>, _: Path<String>| async move { asset(&s, "overlay.html") }))
+        // One window for all the overlays on a monitor (desktop app).
+        .route("/host", get(|s: State<AppState>| async move { asset(&s, "host.html") }))
         .route("/api/config", get(get_config).put(put_config))
         .route("/api/status", get(|s: State<AppState>| async move { s.hub.latest("status").map(|m| m.to_string()).unwrap_or_default() }))
         .route("/ws", get(ws))
@@ -661,6 +663,11 @@ enum ClientMsg {
         session_time: f64,
     },
     /// Let an overlay window take mouse clicks (e.g. replay buttons) or go back to click-through.
+    /// A host window's mouse regions (see `HostEvent::HostRegions`).
+    HostRegions {
+        host: String,
+        rects: Vec<[f64; 4]>,
+    },
     SetInteractive {
         id: String,
         value: bool,
@@ -838,6 +845,12 @@ fn handle(s: &AppState, m: ClientMsg, subs: &mut HashSet<String>, send_now: &mut
         ClientMsg::SetRival { user_id } => s.hub.command(Command::SetRival((user_id > 0).then_some(user_id))),
         ClientMsg::Replay { session_num, session_time } => s.hub.command(Command::Replay { session_num, session_time }),
         ClientMsg::SetInteractive { id, value } => s.hub.host(HostEvent::Interactive { id, value }),
+        ClientMsg::HostRegions { host, mut rects } => {
+            rects.truncate(256);
+            if rects.iter().all(|r| r.iter().all(|v| v.is_finite())) {
+                s.hub.host(HostEvent::HostRegions { host, rects });
+            }
+        }
         ClientMsg::OpenSettings => s.hub.host(HostEvent::OpenSettings),
         ClientMsg::SimhubStatus => {
             let hub = s.hub.clone();

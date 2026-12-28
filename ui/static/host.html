@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apex Overlays</title>
+<style>
+  /* The overlays' own pages are dark: the same colour scheme here, or the browser paints an
+     opaque backdrop behind each frame instead of leaving it see-through. */
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+  iframe.ov { position: absolute; border: 0; margin: 0; padding: 0; background: transparent; overflow: hidden; }
+</style>
+</head>
+<body>
+<script type="module" src="/assets/host.js"></script>
+</body>
+</html>

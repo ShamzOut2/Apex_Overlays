@@ -809,7 +809,13 @@ impl Engine {
         let per_lap = self.corners_per_lap();
         let passed = if self.corners.is_empty() { c.pct.max(0.0) * per_lap } else { self.corners.iter().filter(|k| k.end <= c.pct).count() as f32 };
         let corners = c.lap_completed.max(0) as f32 * per_lap + passed;
-        Some(ratings::sr_change(s.lic_class, corners, self.incidents(idx)))
+        // Your licence class and safety rating now ("B 3.21"): no rating (another game, an AI
+        // car), no estimate.
+        let (_, sr) = self.info.driver(idx).map(|d| d.licence())?;
+        if sr <= 0.0 {
+            return None;
+        }
+        Some(ratings::sr_change(s.lic_class, sr, corners, self.incidents(idx)))
     }
 
     /// League points for the current running position, and the projected championship total.

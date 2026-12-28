@@ -781,6 +781,8 @@ export interface Config {
   whatsNew?: { seen: string; from: string };
   penalties: Penalty[];
   moveAllTogether: boolean;
+  /** "single": one window per monitor for all its overlays; "separate": one per overlay. */
+  overlayWindows?: string;
   shortClassNames: boolean;
   /** Track map outline: iRacing's official map when available, or the one recorded from your driving. */
   trackOutline: 'iracing' | 'recorded';
@@ -1361,6 +1363,9 @@ export interface TopicMap {
   pitrejoin: PitRejoin;
   cornertimes: CornerTimes;
   monitors: ScreenMonitor[];
+  /** One window for all overlays: each monitor's host window (its place, in the logical pixels
+   *  overlay positions use) and the overlays it holds, in drawing order. */
+  hosts: Record<string, HostInfo>;
   laptimes: LapTimes;
   energy: Energy;
   radar: Radar;
@@ -1396,6 +1401,14 @@ export interface TopicMap {
 export interface Presence {
   onTrack: boolean;
   onPitRoad: boolean;
+}
+
+export interface HostInfo {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  ids: string[];
 }
 
 export type TopicName = keyof TopicMap;

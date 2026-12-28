@@ -277,10 +277,11 @@ export function driverCols<R extends Driver & Partial<Extras>>(s: Values): Col<R
     {
       id: 'license',
       label: 'Lic',
-      width: '3.4em',
+      // Room for your own SR change beside the badge.
+      width: s.srGain !== false ? '5.2em' : '3.4em',
       align: 'center',
       // No licence (games other than iRacing): an empty cell rather than a blank chip.
-      render: (c, r) => (r.license ? chip(c, r.license.split(' ')[0] + ' ' + (r.license.split(' ')[1] ?? '').slice(0, 3), r.licenseColor) : c.firstChild && c.replaceChildren()),
+      render: (c, r) => licenceCell(c, r.license, r.licenseColor, s.srGain !== false && r.isPlayer ? r.srDelta : null),
     },
     { id: 'irating', label: 'iR', width: s.irGain !== false ? '5em' : '3.2em', align: 'center', render: (c, r) => iratingCell(c, r.irating, s.irGain !== false ? r.irDelta : null, licTint ? r.licenseColor : null) },
     { id: 'car', label: 'Car', width: 'minmax(3em, 0.7fr)', render: (c, r) => text(c, r.car) },
@@ -305,6 +306,30 @@ export function driverCols<R extends Driver & Partial<Extras>>(s: Values): Col<R
       },
     },
   ];
+}
+
+/** The licence badge ("B 3.2"), with your estimated safety rating change this session beside
+ *  it (green ▲ / red ▼), as the iRating's gain or loss is shown. No licence (games other than
+ *  iRacing): an empty cell. */
+export function licenceCell(c: HTMLElement, license: string, color: string, delta: number | null | undefined) {
+  if (!license) {
+    if (c.firstChild) c.replaceChildren();
+    return;
+  }
+  let badge = c.querySelector(':scope > .lic-badge') as HTMLElement | null;
+  let d = c.querySelector(':scope > .sr-delta') as HTMLElement | null;
+  if (!badge || !d) {
+    badge = h('span', 'lic-badge');
+    d = h('span', 'sr-delta');
+    c.replaceChildren(badge, d);
+  }
+  const [cls, sr] = license.split(' ');
+  chip(badge, `${cls} ${(sr ?? '').slice(0, 3)}`, color);
+  const v = delta == null ? 0 : Math.round(delta * 100) / 100;
+  text(d, v > 0 ? `▲${v.toFixed(2)}` : v < 0 ? `▼${(-v).toFixed(2)}` : '');
+  if (d.hidden !== !v) d.hidden = !v;
+  toggle(d, 'up', v > 0);
+  toggle(d, 'down', v < 0);
 }
 
 /** iRating in a frosted pill, with the estimated race gain (green ▲) or loss (red ▼) beside it.
@@ -621,6 +646,14 @@ export const COLUMN_STYLE_SETTINGS = [
     type: 'bool' as const,
     default: true,
     help: 'With the licence column hidden, the iRating pill takes the licence colour',
+    group: 'Column style',
+  },
+  {
+    key: 'srGain', when: (v: Values) => columnOn(v, 'license'),
+    label: 'Your safety rating change next to your licence',
+    type: 'bool' as const,
+    default: true,
+    help: 'Estimated from your incidents and the corners you have driven this session, as iRacing works it out (its beginners\u2019 guide): green ▲ gain, red ▼ loss. Only for you: the game tells only your own incidents',
     group: 'Column style',
   },
   {

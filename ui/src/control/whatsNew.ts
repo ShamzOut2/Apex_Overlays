@@ -23,6 +23,13 @@ export interface TourStop {
 /** The key changes, newest version first. */
 export const STOPS: TourStop[] = [
   {
+    since: '2.2.0',
+    page: 'general',
+    target: '.field[data-key="overlayWindows"]',
+    title: 'One window for all your overlays',
+    text: 'Your overlays now share one see-through window on each monitor, each exactly where you put it: less for Windows to draw and less memory. Moving, resizing and edit mode work as before. General → Performance → Overlay windows switches back to a window for each.',
+  },
+  {
     since: '2.0.9',
     page: 'theme',
     target: '.field[data-key="design"]',
@@ -33,7 +40,7 @@ export const STOPS: TourStop[] = [
     since: '2.0.8',
     page: 'general',
     title: 'Less drawing work while you drive',
-    text: 'Driver inputs, Input graph and Track map have a Smoothness setting: redraw 30, 20 or 15 times a second for less CPU. The overlays are drawn on your graphics card. Monitoring → While you drive shows the difference after a stint.',
+    text: 'Driver inputs, Input graph and Track map have a Smoothness setting: redraw 30, 20 or 15 times a second for less CPU. Monitoring → While you drive shows the difference after a stint.',
   },
   {
     since: '2.0.6',
