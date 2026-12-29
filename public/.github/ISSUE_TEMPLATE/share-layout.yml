@@ -28,3 +28,10 @@ body:
       render: text
     validations:
       required: true
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: Yours to share
+      options:
+        - label: I made this layout, and any names, logos or images in it are mine or I have permission to share them. It is shared publicly, with my GitHub username.
+          required: true

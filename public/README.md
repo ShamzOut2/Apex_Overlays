@@ -23,6 +23,13 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 Share your overlay layout with everyone: in the app, **Layout Market → Share my layout**. It opens a
 "Share a layout" issue here; once submitted, it is checked and listed in the app in a minute or two.
+Share only what you made or are allowed to share. To have a layout taken down, use **Report** on its
+listing in the app (or a ["Report a layout"](../../issues/new?template=report-layout.yml) issue).
+
+## Privacy
+
+No accounts, no analytics, no tracking: your data stays on your PC. What the app does send, and to
+whom, is in [PRIVACY.md](PRIVACY.md).
 
 ## Wheel buttons, SimHub and Stream Deck
 

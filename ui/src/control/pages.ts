@@ -1593,6 +1593,22 @@ interface LicenceStatus {
 }
 
 /** The optional Apex Labs key: free during early access, the same key as Apex Commentator. */
+/** What the app sends from this PC, in short, and the full notice on GitHub. */
+function privacyCard(): HTMLElement {
+  const c = h('div', 'form');
+  const list = h('ul', 'small');
+  for (const line of [
+    'No accounts, no analytics, no tracking, no ads. Your settings, laps, logs and layouts stay on this PC.',
+    'Update check: a download request to GitHub when the app starts (off under Updates).',
+    'Licence key, if you enter one: the key, a random PC id and the app version, to the Apex Labs key service.',
+    'Shift points and pit stop times, if shared (Racing data): the game, the car and the numbers only; no name, ID or IP address is kept.',
+    'Garage 61 and iRacing league import, only if you connect them, through their own sign-in.',
+  ])
+    list.append(h('li', '', line));
+  c.append(list, button('Read the privacy notice', () => client.send({ op: 'openUrl', url: 'https://github.com/ShamzOut2/Overlay-Releases/blob/main/PRIVACY.md' }), 'subtle'));
+  return c;
+}
+
 function licenceCard(): HTMLElement {
   const c = card('Licence');
   const status = h('div', 'notice', 'Checking…');
@@ -3164,6 +3180,7 @@ const generalPage: Page = {
     section('App', 'simhub', 'SimHub', [], cardBody(simhubCard()));
     section('App', 'simhub-dash', 'SimHub dashboards', [], cardBody(simhubDashCard()));
     section('App', 'logs', 'Logs', [], cardBody(logsCard()));
+    section('App', 'privacy', 'Privacy', [], cardBody(privacyCard()));
 
     // Tabs, search, "Set only" (hotkeys) and "Changed only".
     const TABS_GEN = ['Essentials', 'Racing data', 'Performance', 'Hotkeys', 'VR', 'App'];

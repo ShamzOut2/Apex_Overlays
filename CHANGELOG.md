@@ -4,6 +4,12 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### New features
+- Privacy: General → App → Privacy says in short what the app sends from your PC (no accounts, analytics or tracking; the update check, a licence key if you enter one, shared shift points and pit times if on, Garage 61 and iRacing only if connected), with the full privacy notice (PRIVACY.md) a click away
+- Layout Market: a Report button on each layout, to ask for one that uses your work without permission (or should not be listed) to be taken down. Sharing a layout now asks you to confirm it is yours to share
+
 ## 2.2.0
 
 ### New features
