@@ -35,6 +35,33 @@ pub struct AppState {
     pub licence: Arc<crate::licence::Licence>,
 }
 
+/// Race history: a summary of every session saved, newest first.
+async fn history_list(s: State<AppState>) -> axum::Json<serde_json::Value> {
+    let list = crate::engine::debrief::list(&s.data_dir.join("history"));
+    axum::Json(serde_json::Value::Array(list.iter().map(|r| r.summary()).collect()))
+}
+
+/// One session's report, lap by lap.
+async fn history_get(s: State<AppState>, Path(id): Path<String>) -> Response {
+    if !crate::engine::debrief::valid_id(&id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    match std::fs::read_to_string(s.data_dir.join("history").join(format!("{id}.json"))) {
+        Ok(body) => ([(header::CONTENT_TYPE, "application/json")], body).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn history_delete(s: State<AppState>, Path(id): Path<String>) -> StatusCode {
+    if !crate::engine::debrief::valid_id(&id) {
+        return StatusCode::BAD_REQUEST;
+    }
+    match std::fs::remove_file(s.data_dir.join("history").join(format!("{id}.json"))) {
+        Ok(()) => StatusCode::NO_CONTENT,
+        Err(_) => StatusCode::NOT_FOUND,
+    }
+}
+
 /// The Le Mans Ultimate track maps built on this PC, for the shared map library
 /// (data/trackmaps in the repository): `{"maps": [...]}`.
 async fn lmu_track_maps(s: State<AppState>) -> axum::Json<serde_json::Value> {
@@ -99,6 +126,9 @@ pub fn router(state: AppState) -> Router {
         .route("/make-logo/{name}", get(make_logo))
         .route("/api/session-info", get(session_info))
         .route("/api/lmu-track-maps", get(lmu_track_maps))
+        // Race history: every session driven (see engine::debrief).
+        .route("/api/history", get(history_list))
+        .route("/api/history/{id}", get(history_get).delete(history_delete))
         .route("/api/market", get(market_index))
         .route("/api/market/{id}", get(market_layout))
         .route("/api/market/preview/{file}", get(market_preview))

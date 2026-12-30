@@ -51,11 +51,15 @@ pub enum Topic {
     Bookmarks,
     /// The pre-race check and your starts.
     Prep,
+    /// Cars of other classes you will meet: where and when (multiclass traffic).
+    Traffic,
+    /// Practice goals for this car and track, and how they are going.
+    Goals,
 }
 
 impl Topic {
     // Drivers first: when they change, they reach the clients before the rows that use them.
-    pub const ALL: [Topic; 29] = [
+    pub const ALL: [Topic; 31] = [
         Topic::Drivers,
         Topic::Session,
         Topic::Player,
@@ -85,6 +89,8 @@ impl Topic {
         Topic::Stint,
         Topic::Bookmarks,
         Topic::Prep,
+        Topic::Traffic,
+        Topic::Goals,
     ];
 
     pub fn name(self) -> &'static str {
@@ -118,6 +124,8 @@ impl Topic {
             Topic::Stint => "stint",
             Topic::Bookmarks => "bookmarks",
             Topic::Prep => "prep",
+            Topic::Traffic => "traffic",
+            Topic::Goals => "goals",
         }
     }
 
@@ -151,7 +159,9 @@ impl Topic {
             | Topic::Energy
             | Topic::TyreData
             | Topic::PitRejoin
-            | Topic::Rival => 15,
+            | Topic::Rival
+            | Topic::Traffic
+            | Topic::Goals => 15,
             Topic::Stint => 30,
             Topic::Forecast => 60,
             // Only re-sent when they change (see `publish`).
@@ -177,7 +187,9 @@ impl Topic {
             | Topic::Energy
             | Topic::TyreData
             | Topic::PitRejoin
-            | Topic::Rival => 60,
+            | Topic::Rival
+            | Topic::Traffic
+            | Topic::Goals => 60,
             Topic::Stint | Topic::Forecast => 120,
             t => t.every(),
         }
@@ -199,7 +211,9 @@ impl Topic {
             | Topic::Energy
             | Topic::TyreData
             | Topic::PitRejoin
-            | Topic::Rival => 6,
+            | Topic::Rival
+            | Topic::Traffic
+            | Topic::Goals => 6,
             Topic::Stint => 15,
             Topic::Forecast => 30,
             t => t.every(),
@@ -234,6 +248,8 @@ impl Topic {
             Topic::Car => serde_json::to_string(&car(e)),
             Topic::Spotter => serde_json::to_string(&spotter(e)),
             Topic::Prep => serde_json::to_string(&prep(e)),
+            Topic::Traffic => serde_json::to_string(&traffic(e)),
+            Topic::Goals => serde_json::to_string(&goals(e)),
             Topic::Incidents => serde_json::to_string(&incidents_out(e)),
             Topic::Pit => serde_json::to_string(&e.pit_out),
             Topic::Safety => serde_json::to_string(&crate::safety::build(e)),
@@ -1968,6 +1984,151 @@ pub fn trackmap(e: &Engine) -> TrackMapOut<'_> {
         pit_entry: e.pit_lines().0,
         pit_exit: e.pit_lines().1,
     }
+}
+
+/// A car of another class you will meet: a faster one catching you, or a slower one you are
+/// catching, with when and where on the lap.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrafficCar {
+    pub idx: usize,
+    pub number: String,
+    pub name: String,
+    pub car: String,
+    pub class_name: String,
+    pub class_color: String,
+    /// True: it is behind and faster, catching you. False: ahead and slower, you catching it.
+    pub behind: bool,
+    /// Seconds between you on track now.
+    pub gap: f32,
+    /// Seconds until you meet.
+    pub meet_in: f32,
+    /// Where round the lap (0..1) and the corner there ("T7 Fuchsröhre", or "" off a corner).
+    pub at: f32,
+    pub corner: String,
+    /// Seconds a lap quicker (behind) or slower (ahead) than you.
+    pub pace: f32,
+}
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct TrafficOut {
+    pub cars: Vec<TrafficCar>,
+}
+
+/// The corner at a point of the lap, or the next one after it: "T7 Fuchsröhre".
+pub fn traffic_corner(e: &Engine, pct: f32) -> String {
+    if e.corners.is_empty() {
+        return String::new();
+    }
+    let label = |c: &crate::config::Corner| {
+        let n = if !c.label.is_empty() { c.label.clone() } else if c.last > 0 { format!("{}-{}", c.number, c.last) } else { c.number.to_string() };
+        if c.name.is_empty() { format!("T{n}") } else { format!("T{n} {}", c.name) }
+    };
+    if let Some(c) = e.corners.iter().find(|c| c.start <= pct && pct <= c.end) {
+        return label(c);
+    }
+    let next = e.corners.iter().filter(|c| c.start > pct).min_by(|a, b| a.start.total_cmp(&b.start)).or_else(|| e.corners.iter().min_by(|a, b| a.start.total_cmp(&b.start)));
+    next.map(label).unwrap_or_default()
+}
+
+/// Multiclass traffic: the cars of other classes you will meet in the next few minutes. A
+/// faster car behind catches you at its own pace less yours; you catch a slower one ahead at
+/// yours less its. Each at its gap to you on track (its own time round the lap to reach you,
+/// or yours to reach it), and the point of the lap where that happens.
+pub fn traffic(e: &Engine) -> TrafficOut {
+    let Some(me) = usize::try_from(e.tel.player_idx).ok().filter(|&i| i < e.tel.cars.len()) else { return TrafficOut::default() };
+    let my_class = e.static_of(me).map(|s| s.class.id.clone()).unwrap_or_default();
+    let mc = &e.tel.cars[me];
+    if !mc.in_world() || mc.on_pit_road || my_class.is_empty() {
+        return TrafficOut::default();
+    }
+    let mine = e.ref_lap(me);
+    let mut out = Vec::new();
+    for idx in 0..e.tel.cars.len() {
+        let c = &e.tel.cars[idx];
+        let Some(s) = e.static_of(idx) else { continue };
+        if idx == me || s.class.id == my_class || !c.in_world() || c.on_pit_road || s.hidden {
+            continue;
+        }
+        let theirs = e.ref_lap(idx);
+        if mine <= 0.0 || theirs <= 0.0 || (mine - theirs).abs() < mine * 0.004 {
+            continue;
+        }
+        let behind = theirs < mine;
+        // The gap on track: its time round the lap to reach you, or yours to reach it.
+        let gap = if behind {
+            e.hist[idx].profile.time_to(c.pct, mc.pct).unwrap_or_else(|| (mc.pct - c.pct).rem_euclid(1.0) * theirs)
+        } else {
+            e.hist[me].profile.time_to(mc.pct, c.pct).unwrap_or_else(|| (c.pct - mc.pct).rem_euclid(1.0) * mine)
+        };
+        let meet_in = if behind { gap * mine / (mine - theirs) } else { gap * theirs / (theirs - mine) };
+        if !(meet_in.is_finite() && meet_in > 0.0 && meet_in <= 600.0) {
+            continue;
+        }
+        let at = (mc.pct + meet_in / mine).rem_euclid(1.0);
+        out.push(TrafficCar {
+            idx,
+            number: s.number.clone(),
+            name: s.name.clone(),
+            car: s.car.clone(),
+            class_name: s.class.name.clone(),
+            class_color: format!("#{:06x}", s.class.color & 0xFF_FFFF),
+            behind,
+            gap: round(gap, 1),
+            meet_in: round(meet_in, 1),
+            at: round(at, 3),
+            corner: traffic_corner(e, at),
+            pace: round((mine - theirs).abs(), 2),
+        });
+    }
+    out.sort_by(|a, b| a.meet_in.total_cmp(&b.meet_in));
+    out.truncate(8);
+    TrafficOut { cars: out }
+}
+
+/// Practice goals for this car and track, and how this session is going against them.
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GoalsOut {
+    pub set: bool,
+    pub car: String,
+    pub track: String,
+    pub track_id: i64,
+    pub lap: Option<f32>,
+    pub best: Option<f32>,
+    pub consistency: Option<f32>,
+    pub spread: Option<f32>,
+    pub clean_laps: Option<u32>,
+    pub streak: u32,
+    pub best_streak: u32,
+    pub lap_met: bool,
+    pub consistency_met: bool,
+    pub clean_met: bool,
+}
+
+pub fn goals(e: &Engine) -> GoalsOut {
+    let me = usize::try_from(e.tel.player_idx).ok().and_then(|i| e.info.driver(i));
+    let car = me.map(|d| d.car_name.clone()).unwrap_or_default();
+    let track = format!("{} {}", e.info.track_display_name, e.info.track_config).trim().to_string();
+    let mut out = GoalsOut { car, track, track_id: e.info.track_id, ..Default::default() };
+    let Some(g) = e.goal() else { return out };
+    let empty = crate::engine::debrief::Report::default();
+    let r = e.debrief.cur.as_ref().unwrap_or(&empty);
+    let res = g.result(r);
+    let (streak, best_streak) = r.clean_streak();
+    out.set = true;
+    out.lap = g.lap;
+    out.best = r.best_lap().map(|v| round(v, 3));
+    out.consistency = g.consistency;
+    out.spread = r.consistency(5).map(|v| round(v, 3));
+    out.clean_laps = g.clean_laps;
+    out.streak = streak;
+    out.best_streak = best_streak;
+    out.lap_met = res.lap_met;
+    out.consistency_met = res.consistency_met;
+    out.clean_met = res.clean_met;
+    out
 }
 
 #[cfg(test)]

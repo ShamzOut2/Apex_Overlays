@@ -1515,3 +1515,35 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .panel.fuel.mod .fl-hbar { border-radius: 0; }
 .panel.fuel.pro .fl-main { margin-bottom: calc(var(--pro-gap) * -1); }
 .panel.fuel.pro .fl-box { padding: 0.288em 0.448em; border-radius: var(--pro-r); background: var(--bg); }
+
+/* Traffic: cars of other classes you will meet, and where. Hidden when there are none. */
+.panel.traffic { padding: 0.35em; gap: 0.3em; }
+.panel.traffic.tf-empty { visibility: hidden; }
+.tf-list { display: flex; flex-direction: column; gap: 0.3em; }
+.tf-row { display: flex; flex-direction: column; gap: 0.1em; padding: 0.3em 0.55em; border-radius: calc(var(--radius) - 2px); background: var(--subtle); border-left: 3px solid var(--tf-class, var(--accent)); }
+.tf-top { display: flex; align-items: center; gap: 0.45em; min-width: 0; }
+.tf-dir { font-size: 0.8em; color: var(--tf-class); }
+.tf-row.behind .tf-dir { color: var(--warn); }
+.tf-class { padding: 0 0.35em; border-radius: 3px; background: var(--tf-class); color: #0b0d12; font-size: var(--t-label); font-weight: 800; letter-spacing: 0.06em; }
+.tf-who { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tf-bottom { display: flex; gap: 0.35em; font-size: var(--t-note); color: var(--dim); white-space: nowrap; overflow: hidden; }
+.tf-when { color: var(--text); font-variant-numeric: tabular-nums; }
+.tf-row.behind .tf-when { color: var(--warn); }
+.tf-where { overflow: hidden; text-overflow: ellipsis; }
+
+/* Practice goals. */
+.panel.goals { padding: 0.45em 0.6em; gap: 0.35em; }
+.gl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.6em; }
+.gl-title { font-size: var(--t-label); font-weight: 800; letter-spacing: var(--label-track); color: var(--dim); }
+.gl-where { font-size: var(--t-note); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.gl-rows { display: flex; flex-direction: column; gap: 0.4em; }
+.gl-row { display: flex; flex-direction: column; gap: 0.2em; }
+.gl-top { display: flex; align-items: baseline; gap: 0.4em; }
+.gl-label { flex: 1; font-size: var(--t-note); color: var(--dim); }
+.gl-now { font-weight: 800; font-variant-numeric: tabular-nums; }
+.gl-target { font-size: var(--t-note); color: var(--dim); font-variant-numeric: tabular-nums; }
+.gl-tick { width: 1em; color: var(--good); font-weight: 900; }
+.gl-bar { height: 0.3em; border-radius: 999px; background: var(--track); overflow: hidden; }
+.gl-fill { height: 100%; background: var(--accent); border-radius: inherit; transition: width 0.3s; }
+.gl-row.met .gl-fill { background: var(--good); }
+.gl-none { font-size: var(--t-note); }

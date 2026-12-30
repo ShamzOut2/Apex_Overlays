@@ -80,6 +80,8 @@ const ESSENTIALS: Record<string, string[]> = {
   brakeMarkers: ['style', 'from', 'offset', 'showGear', 'showSpeed', 'look'],
   speedTrace: ['view', 'showLast', 'showLive', 'shade', 'look'],
   diveAlert: ['sensitivity', 'showDetails', 'beep', 'look'],
+  traffic: ['horizon', 'showFaster', 'showSlower', 'rows', 'showName'],
+  goals: ['hideMet'],
   preRace: ['when', 'onlyWarnings', 'showNotes', 'look'],
   starts: ['showReaction', 'show200', 'showRpm', 'showHistory', 'look'],
   pit: ['decel', 'margin', 'showLimit'],

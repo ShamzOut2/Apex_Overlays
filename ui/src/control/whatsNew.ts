@@ -23,6 +23,12 @@ export interface TourStop {
 /** The key changes, newest version first. */
 export const STOPS: TourStop[] = [
   {
+    since: '2.2.2',
+    page: 'history',
+    title: 'Race history, goals and traffic',
+    text: 'Every session you drive is saved here with a debrief: position and lap times lap by lap, incidents, fuel, and your actual iRating and SR change once the next session loads. Set practice goals for a car and track here too. New overlays: Practice goals, and Traffic, which tells you where the next faster class car will catch you.',
+  },
+  {
     since: '2.2.1',
     page: 'overlays',
     target: '.layout-menu summary',

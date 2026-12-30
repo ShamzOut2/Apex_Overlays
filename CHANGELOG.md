@@ -6,6 +6,11 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ## Unreleased
 
+### New features
+- Race history: every session you drive is saved lap by lap as you go (Race weekend → Race history), with a debrief for each: your position and lap times lap by lap with incidents and pit laps marked, best lap, consistency, incidents, fuel a lap, and your iRating and SR change, estimated at the line and filled in with the actual change once your next session loads. Search by track, car or session; delete what you do not want to keep
+- Traffic overlay: in multiclass races, the faster car that will catch you next and the corner where it will, and the slower car you will catch and where, so you can choose where to let one by or set up a pass. Hidden until one is coming within the time you set
+- Practice goals: for each car and track, a lap time to beat, how consistent your clean laps should be and clean laps in a row (Race history → Practice goals). The Practice goals overlay shows how close you are, with a tick as you reach each; the session's report says which you met
+
 ### Improvements
 - Licence badges and iRating pills have a rim in the driver's licence colour that follows the badge's shape (slanted in Modern), whether or not the iRating is shown in the licence colour; Pro's black gets a light rim so it stands out too
 

@@ -921,3 +921,37 @@ button.add-chip.on { border-color: var(--accent); background: var(--soft); color
 .tour-count { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .tour-bar { display: flex; gap: 6px; justify-content: flex-end; }
 .tour-bar .tour-skip { margin-right: auto; }
+
+/* Race history and practice goals. */
+.goal-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.goal-for { grid-column: 1 / -1; font-weight: 700; }
+.goal-field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--dim); }
+.goal-field input.bad { border-color: var(--bad); }
+.goal-list { display: flex; flex-direction: column; gap: 4px; }
+.goal-item { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 4px 6px 4px 10px; border-radius: var(--r-sm); background: var(--panel-2); }
+.hist-list { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+button.hist-row { display: grid; grid-template-columns: 7.5em minmax(8em, 1.4fr) 7em auto minmax(6em, 1fr) 7em 6em 3em 5em 5.5em; gap: 10px; align-items: center; width: 100%; padding: 8px 12px; text-align: left; font-weight: 500; background: var(--panel-2); border: 1px solid transparent; border-radius: var(--r-sm); }
+button.hist-row:hover { border-color: var(--hover-line); }
+.hist-row > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hist-track { font-weight: 700; }
+.hist-class { padding: 0 6px; border-radius: 4px; background: color-mix(in srgb, var(--c) 30%, transparent); box-shadow: inset 0 0 0 1px var(--c); font-size: 11.5px; font-weight: 700; }
+.hist-best, .hist-result, .hist-ir, .hist-inc { font-variant-numeric: tabular-nums; }
+.hist-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
+.hist-tile { padding: 10px 12px; border-radius: var(--r-sm); background: var(--panel-2); border: 1px solid var(--line); }
+.hist-tile-label { font-family: var(--display); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+.hist-tile-value { font-family: var(--display); font-size: 24px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.hist-tile.big .hist-tile-value { color: var(--accent); }
+.hist-tile-sub { font-size: 12px; }
+.hist-chart { margin-top: 10px; }
+.hist-chart-title { font-family: var(--display); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); margin-bottom: 4px; }
+.hist-svg { width: 100%; height: auto; display: block; }
+.hist-grid { stroke: var(--line); stroke-width: 1; }
+.hist-axis { fill: var(--dim); font-size: 10px; font-family: var(--body); }
+.hist-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.hist-dot { fill: var(--accent); }
+.hist-mark.inc { fill: color-mix(in srgb, var(--bad) 30%, transparent); }
+.hist-mark.pit { fill: color-mix(in srgb, var(--live) 26%, transparent); }
+table.hist-laps { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+table.hist-laps th { text-align: left; font-family: var(--display); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); padding: 4px 8px; }
+table.hist-laps td { padding: 4px 8px; border-top: 1px solid var(--line); }
+table.hist-laps tr.dirty td { color: var(--dim); }

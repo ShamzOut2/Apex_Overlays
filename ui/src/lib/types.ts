@@ -787,6 +787,8 @@ export interface Config {
   moveAllTogether: boolean;
   /** "single": one window per monitor for all its overlays; "separate": one per overlay. */
   overlayWindows?: string;
+  /** Practice goals, per car and track. */
+  goals?: Goal[];
   shortClassNames: boolean;
   /** Track map outline: iRacing's official map when available, or the one recorded from your driving. */
   trackOutline: 'iracing' | 'recorded';
@@ -832,6 +834,104 @@ export interface Spotter {
   right: number[];
   /** The car behind closing too fast as you brake (dive-bomb alert). */
   dive?: DiveAlert;
+}
+
+/** A car of another class you will meet (see crates/core/src/topics.rs traffic). */
+export interface TrafficCar {
+  idx: number;
+  number: string;
+  name: string;
+  car: string;
+  className: string;
+  classColor: string;
+  /** Behind and faster (catching you), or ahead and slower (you catching it). */
+  behind: boolean;
+  gap: number;
+  meetIn: number;
+  at: number;
+  corner: string;
+  pace: number;
+}
+export interface Traffic {
+  cars: TrafficCar[];
+}
+
+/** Practice goals for this car and track, and how the session is going. */
+export interface GoalsLive {
+  set: boolean;
+  car: string;
+  track: string;
+  trackId: number;
+  lap: number | null;
+  best: number | null;
+  consistency: number | null;
+  spread: number | null;
+  cleanLaps: number | null;
+  streak: number;
+  bestStreak: number;
+  lapMet: boolean;
+  consistencyMet: boolean;
+  cleanMet: boolean;
+}
+
+/** A practice goal (Config.goals). */
+export interface Goal {
+  car: string;
+  trackId: number;
+  track: string;
+  lap?: number | null;
+  consistency?: number | null;
+  cleanLaps?: number | null;
+}
+
+/** A session in the race history (summary, see crates/core/src/engine/debrief.rs). */
+export interface HistorySummary {
+  id: string;
+  date: number;
+  source: string;
+  track: string;
+  session: string;
+  car: string;
+  class: string;
+  classColor: string;
+  field: number;
+  sof: number;
+  startPos: number;
+  finishPos: number;
+  laps: number;
+  best: number | null;
+  incidents: number;
+  irEstimate: number | null;
+  irActual: number | null;
+  srEstimate: number | null;
+  srActual: number | null;
+  goals: GoalResult | null;
+}
+export interface GoalResult {
+  lap: number | null;
+  lapMet: boolean;
+  consistency: number | null;
+  consistencyMet: boolean;
+  cleanLaps: number | null;
+  cleanMet: boolean;
+}
+export interface HistoryLap {
+  lap: number;
+  time: number;
+  pos: number;
+  overall: number;
+  incidents: number;
+  fuel: number;
+  pit: boolean;
+  clean: boolean;
+}
+export interface HistoryReport extends Omit<HistorySummary, 'laps' | 'best' | 'incidents'> {
+  trackId: number;
+  carId: number;
+  subsession: number;
+  irStart: number;
+  srStart: number;
+  laps: HistoryLap[];
 }
 
 export interface DiveAlert {
@@ -1367,6 +1467,8 @@ export interface TopicMap {
   stint: StintData;
   bookmarks: { list: Bookmark[] };
   prep: Prep;
+  traffic: Traffic;
+  goals: GoalsLive;
   pitplan: PitPlan;
   pitrejoin: PitRejoin;
   cornertimes: CornerTimes;
