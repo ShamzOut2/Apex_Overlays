@@ -31,6 +31,9 @@ Each version groups its changes under `### New features`, `### Improvements` and
 - Relative / Standings: the licence column is wide enough for your SR change in the Modern look, and the Professional look's car numbers no longer clip at the edge
 - General: a fresh install no longer shows "1" changed setting on the Hotkeys tab (the tyre pressure step read as changed when it wasn't)
 
+### Performance
+- One window for all overlays: each monitor's window now covers only where its overlays are, with a margin, instead of the whole monitor (the whole monitor only while you move them), so Windows has less to draw
+
 ## 2.2.0
 
 ### New features

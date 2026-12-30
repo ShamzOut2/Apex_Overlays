@@ -63,6 +63,13 @@ pub enum HostEvent {
         host: String,
         rects: Vec<[f64; 4]>,
     },
+    /// One window for all: where a host window's overlays are, as they are drawn now (fitted
+    /// to their content too), [x, y, width, height] in logical pixels. The window covers that
+    /// and a margin, not the whole monitor.
+    HostBounds {
+        host: String,
+        rect: [f64; 4],
+    },
     /// The overlays started (true) or stopped (false) showing in the headset: the windows move
     /// to their VR positions, or back to their screen positions.
     VrActive {

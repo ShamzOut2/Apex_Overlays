@@ -61,6 +61,10 @@ struct Core {
     /// takes them now (the cursor over one of those places).
     host_regions: Mutex<HashMap<String, Vec<[f64; 4]>>>,
     host_clickable: Mutex<HashMap<String, bool>>,
+    /// One window for all: where each host window's overlays are drawn (from its page), and
+    /// the area each window covers now (logical pixels).
+    host_need: Mutex<HashMap<String, [f64; 4]>>,
+    host_area: Mutex<HashMap<String, [f64; 4]>>,
     /// "Move all together": the overlay being dragged, its start position and every other
     /// overlay's start position (logical pixels).
     group_drag: Mutex<Option<GroupDrag>>,
@@ -342,11 +346,25 @@ fn reconcile_hosts(app: &AppHandle, cfg: &Config, show: bool) {
             ids[i].push(o.id.clone());
         }
     }
+    // Each window's area: where its overlays are (as drawn, or as set until the page says),
+    // with a margin; the whole monitor while overlays are being moved.
+    let edit = core.hub.edit_mode.load(Ordering::Relaxed);
+    let mut areas: HashMap<String, [f64; 4]> = HashMap::new();
+    for (s, ids) in list.iter().zip(&ids).filter(|(_, ids)| !ids.is_empty()) {
+        let set = cfg.overlays.iter().filter(|o| ids.contains(&o.id)).map(|o| [o.x as f64, o.y as f64, o.width as f64, o.height as f64]).reduce(apex_core::config::rect_union);
+        let need = core.host_need.lock().unwrap().get(&s.label).copied();
+        let current = core.host_area.lock().unwrap().get(&s.label).copied();
+        areas.insert(s.label.clone(), apex_core::config::host_area(s.logical, need.or(set), current, edit));
+    }
+    *core.host_area.lock().unwrap() = areas.clone();
     let hosts: serde_json::Map<String, serde_json::Value> = list
         .iter()
         .zip(&ids)
         .filter(|(_, ids)| !ids.is_empty())
-        .map(|(s, ids)| (s.label.clone(), serde_json::json!({ "x": s.logical[0], "y": s.logical[1], "width": s.logical[2], "height": s.logical[3], "ids": ids })))
+        .map(|(s, ids)| {
+            let a = areas[&s.label];
+            (s.label.clone(), serde_json::json!({ "x": a[0], "y": a[1], "width": a[2], "height": a[3], "ids": ids }))
+        })
         .collect();
     core.hub.publish("hosts", &serde_json::Value::Object(hosts.clone()).to_string());
     let wanted: Vec<String> = hosts.keys().cloned().collect();
@@ -381,15 +399,20 @@ fn reconcile_hosts(app: &AppHandle, cfg: &Config, show: bool) {
                 }
             }
         };
-        // Exactly over the monitor, in its own pixels.
-        if win.outer_position().ok().map(|p| (p.x, p.y)) != Some((s.phys.0, s.phys.1)) {
-            let _ = win.set_position(tauri::PhysicalPosition::new(s.phys.0, s.phys.1));
+        // Over its area, in the monitor's own pixels. A pixel short of the monitor's height at
+        // most: a window covering a whole monitor reads to Windows as a full-screen program (the
+        // taskbar hidden, notifications held back).
+        let a = areas[&s.label];
+        let scale = s.phys.2 as f64 / s.logical[2].max(1.0);
+        let x = s.phys.0 + ((a[0] - s.logical[0]) * scale).round() as i32;
+        let y = s.phys.1 + ((a[1] - s.logical[1]) * scale).round() as i32;
+        let w = ((a[2] * scale).round() as u32).clamp(1, s.phys.2);
+        let h = ((a[3] * scale).round() as u32).clamp(1, s.phys.3.saturating_sub(1).max(1));
+        if win.outer_position().ok().map(|p| (p.x, p.y)) != Some((x, y)) {
+            let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
         }
-        // A pixel short of the monitor's height: a window covering a whole monitor reads to
-        // Windows as a full-screen program (the taskbar hidden, notifications held back).
-        let size = (s.phys.2, s.phys.3.saturating_sub(1));
-        if win.inner_size().ok().map(|z| (z.width, z.height)) != Some(size) {
-            let _ = win.set_size(tauri::PhysicalSize::new(size.0, size.1));
+        if win.inner_size().ok().map(|z| (z.width, z.height)) != Some((w, h)) {
+            let _ = win.set_size(tauri::PhysicalSize::new(w, h));
         }
         let _ = if show { win.show() } else { win.hide() };
     }
@@ -405,6 +428,8 @@ fn close_hosts(app: &AppHandle, keep: &[String]) {
             let _ = w.close();
             core.host_regions.lock().unwrap().remove(&label);
             core.host_clickable.lock().unwrap().remove(&label);
+            core.host_need.lock().unwrap().remove(&label);
+            core.host_area.lock().unwrap().remove(&label);
         }
     }
     if keep.is_empty() {
@@ -556,6 +581,16 @@ fn handle_host_event(app: &AppHandle, ev: HostEvent) {
                     let edit = core.hub.edit_mode.load(Ordering::Relaxed);
                     let _ = w.set_ignore_cursor_events(!(edit || value));
                 }
+            }
+        }
+        HostEvent::HostBounds { host, rect } => {
+            if !host.starts_with(HOST_PREFIX) {
+                return;
+            }
+            let core = app.state::<Core>();
+            let changed = core.host_need.lock().unwrap().insert(host, rect) != Some(rect);
+            if changed {
+                reconcile(app);
             }
         }
         HostEvent::HostRegions { host, rects } => {
@@ -852,6 +887,8 @@ fn main() {
                 interactive: Mutex::new(HashSet::new()),
                 host_regions: Mutex::new(HashMap::new()),
                 host_clickable: Mutex::new(HashMap::new()),
+                host_need: Mutex::new(HashMap::new()),
+                host_area: Mutex::new(HashMap::new()),
                 group_drag: Mutex::new(None),
                 update: tokio::sync::Mutex::new(None),
                 hwnds: Mutex::new(HashMap::new()),

@@ -591,6 +591,34 @@ pub fn car_class_of(class_name: &str, car_name: &str) -> Option<&'static str> {
     CAR_CLASSES.iter().find(|(_, _, words)| words.iter().any(|w| word(w))).map(|(id, _, _)| *id)
 }
 
+/// The smallest rectangle holding both ([x, y, width, height]).
+pub fn rect_union(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
+    let (x, y) = (a[0].min(b[0]), a[1].min(b[1]));
+    [x, y, (a[0] + a[2]).max(b[0] + b[2]) - x, (a[1] + a[3]).max(b[1] + b[3]) - y]
+}
+
+/// The area a host window covers: its overlays' extent and a margin, inside the monitor; the
+/// whole monitor while overlays are being moved (they can go anywhere on it). The area it has
+/// is kept while it still holds them and is not much bigger, so a row more or less in a fitted
+/// overlay does not move the window each time.
+pub fn host_area(monitor: [f64; 4], need: Option<[f64; 4]>, current: Option<[f64; 4]>, edit: bool) -> [f64; 4] {
+    let Some(n) = need.filter(|_| !edit) else { return monitor };
+    let grow = |r: [f64; 4], m: f64| [r[0] - m, r[1] - m, r[2] + 2.0 * m, r[3] + 2.0 * m];
+    let clip = |r: [f64; 4]| {
+        let (x, y) = (r[0].max(monitor[0]), r[1].max(monitor[1]));
+        let (x2, y2) = ((r[0] + r[2]).min(monitor[0] + monitor[2]), (r[1] + r[3]).min(monitor[1] + monitor[3]));
+        [x, y, (x2 - x).max(1.0), (y2 - y).max(1.0)]
+    };
+    let holds = |o: [f64; 4], i: [f64; 4]| o[0] <= i[0] && o[1] <= i[1] && o[0] + o[2] >= i[0] + i[2] && o[1] + o[3] >= i[1] + i[3];
+    let tight = clip(grow(n, 8.0));
+    if let Some(c) = current {
+        if holds(c, tight) && c[2] * c[3] <= clip(grow(n, 160.0))[2] * clip(grow(n, 160.0))[3] {
+            return c;
+        }
+    }
+    clip(grow(n, 48.0))
+}
+
 /// The kind of session for automatic layouts, from iRacing's SessionType ("Lone Qualify",
 /// "Open Practice", "Race", "Warmup", "Offline Testing"...).
 pub fn session_category(kind: &str) -> &'static str {
@@ -1481,6 +1509,25 @@ mod tests {
         // An overlay only in one layout comes along, switched off, so its hotkey still works.
         c.apply_layout("quali");
         assert_eq!(c.overlays.iter().map(|o| (o.id.as_str(), o.enabled)).collect::<Vec<_>>(), vec![("b", true), ("a", false)]);
+    }
+
+    #[test]
+    fn a_host_window_covers_its_overlays_not_the_monitor() {
+        let mon = [0.0, 0.0, 1920.0, 1080.0];
+        // Overlays top left and bottom right: from one to the other, a margin round.
+        let need = rect_union([20.0, 20.0, 700.0, 380.0], [1500.0, 850.0, 340.0, 210.0]);
+        assert_eq!(need, [20.0, 20.0, 1820.0, 1040.0]);
+        let a = host_area(mon, Some([20.0, 20.0, 700.0, 380.0]), None, false);
+        assert_eq!(a, [0.0, 0.0, 768.0, 448.0], "48 px round, inside the monitor");
+        // Moving overlays: the whole monitor.
+        assert_eq!(host_area(mon, Some(need), Some(a), true), mon);
+        // A row more in a fitted overlay: the window stays as it is.
+        assert_eq!(host_area(mon, Some([20.0, 20.0, 700.0, 404.0]), Some(a), false), a);
+        // Grown past it: a new area; much smaller than it: a new area too.
+        assert_ne!(host_area(mon, Some([20.0, 20.0, 700.0, 600.0]), Some(a), false), a);
+        assert_eq!(host_area(mon, Some([20.0, 20.0, 300.0, 100.0]), Some(mon), false), [0.0, 0.0, 368.0, 168.0]);
+        // Nothing known yet: the monitor.
+        assert_eq!(host_area(mon, None, None, false), mon);
     }
 
     #[test]
