@@ -35,6 +35,83 @@ pub struct AppState {
     pub licence: Arc<crate::licence::Licence>,
 }
 
+/// The race engineer's natural voices: each one, downloaded or not.
+async fn tts_voices(s: State<AppState>) -> axum::Json<serde_json::Value> {
+    axum::Json(crate::tts::piper(&s.data_dir).status())
+}
+
+/// Download a voice (and the engine) in the background.
+async fn tts_download(s: State<AppState>, Path(id): Path<String>) -> StatusCode {
+    if crate::tts::voice(&id).is_none() {
+        return StatusCode::NOT_FOUND;
+    }
+    crate::tts::piper(&s.data_dir).ensure(&id, true);
+    StatusCode::ACCEPTED
+}
+
+#[derive(serde::Deserialize)]
+struct SpeakQuery {
+    voice: String,
+    text: String,
+}
+
+/// A callout in a natural voice: a WAV. 409 while the voice is not downloaded (its download
+/// starts), so the overlay uses Windows' voice meanwhile.
+async fn tts_speak(s: State<AppState>, axum::extract::Query(q): axum::extract::Query<SpeakQuery>) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let p = crate::tts::piper(&s.data_dir);
+    if crate::tts::voice(&q.voice).is_none() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    if !p.ready(&q.voice) {
+        p.ensure(&q.voice, false);
+        return StatusCode::CONFLICT.into_response();
+    }
+    match tokio::task::spawn_blocking(move || p.speak(&q.voice, &q.text)).await {
+        Ok(Ok(wav)) => ([(axum::http::header::CONTENT_TYPE, "audio/wav"), (axum::http::header::CACHE_CONTROL, "no-store")], wav).into_response(),
+        Ok(Err(e)) => {
+            log::warn!("piper: {e}");
+            (StatusCode::INTERNAL_SERVER_ERROR, e).into_response()
+        }
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// Race history: a summary of every session saved, newest first.
+async fn history_list(s: State<AppState>) -> axum::Json<serde_json::Value> {
+    let list = crate::engine::debrief::list(&s.data_dir.join("history"));
+    axum::Json(serde_json::Value::Array(list.iter().map(|r| r.summary()).collect()))
+}
+
+/// One session's report, lap by lap.
+async fn history_get(s: State<AppState>, Path(id): Path<String>) -> Response {
+    if !crate::engine::debrief::valid_id(&id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    match std::fs::read_to_string(s.data_dir.join("history").join(format!("{id}.json"))) {
+        Ok(body) => ([(header::CONTENT_TYPE, "application/json")], body).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// A track's incident map (100 slices of the lap: off-tracks by anyone, your incidents).
+async fn risk_get(s: State<AppState>, Path(track): Path<i64>) -> Response {
+    match std::fs::read_to_string(s.data_dir.join("risk").join(format!("{track}.json"))) {
+        Ok(body) => ([(header::CONTENT_TYPE, "application/json")], body).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn history_delete(s: State<AppState>, Path(id): Path<String>) -> StatusCode {
+    if !crate::engine::debrief::valid_id(&id) {
+        return StatusCode::BAD_REQUEST;
+    }
+    match std::fs::remove_file(s.data_dir.join("history").join(format!("{id}.json"))) {
+        Ok(()) => StatusCode::NO_CONTENT,
+        Err(_) => StatusCode::NOT_FOUND,
+    }
+}
+
 /// The Le Mans Ultimate track maps built on this PC, for the shared map library
 /// (data/trackmaps in the repository): `{"maps": [...]}`.
 async fn lmu_track_maps(s: State<AppState>) -> axum::Json<serde_json::Value> {
@@ -99,6 +176,13 @@ pub fn router(state: AppState) -> Router {
         .route("/make-logo/{name}", get(make_logo))
         .route("/api/session-info", get(session_info))
         .route("/api/lmu-track-maps", get(lmu_track_maps))
+        // Race history: every session driven (see engine::debrief).
+        .route("/api/history", get(history_list))
+        .route("/api/tts/voices", get(tts_voices))
+        .route("/api/tts/download/{id}", axum::routing::post(tts_download))
+        .route("/api/tts/speak", get(tts_speak))
+        .route("/api/history/{id}", get(history_get).delete(history_delete))
+        .route("/api/risk/{track}", get(risk_get))
         .route("/api/market", get(market_index))
         .route("/api/market/{id}", get(market_layout))
         .route("/api/market/preview/{file}", get(market_preview))

@@ -5,6 +5,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod listen;
 mod vr;
 
 use apex_core::config::{Config, ConfigStore};
@@ -583,6 +584,7 @@ fn handle_host_event(app: &AppHandle, ev: HostEvent) {
                 }
             }
         }
+        HostEvent::Listen => listen::listen(),
         HostEvent::HostBounds { host, rect } => {
             if !host.starts_with(HOST_PREFIX) {
                 return;
@@ -914,6 +916,7 @@ fn main() {
             }
             reconcile(&handle);
             vr::spawn(handle.clone());
+            listen::start(handle.state::<Core>().hub.clone());
             // Start with the settings window unless launched to the tray (e.g. at Windows start-up).
             if !std::env::args().any(|a| a == "--tray") {
                 if handle.state::<Core>().config.read(|c| c.startup_splash) {

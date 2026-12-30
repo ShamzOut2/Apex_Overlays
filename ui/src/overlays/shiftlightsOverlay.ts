@@ -1,4 +1,4 @@
-import { h, show } from '../lib/dom';
+import { h, show, toggle } from '../lib/dom';
 import type { OverlayDef } from '../lib/overlay';
 import type { CarInfo, Player } from '../lib/types';
 import { shiftLightSettings, shiftLights } from './shiftLights';
@@ -13,6 +13,7 @@ export const shiftlights: OverlayDef = {
   regions: [['.shift-lights', 'shiftLayout'], ['.rpm', 'showRpm']],
   commonDefaults: { autoHeight: true },
   settings: [
+    { key: 'onlyLit', label: 'Only while the lights are lit', type: 'bool', default: false, group: 'Behaviour', help: 'Hidden (and not drawn) below the first light, so it shows only as you come up to the change' },
     { key: 'showRpm', label: 'RPM', type: 'bool', default: false, group: 'Layout', help: 'The engine RPM with the lights. It turns the “shift now” colour at the car’s shift point' },
     {
       key: 'rpmPosition', when: (v) => !!v.showRpm,
@@ -42,6 +43,7 @@ export const shiftlights: OverlayDef = {
     else row.append(sl.lights, sl.rpm);
     root.append(row, wait);
     let gear = 1;
+    let offTimer = 0;
     return {
       update(topic, data) {
         if (topic === 'car') {
@@ -52,7 +54,18 @@ export const shiftlights: OverlayDef = {
         if (topic !== 'player') return;
         const p = data as Player;
         gear = p.gear;
-        sl.draw(p);
+        const lit = sl.draw(p);
+        // Only while lit: hidden lower in the revs (a moment after the last light goes out).
+        if (s.onlyLit) {
+          if (lit) {
+            clearTimeout(offTimer);
+            offTimer = 0;
+            toggle(root, 'auto-hidden', false);
+          } else if (!offTimer && !root.classList.contains('auto-hidden')) offTimer = window.setTimeout(() => {
+            offTimer = 0;
+            toggle(root, 'auto-hidden', true);
+          }, 400);
+        }
         show(wait, !sl.hasPlan(p.gear) && !s.showRpm);
       },
     };

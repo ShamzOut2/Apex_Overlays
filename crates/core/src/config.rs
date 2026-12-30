@@ -95,6 +95,10 @@ pub struct Config {
     /// each overlay (as before 2.2). In VR they are separate whatever this says: the headset
     /// takes each overlay's window on its own.
     pub overlay_windows: String,
+    /// Practice goals, per car and track.
+    pub goals: Vec<Goal>,
+    /// Seconds a lap on new tyres is quicker than on worn ones, for the undercut (Race engineer).
+    pub tyre_gain: f32,
     /// Animations in the settings window (the lights at connecting, pages settling in...).
     pub ui_animations: bool,
     /// The Apex Overlays start-up screen, when the app starts from closed (not when the window
@@ -240,6 +244,8 @@ impl Default for Config {
             tray_on_pit_exit: true,
             gpu_drawing: false,
             overlay_windows: "single".into(),
+            goals: Vec::new(),
+            tyre_gain: 1.5,
             ui_animations: true,
             startup_splash: true,
             lmu_private_qualifying: true,
@@ -617,6 +623,45 @@ pub fn host_area(monitor: [f64; 4], need: Option<[f64; 4]>, current: Option<[f64
         }
     }
     clip(grow(n, 48.0))
+}
+
+/// Practice goals for a car at a track (Race history → Practice goals): a lap time to beat, how
+/// consistent the clean laps should be, and clean laps in a row. Any left unset is not a goal.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Goal {
+    pub car: String,
+    pub track_id: i64,
+    /// The track's name, for the list (the id is what is matched).
+    pub track: String,
+    /// Seconds.
+    pub lap: Option<f32>,
+    /// The spread (standard deviation, seconds) of the last five clean laps, at most.
+    pub consistency: Option<f32>,
+    pub clean_laps: Option<u32>,
+}
+
+impl Goal {
+    /// How the goals went in a session so far.
+    pub fn result(&self, r: &crate::engine::debrief::Report) -> crate::engine::debrief::GoalResult {
+        // A lap goal counts on a clean lap (no incident, no pit lane); the clean-laps goal on
+        // the longest run this session (met stays met after a later incident).
+        let best = r.best_clean_lap();
+        let spread = r.consistency(5);
+        let (_, streak) = r.clean_streak();
+        crate::engine::debrief::GoalResult {
+            lap: self.lap,
+            lap_met: self.lap.is_some_and(|g| best.is_some_and(|b| b <= g)),
+            consistency: self.consistency,
+            consistency_met: self.consistency.is_some_and(|g| spread.is_some_and(|c| c <= g)),
+            clean_laps: self.clean_laps,
+            clean_met: self.clean_laps.is_some_and(|g| streak >= g),
+        }
+    }
+
+    pub fn is_set(&self) -> bool {
+        self.lap.is_some() || self.consistency.is_some() || self.clean_laps.is_some()
+    }
 }
 
 /// The kind of session for automatic layouts, from iRacing's SessionType ("Lone Qualify",

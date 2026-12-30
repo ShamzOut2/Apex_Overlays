@@ -1,4 +1,4 @@
-import { h, show, style, text } from '../lib/dom';
+import { h, show, style, text, toggle } from '../lib/dom';
 import * as f from '../lib/format';
 import type { OverlayDef } from '../lib/overlay';
 import { trackState } from '../lib/sessionFields';
@@ -29,6 +29,7 @@ export const weather: OverlayDef = {
   rates: { player: 5 },
   size: [300, 170],
   settings: [
+    { key: 'onlyWet', label: 'Only when it rains or the track is wet', type: 'bool', default: false, group: 'Behaviour', help: 'Hidden (and not drawn) while it is dry' },
     { key: 'compassSize', label: 'Compass size', type: 'number', default: 8, min: 4, max: 20, step: 0.5, unit: 'em', group: 'Compass' },
     { key: 'carUp', label: 'Rotate with the car (car always points up)', type: 'bool', default: true, group: 'Compass' },
     { key: 'cardinals', label: 'N / E / S / W letters', type: 'bool', default: true, group: 'Compass' },
@@ -132,6 +133,8 @@ export const weather: OverlayDef = {
           headingKnown = raw != null;
         }
         draw();
+        // Only in the wet: hidden while it is dry.
+        if (session) toggle(root, 'auto-hidden', !!s.onlyWet && session.precipitation <= 0 && session.wetness <= 1);
       },
     };
   },

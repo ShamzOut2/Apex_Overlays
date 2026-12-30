@@ -56,3 +56,20 @@ written for this app and checked against the documented sizes and offsets.
 ## SimHub dashboards
 
 The SimHub dashboards installed with the SimHub plugin come with Barlow Condensed (Medium, SemiBold, Bold, ExtraBold), © 2017 The Barlow Project Authors, under the SIL Open Font License 1.1 (`data/simhub/fonts/OFL.txt`, installed beside the fonts).
+
+## Race engineer natural voices (downloaded on first use)
+These are not installed with the app. The first time a natural voice is chosen for the race engineer, the
+app downloads the voice engine and that voice from their publishers, checks each file against a pinned
+SHA-256 checksum, and keeps them in the app's data folder (`piper/`). The engine runs as its own program.
+
+- **Voice engine:** [Piper](https://github.com/rhasspy/piper) 2023.11.14-2 by Michael Hansen (MIT License),
+  which includes [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GNU GPL v3; source code at that link)
+  and [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT License).
+- **Voices**, from the [Piper voices library](https://huggingface.co/rhasspy/piper-voices):
+  - Northern English (male) and Southern English (female): trained on the
+    [OpenSLR 83](http://www.openslr.org/83/) recordings (Google), licensed under
+    [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+  - Jenny (Dioco): trained on the [Jenny TTS dataset](https://github.com/dioco-group/jenny-tts-dataset) by Dioco;
+    commercial use is permitted with attribution, as given here and in the app.
+  - Cori, Kristin, Norman, Bryce and John: by [Bryce Beattie](https://brycebeattie.com/files/tts/), trained on
+    [LibriVox](https://librivox.org) recordings (public domain).

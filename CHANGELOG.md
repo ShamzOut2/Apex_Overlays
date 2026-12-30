@@ -4,6 +4,41 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## 2.3.0
+
+### New features
+- Race engineer natural voices: eight voices that sound like people, not Windows' robot (Northern English, Cori, Jenny, Southern English, Norman, Bryce, John, Kristin; British and American, male and female). They run on your PC with no internet once downloaded: the first time a voice is used the app downloads it (about 60 MB, Cori 114 MB) and the voice engine (22 MB), each checked before use. Windows' voices speak until then, or should it ever fail, and stay as a choice
+- Race engineer: a briefing before the race starts (gridding, warm-up, parade laps): the track and race length, your grid slot and the field, the weather, and the strategy (fuel a lap, laps a tank, how many stops and around which laps, what to add), where to be careful on lap one, and the incident limit. Also on a button or by voice: "briefing", "what's the plan"
+- Race engineer with Windows' voices: female, male or Windows' default (a particular voice can still be named), English voices first
+- Ask the race engineer: a hotkey or wheel button for each question (Settings → Hotkeys → Race engineer): position, gaps, who is ahead or behind (with anything remembered about them), fuel, laps or time left, last and best lap, when to pit, where you would rejoin, weather, incidents, traffic, undercut, where you are losing time, goals, and say that again. Or push to talk and ask out loud ("how's the fuel", "gap ahead", "where would I rejoin"): Windows' own speech recognition in the desktop app, offline, listening only for these questions
+- The race engineer tells you your incidents as they come and who with: "4x. Contact with Moreau at turn 5. You're on 6, limit 17", loss of control, off track, and a warning near the limit
+- Race engineer language: clean, a bit salty, or swearing like a pit wall (strong language only if you choose it), for incidents, contact, lost time and the rain
+- Race engineer names: tidied up before they are said (names in capitals are no longer spelled out, numbers, team tags, nicknames and initials left out, "Jr." dropped, "van der Linde" kept whole) and Polish, Czech, Nordic, Dutch, Spanish and Portuguese spellings said the way they sound ("Kowalczyk" as "Kovalchik", "Szymon" as "Shimon", "Kjærgaard" as "Kyairgawrd", "Muñoz" as "Munyoz"), only for names in those languages; your own spellings still come first
+- Race engineer (voice): your engineer on the radio, in Windows' voices: a faster class car about to catch you and where, where you would rejoin if you boxed now (and on pit road where you will come out, and any faster car arriving), drivers worth knowing about as they come close (they dived on you before, they go off a lot, they were near your incidents), the corner your last lap lost most in, fuel saving and where to lift, tyre calls in the rain, box next lap and driver changes, undercuts, where it goes wrong at the track at the start, and practice goals reached. Names said as last name, full name, first name or car number, with your own spellings for any it gets wrong ("Vanthoor = Van-tor"). It waits while you brake hard, shows a subtitle while it speaks and is hidden the rest of the time. Moving overlays gives a radio check
+- Strategy calls overlay: the same on screen, a line each: undercut (or the car behind that could undercut you), where you would rejoin and who is there, fuel to save and where to lift, the tyre call, stops to go and the next driver
+- Undercut: while a stop is still to come and its window is open, how far ahead of the car in front in your class you would come out by pitting first (at a fresh-tyre gain of 1.5 s a lap), and when the car behind could do the same to you
+- Rejoin traffic forecast: who is within three seconds of where you would come out if you stopped now, and a faster class car reaching you on your out-lap
+- Opponent profiles: the app remembers the drivers you race (sessions together, laps, how often they go off track, dives on you, incidents of yours with them close) and tells you when one worth knowing about comes close
+- Corner coaching: after each lap, the corner you lost most in against your best
+- Fuel-saving coach: how much to save a lap to cut a stop (to go to the end without stopping, with one stop left), as seconds of lift and coast a lap, and the braking zones after the longest straights to do it in (from your car's measured fuel flow at full throttle)
+- Weather calls: wets or slicks now, or soon, from the track's wetness and whether it is getting wetter or drying
+- Stint plan: stops to go, laps a stint and the lap of the next stop, worked out again every lap; in team events who should drive next on a fair share, and a reminder before the change
+- Progress: on Race history, for each car and track you have driven more than once, your best lap's trend and a realistic lap to aim for next
+- Incident map: where cars go off and where you pick up incidents at each track, round the lap, in each session's debrief, and named by the engineer at the start
+- Race history: every session you drive is saved lap by lap as you go (Race weekend → Race history), with a debrief for each: your position and lap times lap by lap with incidents and pit laps marked, best lap, consistency, incidents, fuel a lap, and your iRating and SR change, estimated at the line and filled in with the actual change once your next session loads. Search by track, car or session; delete what you do not want to keep
+- Traffic overlay: in multiclass races, the faster car that will catch you next and the corner where it will, and the slower car you will catch and where, so you can choose where to let one by or set up a pass. Hidden until one is coming within the time you set
+- Practice goals: for each car and track, a lap time to beat, how consistent your clean laps should be and clean laps in a row (Race history → Practice goals). The Practice goals overlay shows how close you are, with a tick as you reach each; the session's report says which you met
+
+### Improvements
+- Licence badges and iRating pills have a rim in the driver's licence colour that follows the badge's shape (slanted in Modern), whether or not the iRating is shown in the licence colour; Pro's black gets a light rim so it stands out too
+
+### Fixes
+- Shift lights: the learned change-up point no longer comes thousands of rpm early in gears where the tyres, not the engine, limit the pull (an LMP2's 2nd and 3rd said 5,000 rpm); it is now the highest rpm where the gear still clearly pulls harder. A learned point far below the car's own shift-light rpm from the game uses the game's instead
+
+### Performance
+- Overlays with nothing to show are no longer drawn at all while hidden (Safety, Spotter, Flags, Incidents, Pit, Radar and the others that hide themselves only faded out before)
+- New "only when needed" options, hidden and not drawn in between: Lap times, Sector compare and Corner times only for a few seconds after each lap; Battle box only with a car within a set gap; Fuel calculator only when the fuel left is down to a set number of laps; Weather only when it rains or the track is wet; Shift lights only while the lights are lit. Measured: the Battle box about 30% less, Lap times about 20% less
+
 ## 2.2.1
 
 ### New features

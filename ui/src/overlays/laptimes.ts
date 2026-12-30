@@ -3,7 +3,7 @@
 
 import { h, show, text, toggle } from '../lib/dom';
 import * as f from '../lib/format';
-import type { OverlayDef } from '../lib/overlay';
+import { type OverlayDef, popupSetting } from '../lib/overlay';
 import type { Garage61, LapTimes, Status } from '../lib/types';
 
 /** Shown while placing the overlay. */
@@ -33,7 +33,9 @@ export const laptimes: OverlayDef = {
   extraTopics: (v) => (v.showG61 ? (['garage61'] as const) : []),
   size: [420, 260],
   commonDefaults: { autoHeight: true },
+  popup: { topic: 'laptimes', key: (d) => String((d as LapTimes).laps[0]?.lap ?? '') },
   settings: [
+    popupSetting('each lap'),
     { key: 'laps', label: 'Laps shown', type: 'number', default: 5, min: 1, max: 15, group: 'What to show' },
     { key: 'showCurrent', label: 'The lap under way', type: 'bool', default: true, group: 'What to show' },
     { key: 'showSectors', label: 'Sector times', type: 'bool', default: true, group: 'What to show' },

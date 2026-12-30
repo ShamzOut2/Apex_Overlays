@@ -145,7 +145,9 @@ export function shiftLights(s: Values, showLights: () => boolean, showRpm: () =>
     },
     /** Whether there is a light pattern for this car (none until the car is known). */
     hasPlan: (gear: number) => !!plan(gear),
-    draw(p: Player) {
+    /** Draws the lights; true when any is lit. */
+    draw(p: Player): boolean {
+      let any = false;
       const pl = showLights() ? planFor(p) : null;
       show(lights, !!pl);
       if (pl) {
@@ -162,6 +164,7 @@ export function shiftLights(s: Values, showLights: () => boolean, showRpm: () =>
           const color = lit ? (flash ? pl.flashColor : pl.colors[i]) : '';
           if (el.style.getPropertyValue('--c') !== color) el.style.setProperty('--c', color);
           toggle(el, 'on', lit);
+          any ||= lit;
         });
       }
       if (showRpm()) {
@@ -170,6 +173,7 @@ export function shiftLights(s: Values, showLights: () => boolean, showRpm: () =>
         const at = planFor(p)?.flashAt || p.shiftRpm;
         toggle(rpm, 'shift', at > 0 && p.rpm >= at);
       }
+      return any;
     },
   };
 }

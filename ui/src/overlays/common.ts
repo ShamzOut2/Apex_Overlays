@@ -283,7 +283,7 @@ export function driverCols<R extends Driver & Partial<Extras>>(s: Values): Col<R
       // No licence (games other than iRacing): an empty cell rather than a blank chip.
       render: (c, r) => licenceCell(c, r.license, r.licenseColor, s.srGain !== false && r.isPlayer ? r.srDelta : null),
     },
-    { id: 'irating', label: 'iR', width: s.irGain !== false ? '5em' : '3.2em', align: 'center', render: (c, r) => iratingCell(c, r.irating, s.irGain !== false ? r.irDelta : null, licTint ? r.licenseColor : null) },
+    { id: 'irating', label: 'iR', width: s.irGain !== false ? '5em' : '3.2em', align: 'center', render: (c, r) => iratingCell(c, r.irating, s.irGain !== false ? r.irDelta : null, licTint ? r.licenseColor : null, r.licenseColor) },
     { id: 'car', label: 'Car', width: 'minmax(3em, 0.7fr)', render: (c, r) => text(c, r.car) },
     {
       id: 'class',
@@ -331,6 +331,9 @@ export function licenceCell(c: HTMLElement, license: string, color: string, delt
     el.dataset.lic = color;
     el.classList.add('lic-tint');
     el.style.setProperty('--lic', /^#[0-9a-f]{6}$/i.test(color) ? color : '#888888');
+    // A licence colour too dark to show as a tint or rim (Pro's black): a light rim instead.
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
+    toggle(el, 'lic-dark', !!m && 0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16) < 60);
   }
   const v = delta == null ? 0 : Math.round(delta * 100) / 100;
   text(d, v > 0 ? `▲${v.toFixed(2)}` : v < 0 ? `▼${(-v).toFixed(2)}` : '');
@@ -341,7 +344,8 @@ export function licenceCell(c: HTMLElement, license: string, color: string, delt
 
 /** iRating in a frosted pill, with the estimated race gain (green ▲) or loss (red ▼) beside it.
  *  With `tint` (the driver's licence colour) the pill takes that colour. */
-export function iratingCell(c: HTMLElement, ir: number, delta: number | null | undefined, tint?: string | null) {
+/** `rim`: the driver's licence colour, for a rim of it round the pill (tinted or not). */
+export function iratingCell(c: HTMLElement, ir: number, delta: number | null | undefined, tint?: string | null, rim?: string | null) {
   let pill = c.querySelector(':scope > .ir-pill') as HTMLElement | null;
   let val = pill?.querySelector(':scope > .ir-val') as HTMLElement | null;
   let d = pill?.querySelector(':scope > .ir-delta') as HTMLElement | null;
@@ -363,6 +367,14 @@ export function iratingCell(c: HTMLElement, ir: number, delta: number | null | u
       pill.style.removeProperty('--lic-fg');
     }
     toggle(pill, 'lic', !!bg);
+  }
+  // A rim in the licence colour (Pro's black: a light rim, as on the licence badge).
+  const edge = (rim && /^#[0-9a-f]{6}$/i.test(rim) ? rim : '') || bg;
+  if (pill.style.getPropertyValue('--rim') !== edge) {
+    if (edge) pill.style.setProperty('--rim', edge);
+    else pill.style.removeProperty('--rim');
+    toggle(pill, 'rim', !!edge);
+    toggle(pill, 'rim-dark', !!edge && 0.299 * parseInt(edge.slice(1, 3), 16) + 0.587 * parseInt(edge.slice(3, 5), 16) + 0.114 * parseInt(edge.slice(5, 7), 16) < 60);
   }
   if (pill.hidden !== !(ir > 0)) pill.hidden = !(ir > 0);
   const v = delta == null ? 0 : Math.round(delta);

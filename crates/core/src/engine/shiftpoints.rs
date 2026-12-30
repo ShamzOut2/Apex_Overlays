@@ -73,25 +73,50 @@ fn range(curve: &BTreeMap<u32, f32>) -> Option<(f32, f32)> {
 
 /// Where to change up, given the pull of this gear and the next as functions of the rpm, the
 /// rpm range of this gear and the lowest of the next, and the gears' speed per rpm.
+///
+/// Just above the highest rpm where this gear still clearly pulls harder than the next would
+/// at the same speed. Not the first rpm where the next pulls as hard: in the low gears of a
+/// car with a lot of power the tyres, not the engine, set the pull (traction control keeps the
+/// wheelspin too small to be left out), so both gears read the same until well up the range,
+/// and changing there would be thousands of rpm early. Where the two pull the same all the way
+/// it makes no difference to the pull, and the gear is held to the top of what was read.
 fn crossing(this: impl Fn(f32) -> Option<f32>, next: impl Fn(f32) -> Option<f32>, (lo, hi): (f32, f32), lo2: f32, r1: f32, r2: f32) -> Option<f32> {
     if r2 <= r1 {
         return None;
     }
-    // From the lowest rpm where the next gear would have been read too: the first rpm where the
-    // next gear pulls at least as hard (at the same speed, its lower rpm).
+    /// How much harder a gear must pull to count as clearly better (noise is a percent or so).
+    const CLEAR: f32 = 1.02;
+    // From the lowest rpm where the next gear would have been read too.
     let mut rpm = lo.max(lo2 * r2 / r1);
-    let mut seen = false;
+    let (mut this_better, mut next_better, mut seen) = (None::<f32>, None::<f32>, false);
     while rpm <= hi {
         if let (Some(a), Some(b)) = (this(rpm), next(rpm * r1 / r2)) {
             seen = true;
-            if b >= a {
-                return Some((rpm / 10.0).round() * 10.0);
+            if a > b * CLEAR {
+                this_better = Some(rpm);
+            } else if b > a * CLEAR && next_better.is_none() {
+                next_better = Some(rpm);
             }
         }
         rpm += BIN / 2.0;
     }
-    // This gear pulls harder all the way: change at the top of what was read (the limiter).
-    seen.then_some((hi / 10.0).round() * 10.0)
+    let at = match (this_better, next_better) {
+        (Some(t), _) => (t + BIN / 2.0).min(hi),
+        (None, Some(n)) => n,
+        (None, None) => hi,
+    };
+    seen.then_some((at / 10.0).round() * 10.0)
+}
+
+/// A table of change-up rpms checked against an anchor: the game's own shift-light rpm for the
+/// car (0 when it has none), else the middle of the table. A gear whose learned point is far
+/// below it (a curve still thin there, or the tyres' grip read as the engine's) uses it instead.
+pub fn checked(table: &[Option<f32>], game_shift: f32) -> Vec<Option<f32>> {
+    let mut known: Vec<f32> = table.iter().flatten().copied().collect();
+    known.sort_by(f32::total_cmp);
+    let middle = known.get(known.len() / 2).copied();
+    let anchor = if game_shift > 0.0 { Some(game_shift) } else { middle };
+    table.iter().map(|v| v.map(|v| anchor.filter(|a| v < a * 0.85).unwrap_or(v))).collect()
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -418,6 +443,23 @@ mod tests {
         c.update(&t, "lmu", "car");
         c.set_shared("iracing", "car", &shared);
         assert!(c.shared.is_empty());
+    }
+
+    #[test]
+    fn a_gear_held_back_by_grip_is_not_changed_early() {
+        // Both gears pull 9 m/s² (the tyres' limit) until the engine runs out of breath in this
+        // gear at 7,200 rpm: the change is up there, not where the two first read the same.
+        let grip = |rpm: f32| if rpm < 7200.0 { 9.0 } else { 9.0 - (rpm - 7200.0) / 100.0 };
+        let next = |rpm: f32| if rpm < 6200.0 { 9.0 } else { 9.0 - (rpm - 6200.0) / 150.0 };
+        let r1 = 0.010;
+        let r2 = 0.0125;
+        let at = crossing(|r| Some(grip(r)), |r| Some(next(r)), (3000.0, 8000.0), 3000.0, r1, r2).unwrap();
+        assert!(at > 7000.0, "{at}");
+        // Pulling the same all the way: held to the top.
+        assert_eq!(crossing(|_| Some(9.0), |_| Some(9.0), (3000.0, 8000.0), 3000.0, r1, r2), Some(8000.0));
+        // A point far below the car's own shift light: the light's rpm instead.
+        assert_eq!(checked(&[Some(7600.0), Some(5000.0), Some(7550.0), None], 7700.0), vec![Some(7600.0), Some(7700.0), Some(7550.0), None]);
+        assert_eq!(checked(&[Some(7600.0), Some(5000.0), Some(7550.0)], 0.0), vec![Some(7600.0), Some(7550.0), Some(7550.0)]);
     }
 
     #[test]

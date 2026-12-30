@@ -59,6 +59,9 @@ pub enum HostEvent {
     /// One overlay window for all (`Config::overlay_windows` "single"): where a host window needs
     /// mouse clicks (overlays being edited, ones with buttons), as [x, y, width, height] in the
     /// logical pixels overlay positions use. Empty: click-through everywhere.
+    /// Push to talk for the race engineer: listen for a spoken question (desktop app, Windows'
+    /// speech recognition).
+    Listen,
     HostRegions {
         host: String,
         rects: Vec<[f64; 4]>,

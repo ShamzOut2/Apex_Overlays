@@ -2,7 +2,7 @@
 // Their last full lap against yours, or this lap's sectors as both of you complete them.
 
 import { h, show, style } from '../lib/dom';
-import type { OverlayDef } from '../lib/overlay';
+import { type OverlayDef, popupSetting } from '../lib/overlay';
 import type { RivalCar, RivalData, Status } from '../lib/types';
 
 const c = (i: number, number: string, name: string, gap: number, sl: (number | null)[]): RivalCar => ({
@@ -26,7 +26,9 @@ export const sectorCompare: OverlayDef = {
   topics: ['rival', 'status'],
   size: [360, 150],
   commonDefaults: { autoHeight: true },
+  popup: { topic: 'rival', key: (d) => String((d as RivalData).me?.lastLap ?? '') },
   settings: [
+    popupSetting('each lap'),
     { key: 'showAhead', label: 'The car ahead', type: 'bool', default: true, group: 'What to show' },
     { key: 'showBehind', label: 'The car behind', type: 'bool', default: true, group: 'What to show' },
     { key: 'showTimes', label: 'Your sector times', type: 'bool', default: true, group: 'What to show' },

@@ -24,15 +24,69 @@ pub const GENERAL: &[(&str, &str)] = &[
     ("standingsClassHeaders", "Standings: class headers across / down the side"),
 ];
 
+/// Questions for the race engineer: id (the action is "ask:<id>"), name, and the phrases that
+/// ask it by voice (Windows' speech recognition listens for exactly these).
+pub const QUESTIONS: &[(&str, &str, &[&str])] = &[
+    ("position", "my position", &["position", "what's my position", "where am I", "what position am I"]),
+    ("gaps", "the gaps ahead and behind", &["gaps", "gap", "what are the gaps", "gap ahead", "gap behind", "how far ahead", "how far behind"]),
+    ("ahead", "who is ahead", &["who's ahead", "who is ahead", "car ahead", "who's in front"]),
+    ("behind", "who is behind", &["who's behind", "who is behind", "car behind"]),
+    ("fuel", "fuel", &["fuel", "how's the fuel", "how much fuel", "fuel status", "will I make it", "how many laps of fuel"]),
+    ("laps", "laps or time left", &["laps left", "how many laps", "how long left", "time left", "time remaining", "how many laps to go"]),
+    ("lastLap", "my last lap", &["last lap", "lap time", "what was my last lap", "my last lap"]),
+    ("best", "my best lap", &["best lap", "what's my best", "my best lap", "fastest lap"]),
+    ("pit", "when to pit", &["when do I pit", "when do I box", "pit window", "next stop", "box", "when's my stop"]),
+    ("rejoin", "where I would rejoin", &["where would I rejoin", "rejoin", "if I box now", "pit now", "where do I come out"]),
+    ("weather", "the weather", &["weather", "is it going to rain", "rain", "track conditions", "how's the track"]),
+    ("incidents", "my incidents", &["incidents", "how many incidents", "incident count"]),
+    ("traffic", "traffic", &["traffic", "anyone coming", "faster cars", "blue flags"]),
+    ("undercut", "the undercut", &["undercut", "can I undercut", "overcut"]),
+    ("coach", "where I am losing time", &["where am I losing time", "where am I slow", "coaching", "how can I go faster"]),
+    ("goals", "my goals", &["goals", "how are my goals", "practice goals"]),
+    ("briefing", "the race briefing", &["briefing", "race briefing", "what's the plan", "what's the strategy", "strategy"]),
+    ("repeat", "say that again", &["say again", "repeat", "say that again", "what was that"]),
+];
+
+/// The question a phrase asks (an exact phrase from `QUESTIONS`, case aside).
+pub fn question_for(phrase: &str) -> Option<&'static str> {
+    let p = phrase.trim().trim_end_matches(['?', '.', '!']).to_lowercase();
+    QUESTIONS.iter().find(|(_, _, phrases)| phrases.iter().any(|x| x.to_lowercase() == p)).map(|(id, _, _)| *id)
+}
+
 /// Actions that can have a hotkey beside the fixed ones (kept with the pit stop ones).
 pub fn takes_hotkey(id: &str) -> bool {
-    pitcontrol::is_pit_action(id) || id.starts_with("dash") || id.starts_with("standings")
+    pitcontrol::is_pit_action(id) || id.starts_with("dash") || id.starts_with("standings") || id.starts_with("ask:") || id == "engineerTalk"
+}
+
+/// A question for the race engineer, to the overlay that answers (the "ask" topic): the
+/// question, when (Unix ms: an old one is not answered when a window opens) and a count, so
+/// the same question twice is two questions.
+pub fn ask(hub: &Hub, q: &str, from: &str) {
+    // The last few questions go in every message: a window that is handed only the newest
+    // message of a topic per frame (or was busy) still gets each question once.
+    static RECENT: std::sync::Mutex<(u64, Vec<serde_json::Value>)> = std::sync::Mutex::new((0, Vec::new()));
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+    log::info!("engineer: asked {q} ({from})");
+    let msg = {
+        let mut r = RECENT.lock().unwrap_or_else(|e| e.into_inner());
+        let n = r.0;
+        r.0 += 1;
+        r.1.push(serde_json::json!({ "q": q, "at": at, "n": n }));
+        let len = r.1.len();
+        if len > 6 {
+            r.1.drain(..len - 6);
+        }
+        serde_json::json!({ "q": q, "at": at, "n": n, "recent": r.1 }).to_string()
+    };
+    hub.publish("ask", &msg);
 }
 
 /// Every action there is now (with this config's layouts and overlays): id and name.
 pub fn all(c: &Config) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = GENERAL.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
     out.extend(pitcontrol::ACTIONS.iter().map(|(a, b, _)| (a.to_string(), b.to_string())));
+    out.push(("engineerTalk".into(), "Race engineer: ask by voice (push to talk)".into()));
+    out.extend(QUESTIONS.iter().map(|(id, name, _)| (format!("ask:{id}"), format!("Race engineer: ask {name}"))));
     out.extend(c.layouts.iter().map(|l| (format!("layout:{}", l.id), format!("Switch to layout {}", l.name))));
     out.extend(c.overlays.iter().map(|o| (format!("overlay:{}", o.id), format!("Show / hide {}", if o.name.is_empty() { &o.kind } else { &o.name }))));
     out
@@ -102,6 +156,16 @@ pub fn run(hub: &Hub, config: &ConfigStore, id: &str, from: &str) -> bool {
         }
         "rival" => {
             hub.command(Command::RivalAhead);
+            true
+        }
+        // Push to talk: the desktop app listens for a question (Windows' speech recognition).
+        "engineerTalk" => {
+            ask(hub, "listening", from);
+            hub.host(HostEvent::Listen);
+            true
+        }
+        q if q.starts_with("ask:") && QUESTIONS.iter().any(|(id, _, _)| *id == &q[4..]) => {
+            ask(hub, &q[4..], from);
             true
         }
         "dashSwitch" => {
@@ -205,6 +269,20 @@ pub fn run(hub: &Hub, config: &ConfigStore, id: &str, from: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn questions_by_phrase() {
+        assert_eq!(question_for("Where am I?"), Some("position"));
+        assert_eq!(question_for("how's the fuel"), Some("fuel"));
+        assert_eq!(question_for("say again"), Some("repeat"));
+        assert_eq!(question_for("open the pod bay doors"), None);
+        // Every phrase belongs to one question only.
+        let mut all: Vec<String> = QUESTIONS.iter().flat_map(|q| q.2.iter().map(|p| p.to_lowercase())).collect();
+        let n = all.len();
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), n);
+    }
 
     #[test]
     fn keys_and_buttons() {

@@ -60,6 +60,28 @@ const SESSION_TYPES: [string, string, string][] = [
   ['race', 'R', 'Race'],
 ];
 
+/** Questions for the race engineer (the same as actions::QUESTIONS in crates/core). */
+const ENGINEER_QUESTIONS: [string, string][] = [
+  ['position', 'my position'],
+  ['gaps', 'the gaps ahead and behind'],
+  ['ahead', 'who is ahead'],
+  ['behind', 'who is behind'],
+  ['fuel', 'fuel'],
+  ['laps', 'laps or time left'],
+  ['lastLap', 'my last lap'],
+  ['best', 'my best lap'],
+  ['pit', 'when to pit'],
+  ['rejoin', 'where I would rejoin'],
+  ['weather', 'the weather'],
+  ['incidents', 'my incidents'],
+  ['traffic', 'traffic'],
+  ['undercut', 'the undercut'],
+  ['coach', 'where I am losing time'],
+  ['goals', 'my goals'],
+  ['briefing', 'for the race briefing'],
+  ['repeat', 'to say that again'],
+];
+
 /** Car classes a layout can be for (the same list as CAR_CLASSES in crates/core/src/config.rs). */
 const CAR_CLASSES: [string, string][] = [
   ['gt3', 'GT3'],
@@ -3232,6 +3254,29 @@ const generalPage: Page = {
         pitField({ key: 'planExtraLaps', label: 'Extra on top of the calculator’s amount', type: 'number', default: 0, min: 0, max: 10, step: 0.1, unit: 'laps', help: 'Laps of fuel added to “the calculator’s amount” (its safety margin is already in it)' }),
       ],
       [pitIntro('fuel, tear-off and fast repair')],
+    );
+    // The race engineer: push to talk, and a button for each question.
+    const askRow = (id: string, name: string, sub = '') =>
+      hotRow(
+        `pit-${id}`,
+        name,
+        () => hk.pit![id] ?? '',
+        (v) => {
+          if (v) hk.pit![id] = v;
+          else delete hk.pit![id];
+        },
+        '',
+        sub,
+      );
+    section(
+      'Hotkeys',
+      'hk-engineer',
+      'Race engineer',
+      [
+        askRow('engineerTalk', 'Ask by voice (push to talk)', 'Press, then ask out loud: “how’s the fuel”, “gap ahead”, “where would I rejoin”, “say again”… Desktop app on Windows; nothing is sent anywhere'),
+        ...ENGINEER_QUESTIONS.map(([id, name]) => askRow(`ask:${id}`, `Ask ${name}`)),
+      ],
+      [h('p', 'dim small', 'The Race engineer overlay answers out loud. Add it under Overlays if you have not; its settings choose the voice and how it says names.')],
     );
     section(
       'Hotkeys',
