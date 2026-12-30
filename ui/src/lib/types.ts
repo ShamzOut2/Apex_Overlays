@@ -878,6 +878,25 @@ export interface Engineer {
   weather: { call: '' | 'wets' | 'slicks' | 'wetsSoon' | 'slicksSoon'; laps: number | null; wetness: number; trend: string; onWets: boolean | null };
   stint: { available: boolean; stops: number | null; lapsPerStint: number | null; nextStopLap: number | null; nextDriver: string; changeDue: boolean };
   risk: [string, number][];
+  incident: { n: number; points: number; total: number; kind: 'contact' | 'contactOrControl' | 'control' | 'controlNear' | 'offTrack' | 'other'; with: EngCar | null; corner: string } | null;
+  facts: {
+    position: number;
+    classPosition: number;
+    classCars: number;
+    ahead: EngCar | null;
+    behind: EngCar | null;
+    aheadTrend: number | null;
+    behindTrend: number | null;
+    lastLap: number | null;
+    bestLap: number | null;
+    incidents: number;
+    incidentLimit: number | null;
+    lapsLeft: number | null;
+    timeLeft: number | null;
+    fuelLaps: number | null;
+    fuelToAdd: number | null;
+    fuelAtFinish: number | null;
+  };
 }
 
 /** Practice goals for this car and track, and how the session is going. */
@@ -1494,6 +1513,8 @@ export interface TopicMap {
   traffic: Traffic;
   goals: GoalsLive;
   engineer: Engineer;
+  /** A question for the race engineer (a button or push to talk). */
+  ask: { q: string; at: number; n: number };
   pitplan: PitPlan;
   pitrejoin: PitRejoin;
   cornertimes: CornerTimes;

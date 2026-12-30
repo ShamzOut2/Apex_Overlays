@@ -2198,6 +2198,46 @@ pub struct EngineerOut {
     pub stint: StintPlan,
     /// Where it goes wrong most at this track: corner and how often.
     pub risk: Vec<(String, u32)>,
+    /// For questions: your positions and how many in your class, the cars either side in your
+    /// class, your laps, incidents and fuel, and what is left of the race.
+    pub facts: Facts,
+    pub incident: Option<IncidentOut>,
+}
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Facts {
+    pub position: i32,
+    pub class_position: i32,
+    pub class_cars: i32,
+    pub ahead: Option<EngCar>,
+    pub behind: Option<EngCar>,
+    /// Seconds a lap the car ahead / behind is catching (+) or losing (−) on you, recent laps.
+    pub ahead_trend: Option<f32>,
+    pub behind_trend: Option<f32>,
+    pub last_lap: Option<f32>,
+    pub best_lap: Option<f32>,
+    pub incidents: i32,
+    pub incident_limit: Option<i32>,
+    pub laps_left: Option<f32>,
+    pub time_left: Option<f32>,
+    pub fuel_laps: Option<f32>,
+    pub fuel_to_add: Option<f32>,
+    pub fuel_at_finish: Option<f32>,
+}
+
+/// Your last incident, for the engineer to tell: points, total after it, what it most likely
+/// was (4x with a car close: contact; 2x: loss of control; 1x off track: off track; 0x is
+/// never counted by the game), the car closest and the corner.
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct IncidentOut {
+    pub n: u32,
+    pub points: i32,
+    pub total: i32,
+    pub kind: &'static str,
+    pub with: Option<EngCar>,
+    pub corner: String,
 }
 
 fn eng_car(e: &Engine, idx: usize, gap: f32) -> Option<EngCar> {
@@ -2375,6 +2415,39 @@ pub fn engineer(e: &Engine) -> EngineerOut {
             out.stint.change_due = stops > 0 && in_tank <= 2.0;
         }
     }
+
+    // Facts for questions.
+    out.facts = Facts {
+        position: mc.position,
+        class_position: mc.class_position,
+        class_cars: e.statics.iter().flatten().filter(|x| x.class.id == my.class.id).count() as i32,
+        ahead: r.ahead.as_ref().and_then(|a| eng_car(e, a.idx, a.gap)),
+        behind: r.behind.as_ref().and_then(|b| eng_car(e, b.idx, b.gap)),
+        ahead_trend: r.ahead.as_ref().and_then(|a| a.trend),
+        behind_trend: r.behind.as_ref().and_then(|b| b.trend),
+        last_lap: (mc.last_lap > 0.0).then(|| round(mc.last_lap, 3)),
+        best_lap: (mc.best_lap > 0.0).then(|| round(mc.best_lap, 3)),
+        incidents: e.tel.incidents,
+        incident_limit: e.info.incident_limit.filter(|v| *v > 0),
+        laps_left: f.laps_remaining.map(|v| round(v, 1)),
+        time_left: session(e).time_remain,
+        fuel_laps: f.laps_in_tank.map(|v| round(v, 1)),
+        fuel_to_add: f.fuel_to_add.map(|v| round(v, 1)),
+        fuel_at_finish: f.per_lap_avg.zip(f.laps_remaining).map(|(p, l)| round(f.level - p * l, 1)),
+    };
+
+    // Your last incident.
+    out.incident = e.memory.last_incident.map(|i| {
+        let with = i.with.and_then(|idx| eng_car(e, idx, e.relative_gap(me, idx)));
+        let kind = match i.points {
+            p if p >= 4 && with.is_some() => "contact",
+            p if p >= 4 => "contactOrControl",
+            2 => if with.is_some() { "controlNear" } else { "control" },
+            1 => "offTrack",
+            _ => "other",
+        };
+        IncidentOut { n: i.n, points: i.points, total: i.total, kind, with, corner: traffic_corner(e, i.pct) }
+    });
 
     // Incident hot spots at this track.
     // Two hot slices in one corner count as that corner once (their counts together).

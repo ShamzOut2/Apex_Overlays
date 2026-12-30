@@ -16,6 +16,8 @@ const SAMPLE: Engineer = {
   weather: { call: 'wetsSoon', laps: null, wetness: 3, trend: 'wetting', onWets: false },
   stint: { available: true, stops: 1, lapsPerStint: 21, nextStopLap: 14, nextDriver: '', changeDue: false },
   risk: [],
+  incident: null,
+  facts: { position: 8, classPosition: 3, classCars: 10, ahead: null, behind: null, aheadTrend: null, behindTrend: null, lastLap: 138.2, bestLap: 137.6, incidents: 2, incidentLimit: 17, lapsLeft: 9, timeLeft: 720, fuelLaps: 6.2, fuelToAdd: 12, fuelAtFinish: -7.5 },
 };
 
 const WEATHER: Record<string, string> = { wets: 'Box for wets', slicks: 'Box for slicks', wetsSoon: 'Wets soon: the track is getting wetter', slicksSoon: 'Slicks soon: the track is drying' };

@@ -83,8 +83,23 @@ impl RiskMap {
     }
 }
 
+/// An incident of yours: how many points, your total after it, the car closest to you then
+/// (within a second, the likely other party in contact) and where (lap fraction). `n` counts
+/// them, so each is told once.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct MyIncident {
+    pub n: u32,
+    pub points: i32,
+    pub total: i32,
+    pub with: Option<usize>,
+    pub pct: f32,
+    /// You were off the track when it came.
+    pub off_track: bool,
+}
+
 #[derive(Debug, Default)]
 pub struct Memory {
+    pub last_incident: Option<MyIncident>,
     dir: Option<PathBuf>,
     pub opponents: BTreeMap<i64, Profile>,
     pub risk: RiskMap,
@@ -177,6 +192,16 @@ impl Memory {
         }
         // Your incidents: where, and who was close.
         if t.incidents > self.my_incidents {
+            let nearest = cars.iter().filter(|c| c.idx != me && c.gap.is_some_and(|g| g.abs() <= 1.0)).min_by(|a, b| a.gap.unwrap_or(9.0).abs().total_cmp(&b.gap.unwrap_or(9.0).abs())).map(|c| c.idx);
+            let n = self.last_incident.map_or(0, |i| i.n) + 1;
+            self.last_incident = Some(MyIncident {
+                n,
+                points: t.incidents - self.my_incidents,
+                total: t.incidents,
+                with: nearest,
+                pct: t.cars.get(me).map_or(0.0, |m| m.pct),
+                off_track: t.cars.get(me).is_some_and(|m| m.surface == surface::OFF_TRACK),
+            });
             if let Some(m) = t.cars.get(me) {
                 let slice = ((m.pct.rem_euclid(1.0)) * 100.0) as usize;
                 if let Some(v) = self.risk.mine.get_mut(slice.min(99)) {
@@ -239,6 +264,8 @@ mod tests {
         assert_eq!(m.profile(7).unwrap().incidents_near, 0, "5 s away");
         assert_eq!(m.risk.offtracks[41], 1);
         assert_eq!(m.risk.mine[20], 1);
+        let inc = m.last_incident.unwrap();
+        assert_eq!((inc.points, inc.total, inc.with), (2, 2, Some(1)), "car 1 was 0.5 s away");
         let hot = m.risk.hot(3);
         assert!((hot[0].0 - 0.205).abs() < 0.01, "your incident counts most: {hot:?}");
         // Enough laps and events: notes.

@@ -36,6 +36,8 @@ windows = { version = "0.62", features = [
     "Graphics_Capture",
     "Graphics_DirectX",
     "Graphics_DirectX_Direct3D11",
+    "Media",
+    "Media_SpeechRecognition",
     "Win32_Foundation",
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D11",
@@ -52,3 +54,7 @@ windows = { version = "0.62", features = [
     "Win32_System_WinRT_Direct3D11",
     "Win32_System_WinRT_Graphics_Capture",
 ] }
+# The race engineer's push to talk: the phrase list (IIterable from a Vec) and waiting on the
+# recognition (join). The same versions the windows crate uses.
+windows-collections = "0.3"
+windows-future = "0.3"
