@@ -18,6 +18,8 @@
   --ease: 0.16s cubic-bezier(0.2, 0.7, 0.3, 1);
   /* Pit wall: condensed capitals for what you scan (titles, labels, readings), Inter for what you read. */
   --display: 'Barlow Condensed', 'Segoe UI', system-ui, sans-serif;
+  /* Body text: Titillium Web, drawn for a motorsport design school; open and readable small. */
+  --body: 'Titillium Web', 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
   --live: #3dd6f5;
   color-scheme: dark;
 }
@@ -28,7 +30,7 @@ body {
   grid-template-columns: 224px 1fr;
   background: var(--bg);
   color: var(--text);
-  font: 13.5px/1.5 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font: 14px/1.5 var(--body);
   font-feature-settings: 'cv11', 'ss01';
   -webkit-font-smoothing: antialiased;
 }
@@ -253,7 +255,7 @@ button.chip:hover { color: var(--text); border-color: var(--accent); background:
 .screen-map-head { display: flex; justify-content: space-between; margin-bottom: 8px; font-family: var(--display); font-size: 12px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
 .screen-map-head span:last-child { font-family: inherit; letter-spacing: 0.04em; }
 .screen-map-pick { display: flex; flex-direction: column; gap: 6px; width: 100%; }
-.screen-map-pick select { width: 100%; min-width: 0; padding: 5px 28px 5px 8px; font-family: 'Inter', sans-serif; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--text); text-overflow: ellipsis; }
+.screen-map-pick select { width: 100%; min-width: 0; padding: 5px 28px 5px 8px; font-family: var(--body); font-size: 12.5px; letter-spacing: 0; text-transform: none; color: var(--text); text-overflow: ellipsis; }
 .screen-map-note { margin: 8px 0 0; }
 .screen-map-box { position: relative; overflow: hidden; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); }
 .screen-map-box > button { position: absolute; min-height: 0; padding: 0; border-radius: 2px; border: 1px solid color-mix(in srgb, var(--dim) 55%, transparent); background: color-mix(in srgb, var(--dim) 35%, transparent); }
@@ -347,6 +349,7 @@ h3 { margin: 16px 0 8px; font-family: var(--display); font-size: 13px; font-weig
 .points-table label { display: flex; flex-direction: column; align-items: center; font-size: 11px; color: var(--dim); }
 .points-table input { width: 54px; text-align: center; }
 .notice { padding: 11px 14px; border-radius: var(--r-sm); background: linear-gradient(90deg, var(--soft), var(--panel-2) 60%); border: 1px solid var(--line); border-left: 3px solid var(--accent); margin: 8px 0; }
+.notice.edit-notice { margin: 0 0 12px; font-weight: 600; }
 .notice.game-strip { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; }
 .notice.game-strip > span { flex: 1; min-width: 240px; }
 .corners input[type='number'] { width: 80px; }
@@ -660,7 +663,8 @@ button.primary kbd { background: color-mix(in srgb, var(--accent-text) 16%, tran
 /* Overlay settings: the same six tabs everywhere, each made of sections. A section's own
    switch sits in its header, options nest under the switch they depend on, a dot marks a
    setting changed from its default, and the chevron folds a section's options away. */
-.tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; margin-left: 6px; padding: 0 4px; border-radius: 999px; background: var(--accent); color: var(--accent-text); font-size: 10px; font-weight: 700; line-height: 1; vertical-align: 1px; }
+/* How many settings in a tab differ from the defaults: information, not an alert. */
+.tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; margin-left: 6px; padding: 0 4px; border-radius: 999px; background: var(--panel-2); color: var(--dim); box-shadow: inset 0 0 0 1px var(--line); font-size: 10px; font-weight: 700; line-height: 1; vertical-align: 1px; }
 .tab-tools { display: flex; align-items: center; gap: 8px; margin: 10px 0 12px; }
 .tab-tools > input.search { flex: 1 1 auto; max-width: 340px; margin: 0; padding-top: 6px; padding-bottom: 6px; }
 .tab-tools > button.chg-only { margin-left: auto; min-height: 32px; padding: 4px 12px; font-size: 12px; font-weight: 600; }

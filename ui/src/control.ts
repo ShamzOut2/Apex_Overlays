@@ -168,8 +168,17 @@ const pitBoard = h('div', 'pit-board');
 pitBoard.setAttribute('role', 'status');
 pitBoard.append(h('span', 'pit-board-top', 'BOX · BOX'), h('span', 'pit-board-text', 'SAVED'));
 document.body.append(pitBoard);
+// Only for a change you made: a setting typed, picked or clicked in the last few seconds. Moving
+// between pages (whose drawing can tidy the settings up and save them) shows nothing.
+let lastEdit = 0;
+const edited = (e: Event) => {
+  const t = e.target as Element | null;
+  if (e.type === 'click' && t?.closest?.('nav, [role="tab"], .nav-item')) return;
+  lastEdit = Date.now();
+};
+for (const ev of ['input', 'change', 'click', 'keydown']) document.addEventListener(ev, edited, true);
 onSaved(() => {
-  if (pitBoard.classList.contains('show') || promptMode) return;
+  if (pitBoard.classList.contains('show') || promptMode || Date.now() - lastEdit > 3000) return;
   replay(pitBoard, 'show', 1900);
 });
 

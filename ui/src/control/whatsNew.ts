@@ -270,7 +270,7 @@ function markSeen() {
   const seen = cfg.whatsNew?.seen ?? '';
   if (seen === v) return;
   cfg.whatsNew = { seen: v, from: seen && newer(v, seen) ? seen : from() };
-  save(true);
+  save(true, true);
 }
 
 /** The "What's new" screen: this version's key changes, "Show me the changes", and all of its
@@ -337,6 +337,13 @@ export function whatsNewOnStart() {
   const v = current();
   const cfg = state.config;
   if (!v || !cfg || cfg.whatsNew?.seen === v) return false;
+  // A fresh install (never opened before, no overlays yet): nothing is "new" to someone who has
+  // not used it. Noted as seen, quietly; it shows from the next version on.
+  if (!cfg.whatsNew?.seen && !cfg.overlays.length && !(cfg.layouts ?? []).length) {
+    cfg.whatsNew = { seen: v, from: v };
+    save(true, true);
+    return false;
+  }
   void showWhatsNew();
   return true;
 }

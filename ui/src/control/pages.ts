@@ -639,7 +639,10 @@ function overlayEditor(o: OverlayInstance, rerender: () => void): HTMLElement {
 
   // The preview: hovering a part outlines it, clicking it opens its settings.
   const regions = [...(def.regions ?? []), ...GENERIC_REGIONS].filter(([, k]) => all.some((e) => e.s.key === k));
-  const idleHint = 'Click a part of the preview to open its settings.';
+  // No game running: most overlays have no cars or laps to show yet, so say why it looks empty.
+  const idleHint = state.status?.connected
+    ? 'Click a part of the preview to open its settings.'
+    : 'No game running, so the preview has no cars or laps yet: it fills in once you are in a session. Click a part of it to open its settings.';
   const hint = h('p', 'dim small preview-hint', regions.length ? idleHint : '');
   hint.hidden = !regions.length;
   const wirePreview = () => {
@@ -721,6 +724,35 @@ const PLACES: Record<string, [number, number]> = {
 };
 
 /** A new overlay's place: its usual spot (fitted to this screen), moved along a little if another overlay is already there. */
+/** The essentials: the overlays most drivers start with (Overlays → Start with the essentials). */
+const STARTER = ['relative', 'standings', 'fuel', 'delta', 'inputs'];
+
+/** Where the essentials go on a screen of this size, none over another: standings top left,
+ *  the delta bar top centre, the relative bottom left, driver inputs bottom centre and fuel bottom
+ *  right, a margin from each edge. */
+function starterPlace(kind: string, w: number, h: number): [number, number] {
+  const m = 20;
+  const size = (k: string) => byKind(k)?.size ?? [300, 200];
+  const [sw] = size('standings');
+  const centre = (k: string) => Math.max(m + sw + m, Math.round((w - size(k)[0]) / 2));
+  const bottom = (k: string) => Math.max(m, h - size(k)[1] - m);
+  const fuelX = Math.max(m, w - size('fuel')[0] - m);
+  // Driver inputs between the relative and fuel along the bottom when there is room (about
+  // 1440 px), else above the fuel on the right.
+  const roomBelow = m + size('relative')[0] + m + size('inputs')[0] + m <= fuelX;
+  const inputs: [number, number] = roomBelow
+    ? [Math.min(centre('inputs'), fuelX - m - size('inputs')[0]), bottom('inputs')]
+    : [Math.max(m, w - size('inputs')[0] - m), Math.max(m, bottom('fuel') - size('inputs')[1] - m)];
+  const at: Record<string, [number, number]> = {
+    standings: [m, m],
+    delta: [centre('delta'), m],
+    relative: [m, bottom('relative')],
+    inputs,
+    fuel: [fuelX, bottom('fuel')],
+  };
+  return at[kind] ?? [m, m];
+}
+
 function placeFor(kind: string, existing: OverlayInstance[]): [number, number] {
   const [px, py] = PLACES[kind] ?? [200, 200];
   const sx = window.screen.width / 1920;
@@ -1109,20 +1141,54 @@ const overlaysPage: Page = {
     const main = h('div', 'ov-main');
     if (sel) main.append(overlayEditor(sel, rerender));
     else {
-      // A fresh start: nothing yet, and two ways in.
+      // A fresh start: one click to a working set, or pick your own, or someone's whole layout.
       const empty = h('section', 'card ov-empty');
       const actions = h('div', 'toolbar');
-      actions.append(button('＋ Add overlay', () => addOverlayDialog(addOverlay), 'primary'), button('Browse the Layout Market', () => (location.hash = '#market')));
+      const starter = () => {
+        for (const kind of STARTER) {
+          if (!byKind(kind)) continue;
+          const d = byKind(kind)!;
+          // On the main monitor (the desktop app says where it is), else this screen.
+          const mon = state.monitors?.find((m) => m.primary) ?? state.monitors?.[0];
+          const [w, hh] = mon ? [mon.width, mon.height] : [window.screen.width, window.screen.height];
+          const [x, y] = starterPlace(kind, w, hh);
+          cfg.overlays.push({ id: uid(d.kind), kind: d.kind, name: '', enabled: true, x: x + (mon?.x ?? 0), y: y + (mon?.y ?? 0), width: d.size[0], height: d.size[1], settings: {} });
+        }
+        selected = cfg.overlays[0]?.id ?? '';
+        save();
+        rerender();
+      };
+      actions.append(
+        button('Start with the essentials', starter, 'primary'),
+        button('＋ Pick overlays myself', () => addOverlayDialog(addOverlay)),
+        button('Use a shared layout', () => (location.hash = '#market'), 'subtle'),
+      );
       empty.append(
-        h('h2', '', 'No overlays yet'),
-        h('p', 'dim', 'Add the overlays you want, one at a time, or start from a whole layout someone has shared. You can move and resize them in Edit mode.'),
+        h('h2', '', cfg.overlays.length ? 'Pick an overlay' : 'Your first overlays'),
+        h(
+          'p',
+          'dim',
+          cfg.overlays.length
+            ? 'Choose one on the left to change its settings, or add another.'
+            : `Overlays sit on top of the game. The essentials are the five most drivers race with: ${STARTER.map((k) => byKind(k)?.name ?? k).join(', ')}. You can add, remove and move any of them later.`,
+        ),
         actions,
       );
       main.append(empty);
     }
     const wrap = h('div', 'ov-layout');
     wrap.append(list, main);
-    el.replaceChildren(...gameStrip(rerender), wrap);
+    // Moving overlays: what to do, where (on the screen, not in this window), and how to stop.
+    const moving = editing
+      ? [
+          h(
+            'div',
+            'notice edit-notice',
+            `Moving overlays: drag one on your screen to move it, drag its corner to resize. ${state.config?.moveAllTogether ? 'They all move together (Move & share). ' : ''}Press Done moving${(state.config?.hotkeys?.toggleEdit ?? '') ? ` or ${(state.config?.hotkeys?.toggleEdit ?? '').replace('CmdOrCtrl', 'Ctrl')}` : ''} when you are finished.`,
+          ),
+        ]
+      : [];
+    el.replaceChildren(...moving, ...gameStrip(rerender), wrap);
   },
 };
 
@@ -3234,7 +3300,7 @@ const generalPage: Page = {
           b.setAttribute('role', 'tab');
           b.setAttribute('aria-selected', String(t === gen.tab && !filtering));
           const n = changedCount(t);
-          if (n) b.append(h('span', 'tab-count', String(n)));
+          if (n) b.append(Object.assign(h('span', 'tab-count', String(n)), { title: `${n} setting${n === 1 ? '' : 's'} changed from the defaults` }));
           return b;
         }),
       );
@@ -3361,9 +3427,11 @@ export const PAGES: Page[] = [overlaysPage, themePage, strategyPage, generalPage
 /** The edit-mode button with its hotkey ("Move & resize", or "Done moving" while moving). */
 function editButton(editing: boolean) {
   const key = (state.config?.hotkeys?.toggleEdit ?? '').replace('CmdOrCtrl', 'Ctrl').replace('Shift', '⇧').split('+').join(' ');
-  const b = button(editing ? 'Done moving' : 'Move & resize', () => client.send({ op: 'setEditMode', value: !editing }), editing ? 'primary active' : 'primary');
+  const none = !editing && !(state.config?.overlays ?? []).some((o) => o.enabled);
+  const b = button(editing ? 'Done moving' : 'Move & resize', () => client.send({ op: 'setEditMode', value: !editing }), editing ? 'primary active' : none ? '' : 'primary');
   if (key) b.append(' ', h('kbd', '', key));
-  b.title = 'Drag overlays to move them, their corner to resize';
+  b.disabled = none;
+  b.title = none ? 'Add an overlay first: there is nothing on screen to move yet' : 'Drag overlays on your screen to move them, their corner to resize';
   return b;
 }
 
