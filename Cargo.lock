@@ -92,6 +92,8 @@ dependencies = [
  "tauri-runtime",
  "tokio",
  "windows",
+ "windows-collections",
+ "windows-future",
 ]
 
 [[package]]
