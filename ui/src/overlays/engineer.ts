@@ -40,9 +40,9 @@ const secs = (v: number) => {
   return `${m} minute${m === 1 ? '' : 's'}${rest ? ` ${rest}` : ''}`;
 };
 
-/** Counts the overlay's builds (it is built again when its settings change): an old build's
- *  background checks stop. */
-let generation = 0;
+/** Each engineer overlay's current build (it is built again when its settings change): an old
+ *  build's background checks stop. */
+const builds = new Map<string, number>();
 
 export const engineer: OverlayDef = {
   kind: 'engineer',
@@ -222,13 +222,14 @@ export const engineer: OverlayDef = {
     const lastSaid = new Map<string, number>();
     let lastText = '';
     // Natural voice (Piper): ready once downloaded; until then (or should it fail) Windows'.
-    const myGen = ++generation;
+    const myGen = (builds.get(ctx.id) ?? 0) + 1;
+    builds.set(ctx.id, myGen);
     const piperId = s.engine !== 'windows' ? String(s.piperVoice ?? 'northern') : '';
     let piperReady = false;
     if (piperId) {
       let said = -1;
       const check = async () => {
-        if (myGen !== generation) return;
+        if (myGen !== builds.get(ctx.id)) return;
         try {
           const st = (await (await fetch('/api/tts/voices')).json()) as { supported: boolean; engine: { state: string }; voices: { id: string; state: string; progress?: number; error?: string }[] };
           const v = st.voices.find((x) => x.id === piperId);

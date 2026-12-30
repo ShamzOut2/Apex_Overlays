@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### New features
+- Stream chat overlay (Twitch): your chat on screen while you drive, from just your channel name (no login, nothing posted). Messages fade after a while (45 s by default) and the overlay hides when chat is quiet; deleted messages and timed-out or banned users vanish as they do on Twitch. Emotes, badges (streamer, mod, VIP, sub), /me messages, name colours made readable on a dark overlay; subs, raids and cheers, first-time chatters, channel-point highlights and your own highlight words stand out. Chat bots and !commands hidden (on by default), plus any names you add. Reconnects by itself
+
 ## 2.3.0
 
 ### New features

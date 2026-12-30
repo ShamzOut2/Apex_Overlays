@@ -14,6 +14,7 @@ import { diveAlert } from './diveAlert';
 import { calls } from './calls';
 import { engineer } from './engineer';
 import { goals } from './goals';
+import { chat } from './chat';
 import { traffic } from './traffic';
 import { preRace } from './preRace';
 import { starts } from './starts';
@@ -46,7 +47,7 @@ import { rival } from './rival';
 import { sectorCompare } from './sectorCompare';
 import { stint } from './stint';
 
-const ALL: OverlayDef[] = [relative, standings, trackmap, inputs, shiftlights, inputGraph, laptimes, cornerTimes, sectorCompare, fuel, pitRejoin, pitStrategy, stint, energy, rival, battle, traffic, goals, engineer, calls, session, flags, startLights, weather, forecast, tyres, tyredata, carsettings, databox, spotter, radar, safety, delta, pit, incidents, garage61, brakeMarkers, speedTrace, diveAlert, preRace, starts, garageCover, monitor];
+const ALL: OverlayDef[] = [relative, standings, trackmap, inputs, shiftlights, inputGraph, laptimes, cornerTimes, sectorCompare, fuel, pitRejoin, pitStrategy, stint, energy, rival, battle, traffic, goals, engineer, calls, session, flags, startLights, weather, forecast, tyres, tyredata, carsettings, databox, chat, spotter, radar, safety, delta, pit, incidents, garage61, brakeMarkers, speedTrace, diveAlert, preRace, starts, garageCover, monitor];
 
 /** Overlays held back for now: Garage 61 comes back once the integration is ready. They are
  *  not offered, listed or opened; their code stays. */
@@ -83,7 +84,7 @@ const CATEGORY_OF: Record<string, string> = {
   trackmap: 'track', session: 'track', flags: 'track', startLights: 'track', weather: 'track', forecast: 'track', safety: 'track', incidents: 'track',
   fuel: 'car', preRace: 'car', energy: 'car', tyres: 'car', tyredata: 'car', carsettings: 'car', pit: 'car', pitRejoin: 'car', pitStrategy: 'car', stint: 'car',
   garage61: 'garage61', brakeMarkers: 'garage61', speedTrace: 'garage61',
-  databox: 'other', garageCover: 'other', monitor: 'other',
+  databox: 'other', chat: 'other', garageCover: 'other', monitor: 'other',
 };
 
 /** An overlay kind's group. */

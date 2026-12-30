@@ -23,6 +23,12 @@ export interface TourStop {
 /** The key changes, newest version first. */
 export const STOPS: TourStop[] = [
   {
+    since: '2.3.1',
+    page: 'overlays',
+    title: 'Stream chat',
+    text: 'New overlay: Stream chat (in Stream & tools). Your Twitch chat on screen while you drive, from just your channel name, no login. Messages fade after a while and it hides when chat is quiet; deleted messages and timeouts vanish as on Twitch, and subs, raids, cheers and first-time chatters stand out.',
+  },
+  {
     since: '2.3.0',
     page: 'history',
     title: 'Race history, goals, traffic and a race engineer',
