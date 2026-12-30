@@ -40,18 +40,53 @@ const secs = (v: number) => {
   return `${m} minute${m === 1 ? '' : 's'}${rest ? ` ${rest}` : ''}`;
 };
 
+/** Counts the overlay's builds (it is built again when its settings change): an old build's
+ *  background checks stop. */
+let generation = 0;
+
 export const engineer: OverlayDef = {
   kind: 'engineer',
   since: '2.2.2',
   cpu: 'low',
   name: 'Race engineer (voice)',
   description:
-    'Your race engineer on the radio, telling you your incidents and who with, and you can ask it questions (a hotkey or wheel button for each, or push to talk and ask out loud: Settings → Hotkeys → Race engineer): traffic, where you would rejoin if you pitted now, drivers worth knowing about (they dived on you before, they go off a lot), the corner your last lap lost most in, fuel saving, tyre calls in the rain, stops, driver changes and undercuts, spoken with Windows’ voices. Names said the way you set. A subtitle shows while it speaks.',
+    'Your race engineer on the radio, telling you your incidents and who with, and you can ask it questions (a hotkey or wheel button for each, or push to talk and ask out loud: Settings → Hotkeys → Race engineer): traffic, where you would rejoin if you pitted now, drivers worth knowing about (they dived on you before, they go off a lot), the corner your last lap lost most in, fuel saving, tyre calls in the rain, stops, driver changes and undercuts, spoken in a natural voice (eight to choose from, offline) or Windows’ own. Names said the way you set. A subtitle shows while it speaks.',
   topics: ['engineer', 'traffic', 'goals', 'session', 'player', 'status', 'ask'],
   rates: { player: 10 },
   size: [460, 70],
   commonDefaults: { hideWhenNotDriving: true },
   settings: [
+    {
+      key: 'engine',
+      label: 'Voice engine',
+      type: 'select',
+      default: 'piper',
+      options: [
+        ['piper', 'Natural voices (Piper, offline)'],
+        ['windows', 'Windows’ voices'],
+      ],
+      group: 'Voice',
+      help: 'Natural voices run on your PC, no internet needed once downloaded: the first time a voice is used the app downloads it (about 60 MB, Cori 114 MB) and the voice engine (22 MB). Until then, and should it ever fail, Windows’ voice speaks',
+    },
+    {
+      key: 'piperVoice',
+      label: 'Voice',
+      type: 'select',
+      default: 'northern',
+      options: [
+        ['northern', 'Northern English (British, male)'],
+        ['cori', 'Cori (British, female)'],
+        ['jenny', 'Jenny (British and Irish, female)'],
+        ['southern', 'Southern English (British, female)'],
+        ['norman', 'Norman (American, male)'],
+        ['bryce', 'Bryce (American, male)'],
+        ['john', 'John (American, male)'],
+        ['kristin', 'Kristin (American, female)'],
+      ],
+      group: 'Voice',
+      when: (v) => v.engine !== 'windows',
+      help: 'Voices: Northern and Southern English from OpenSLR 83 (Google, CC BY-SA 4.0); Jenny (Dioco); Cori, Kristin, Norman, Bryce and John by Bryce Beattie from LibriVox recordings (public domain). Voice engine: Piper by Michael Hansen (MIT), with eSpeak NG (GPL v3)',
+    },
     {
       key: 'voiceKind',
       label: 'Voice',
@@ -63,9 +98,10 @@ export const engineer: OverlayDef = {
         ['male', 'Male'],
       ],
       group: 'Voice',
-      help: 'A female or male voice from those installed in Windows (Zira, Hazel, Sonia, Aria… or David, George, Ryan, Guy…). Windows Settings → Time & language → Speech adds more, including natural-sounding ones',
+      when: (v) => v.engine === 'windows',
+      help: 'A female or male voice from those installed in Windows (Zira, Hazel, Sonia, Aria… or David, George, Ryan, Guy…). Windows Settings → Time & language → Speech adds more',
     },
-    { key: 'voice', label: 'A particular voice (part of its name)', type: 'text', default: '', placeholder: 'e.g. Sonia, Hazel, Ryan', group: 'Voice', help: 'Picks that voice whatever is chosen above. Empty: by the choice above' },
+    { key: 'voice', label: 'A particular voice (part of its name)', type: 'text', default: '', placeholder: 'e.g. Sonia, Hazel, Ryan', group: 'Voice', when: (v) => v.engine === 'windows', help: 'Picks that voice whatever is chosen above. Empty: by the choice above' },
     { key: 'rate', label: 'Speed', type: 'number', default: 1.1, min: 0.6, max: 1.8, step: 0.05, group: 'Voice' },
     { key: 'volume', label: 'Volume', type: 'number', default: 90, min: 10, max: 100, step: 5, unit: '%', group: 'Voice' },
     {
@@ -185,21 +221,54 @@ export const engineer: OverlayDef = {
     let hideTimer = 0;
     const lastSaid = new Map<string, number>();
     let lastText = '';
+    // Natural voice (Piper): ready once downloaded; until then (or should it fail) Windows'.
+    const myGen = ++generation;
+    const piperId = s.engine !== 'windows' ? String(s.piperVoice ?? 'northern') : '';
+    let piperReady = false;
+    if (piperId) {
+      let said = -1;
+      const check = async () => {
+        if (myGen !== generation) return;
+        try {
+          const st = (await (await fetch('/api/tts/voices')).json()) as { supported: boolean; engine: { state: string }; voices: { id: string; state: string; progress?: number; error?: string }[] };
+          const v = st.voices.find((x) => x.id === piperId);
+          if (!st.supported || !v) return ctx.log?.('race engineer: natural voices are not available here; using Windows’ voice');
+          if (v.state === 'ready' && st.engine.state === 'ready') {
+            piperReady = true;
+            // Load the voice now, so the first callout is as quick as the rest.
+            void fetch(`/api/tts/speak?voice=${piperId}&text=${encodeURIComponent('Ready.')}`).catch(() => undefined);
+            return ctx.log?.(`race engineer: natural voice ${piperId} ready`);
+          }
+          if (v.state === 'failed') return ctx.log?.(`race engineer: could not download voice ${piperId} (${v.error ?? 'unknown'}); using Windows’ voice`);
+          if (v.state === 'missing') await fetch(`/api/tts/download/${piperId}`, { method: 'POST' });
+          const pct = Math.round((v.progress ?? 0) * 100);
+          if (pct >= said + 25) {
+            said = pct;
+            ctx.log?.(`race engineer: downloading voice ${piperId}, ${pct}%`);
+          }
+        } catch {
+          /* the app is starting or closing: try again */
+        }
+        window.setTimeout(check, 2000);
+      };
+      void check();
+    }
+    let audio: HTMLAudioElement | null = null;
+
     const next = () => {
       if (speaking || braking || !queue.length) return;
       queue.sort((a, b) => b.prio - a.prio);
       const m = queue.shift()!;
       if (m.prio < 5) lastText = m.text;
-      const u = new SpeechSynthesisUtterance(m.text);
-      if (voice) u.voice = voice;
-      u.rate = Number(s.rate) || 1.1;
-      u.volume = (Number(s.volume) || 90) / 100;
+      const rate = Number(s.rate) || 1.1;
+      const volume = (Number(s.volume) || 90) / 100;
       speaking = true;
       if (s.subtitle !== false) {
         text(line, m.text);
         toggle(root, 'auto-hidden', false);
       }
       let finished = false;
+      let guard = 0;
       const done = () => {
         if (finished) return;
         finished = true;
@@ -209,12 +278,59 @@ export const engineer: OverlayDef = {
         hideTimer = window.setTimeout(() => toggle(root, 'auto-hidden', true), 2500);
         next();
       };
-      u.onend = done;
-      u.onerror = done;
       // Should the end never be reported (no audio device, the voice going away), the radio is
       // not left silent: done after about as long as the message takes to say.
-      const guard = window.setTimeout(done, 3000 + m.text.length * 90 / (Number(s.rate) || 1.1));
-      speechSynthesis.speak(u);
+      const arm = () => {
+        clearTimeout(guard);
+        guard = window.setTimeout(done, 3000 + (m.text.length * 90) / rate);
+      };
+      // Windows' voice, once: should the natural voice come late, it is not played as well.
+      let fellBack = false;
+      const windows = () => {
+        if (finished || fellBack) return;
+        fellBack = true;
+        const u = new SpeechSynthesisUtterance(m.text);
+        if (voice) u.voice = voice;
+        u.rate = rate;
+        u.volume = volume;
+        u.onend = done;
+        u.onerror = done;
+        arm();
+        speechSynthesis.speak(u);
+      };
+      if (!piperId || !piperReady) return windows();
+      // The natural voice: the app makes the audio; speed by playing it faster (same pitch).
+      guard = window.setTimeout(windows, 4000);
+      fetch(`/api/tts/speak?voice=${piperId}&text=${encodeURIComponent(m.text)}`)
+        .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`voice ${r.status}`))))
+        .then((b) => {
+          if (finished || fellBack) return;
+          clearTimeout(guard);
+          const url = URL.createObjectURL(b);
+          const a = new Audio(url);
+          audio = a;
+          a.volume = volume;
+          a.preservesPitch = true;
+          a.playbackRate = rate;
+          const end = () => {
+            URL.revokeObjectURL(url);
+            if (audio === a) audio = null;
+            done();
+          };
+          a.onended = end;
+          a.onerror = end;
+          arm();
+          a.play().catch(() => {
+            URL.revokeObjectURL(url);
+            clearTimeout(guard);
+            windows();
+          });
+        })
+        .catch((e: unknown) => {
+          ctx.log?.(`race engineer: natural voice failed (${String(e)}); this one in Windows’ voice`);
+          clearTimeout(guard);
+          windows();
+        });
     };
     /** Says something unless the same kind was said in the last `gap` seconds. */
     const radio = (kind: string, msg: string, prio = 1, gap = 30) => {

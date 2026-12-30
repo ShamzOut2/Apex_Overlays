@@ -32,6 +32,7 @@ pub mod simhubdash;
 pub mod source;
 pub mod svgmap;
 pub mod topics;
+pub mod tts;
 pub mod trackdata;
 pub mod vr;
 

@@ -7,8 +7,9 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### New features
+- Race engineer natural voices: eight voices that sound like people, not Windows' robot (Northern English, Cori, Jenny, Southern English, Norman, Bryce, John, Kristin; British and American, male and female). They run on your PC with no internet once downloaded: the first time a voice is used the app downloads it (about 60 MB, Cori 114 MB) and the voice engine (22 MB), each checked before use. Windows' voices speak until then, or should it ever fail, and stay as a choice
 - Race engineer: a briefing before the race starts (gridding, warm-up, parade laps): the track and race length, your grid slot and the field, the weather, and the strategy (fuel a lap, laps a tank, how many stops and around which laps, what to add), where to be careful on lap one, and the incident limit. Also on a button or by voice: "briefing", "what's the plan"
-- Race engineer voice: female, male or Windows' default (a particular voice can still be named), English voices first
+- Race engineer with Windows' voices: female, male or Windows' default (a particular voice can still be named), English voices first
 - Ask the race engineer: a hotkey or wheel button for each question (Settings → Hotkeys → Race engineer): position, gaps, who is ahead or behind (with anything remembered about them), fuel, laps or time left, last and best lap, when to pit, where you would rejoin, weather, incidents, traffic, undercut, where you are losing time, goals, and say that again. Or push to talk and ask out loud ("how's the fuel", "gap ahead", "where would I rejoin"): Windows' own speech recognition in the desktop app, offline, listening only for these questions
 - The race engineer tells you your incidents as they come and who with: "4x. Contact with Moreau at turn 5. You're on 6, limit 17", loss of control, off track, and a warning near the limit
 - Race engineer language: clean, a bit salty, or swearing like a pit wall (strong language only if you choose it), for incidents, contact, lost time and the rain
