@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 2.2.1
 
 ### New features
 - Layouts for your car: each saved layout can be for car classes (GT3, GT4, TCR, GTP / Hypercar, LMP2, LMP3, GTE, Porsche Cup, MX-5, formula, stock cars; as many as you like), a game's own class name, or particular cars, under Layouts → 🏎. Getting into one of those cars switches to that layout, together with its session types if you tick them. When more than one fits, the most particular wins: that very car, then its class, each with the session type ahead of without. Shared layout files carry the cars and classes too
