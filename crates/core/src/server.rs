@@ -35,6 +35,11 @@ pub struct AppState {
     pub licence: Arc<crate::licence::Licence>,
 }
 
+/// A race plan laid out (the Stint planner page, as it is edited: nothing saved).
+async fn stintplan_build(axum::Json(p): axum::Json<crate::engine::stintplan::RacePlan>) -> axum::Json<crate::engine::stintplan::Built> {
+    axum::Json(p.build())
+}
+
 /// The race engineer's natural voices: each one, downloaded or not.
 async fn tts_voices(s: State<AppState>) -> axum::Json<serde_json::Value> {
     axum::Json(crate::tts::piper(&s.data_dir).status())
@@ -178,6 +183,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/lmu-track-maps", get(lmu_track_maps))
         // Race history: every session driven (see engine::debrief).
         .route("/api/history", get(history_list))
+        .route("/api/stintplan/build", axum::routing::post(stintplan_build))
         .route("/api/tts/voices", get(tts_voices))
         .route("/api/tts/download/{id}", axum::routing::post(tts_download))
         .route("/api/tts/speak", get(tts_speak))

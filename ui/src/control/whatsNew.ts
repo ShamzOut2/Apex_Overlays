@@ -23,6 +23,12 @@ export interface TourStop {
 /** The key changes, newest version first. */
 export const STOPS: TourStop[] = [
   {
+    since: '2.3.2',
+    page: 'planner',
+    title: 'Plan your race',
+    text: 'New: the Stint planner. Plan a race before it starts (drivers, stint lengths, fuel and tyres at each stop) and the app lays it out. In the race the Stint planner overlay works the plan out again from your real laps and fuel, the race engineer calls the stops from it, and the “Next stop as planned” pit button sets them up in iRacing.',
+  },
+  {
     since: '2.3.1',
     page: 'overlays',
     title: 'Stream chat',

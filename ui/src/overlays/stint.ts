@@ -4,7 +4,7 @@
 import { h, show, style, text, toggle } from '../lib/dom';
 import * as f from '../lib/format';
 import type { OverlayDef } from '../lib/overlay';
-import type { Status, StintData } from '../lib/types';
+import type { Status, StintData, StintPlanLive } from '../lib/types';
 
 /** Shown while placing the overlay. */
 const SAMPLE: StintData = {
@@ -14,6 +14,14 @@ const SAMPLE: StintData = {
     { userId: 2, name: 'Lena Hartmann', secs: 3960, laps: 43 },
   ],
   currentDriver: 1, lapsLeft: 61.4, timeLeft: 5640, lapsPerTank: 31.2, stops: 2, stopLoss: 58.3,
+};
+
+const SAMPLE_PLAN: StintPlanLive = {
+  active: true, id: 'sample', name: 'Spa 6 Hours', live: true, here: null,
+  plan: {
+    built: { ok: true, totalLaps: 120, raceSecs: 21600, maxLaps: 31, stints: [], drivers: [], pitSecs: 0, fuelTotal: 0, warnings: [] },
+    stint: 2, stintsTotal: 6, stintsPlanned: 6, boxLap: 79, boxIn: 4, boxFuel: 84.5, boxTyres: true, nextDriver: 'Lena Hartmann', plannedBoxLap: 80, saveForFewer: null,
+  },
 };
 
 const hm = (secs: number) => {
@@ -27,8 +35,8 @@ export const stint: OverlayDef = {
   cpu: 'low',
   name: 'Stint planner',
   description:
-    'Your stint: time, laps and average, with a countdown to your longest stint. In team races, who has driven the car and their share. And the stints and stops left to the finish.',
-  topics: ['stint', 'status'],
+    'Your stint: time, laps and average, with a countdown to your longest stint. In team races, who has driven the car and their share. And the stints and stops left to the finish. With a race plan (Settings → Stint planner), the plan worked out again as the race goes: when to box, who takes over, the fuel and tyres, and how it compares with the plan.',
+  topics: ['stint', 'status', 'stintplan'],
   size: [320, 210],
   commonDefaults: { autoHeight: true },
   settings: [
@@ -37,6 +45,7 @@ export const stint: OverlayDef = {
     { key: 'showDrivers', label: 'Drivers and their share', type: 'select', default: 'team', options: [['team', 'In team races'], ['always', 'Always'], ['never', 'Never']], group: 'Drivers' },
     { key: 'minShare', when: (v) => v.showDrivers !== 'never', label: 'Each driver at least', type: 'number', default: 0, min: 0, max: 100, unit: '%', group: 'Drivers', help: 'Fair share: drivers under it are marked (0: none)' },
     { key: 'showRace', label: 'Stints and stops left', type: 'bool', default: true, group: 'Race', help: 'From the fuel calculator (laps on a full tank) and the pit rejoin (what a stop costs)' },
+    { key: 'showPlan', label: 'Your race plan', type: 'bool', default: true, group: 'Race', help: 'With a plan made under Settings → Stint planner: the next stop as the race now stands (lap, driver, fuel, tyres) and how it compares with the plan' },
   ],
   create(root, ctx) {
     const s = ctx.settings;
@@ -56,13 +65,54 @@ export const stint: OverlayDef = {
     const drivers = h('div', 'st-drivers');
     const race = h('div', 'st-race');
     const empty = h('div', 'dim', 'Not in the car');
-    root.append(head, main, left, drivers, race, empty);
+    const planBox = h('div', 'st-plan');
+    const planHead = h('div', 'st-plan-head');
+    const planLine = h('div', 'st-plan-line');
+    const planNote = h('div', 'st-plan-note');
+    planBox.append(planHead, planLine, planNote);
+    root.append(head, main, left, drivers, race, planBox, empty);
+    let plan: StintPlanLive | null = null;
 
     let editing = false;
     let live: StintData | null = null;
     const preview = new URLSearchParams(location.search).has('preview');
 
+    const drawPlan = () => {
+      const p = (editing || preview) && !plan?.active ? SAMPLE_PLAN : plan;
+      const on = s.showPlan !== false && !!p?.active && !!p.plan.built.ok;
+      show(planBox, on);
+      if (!on || !p) return;
+      const imp = ctx.units === 'imperial';
+      const vol = (l: number) => (imp ? `${(l / 3.785).toFixed(1)} gal` : `${Math.round(l)} L`);
+      const lp = p.plan;
+      text(planHead, `PLAN · ${p.name || 'race plan'}${p.live ? ` · stint ${lp.stint + 1} of ${lp.stintsTotal}` : ` · ${lp.stintsTotal} stints`}`);
+      toggle(planBox, 'more', p.live && lp.stintsTotal > lp.stintsPlanned);
+      if (!p.live) {
+        // Before the race: the plan as made.
+        const first = lp.built.stints[0];
+        const second = lp.built.stints[1];
+        text(planLine, first ? `${first.driverName} starts on ${vol(first.fuel)}${second ? ` · first stop lap ${second.startLap}` : ' · no stops'}` : '');
+        text(planNote, lp.built.warnings[0] ?? '');
+        toggle(planNote, 'warn', !!lp.built.warnings.length);
+        return;
+      }
+      if (lp.boxLap == null) {
+        text(planLine, 'To the flag on this tank');
+      } else {
+        const when = lp.boxIn === 0 ? 'Box this lap' : `Box lap ${lp.boxLap} (in ${lp.boxIn})`;
+        const diff = lp.plannedBoxLap != null && lp.plannedBoxLap !== lp.boxLap ? ` · plan ${lp.plannedBoxLap}` : '';
+        const who = lp.nextDriver ? ` · ${lp.nextDriver}` : '';
+        text(planLine, `${when}${diff}${who} · +${vol(lp.boxFuel ?? 0)}${lp.boxTyres ? ' · tyres' : ''}`);
+      }
+      toggle(planLine, 'now', lp.boxIn != null && lp.boxIn <= 1);
+      const note = lp.built.warnings[0] ?? (lp.saveForFewer === 0 ? 'One stop fewer is possible now' : lp.saveForFewer != null ? `One stop fewer: save ${imp ? `${(lp.saveForFewer / 3.785).toFixed(3)} gal` : `${lp.saveForFewer.toFixed(2)} L`} a lap` : '');
+      text(planNote, note);
+      toggle(planNote, 'warn', !!lp.built.warnings.length);
+      toggle(planNote, 'good', !lp.built.warnings.length && lp.saveForFewer != null);
+    };
+
     const draw = () => {
+      drawPlan();
       const d = (editing || preview) && !live?.available ? SAMPLE : live;
       const ok = !!d?.available;
       show(empty, !ok);
@@ -121,6 +171,11 @@ export const stint: OverlayDef = {
         if (topic === 'status') {
           editing = !!(data as Status).editMode;
           draw();
+          return;
+        }
+        if (topic === 'stintplan') {
+          plan = data as StintPlanLive;
+          drawPlan();
           return;
         }
         if (topic !== 'stint') return;

@@ -19,6 +19,7 @@ pub mod radar;
 pub mod ratings;
 pub mod sectors;
 pub mod shiftpoints;
+pub mod stintplan;
 pub mod trackmap;
 pub mod tyres;
 pub mod weather;
@@ -92,6 +93,8 @@ pub struct CarHist {
     pub lap_offset_read: bool,
     pub was_on_pit: bool,
     pub pit_stops: i32,
+    /// Stops it stood in its box at (not drive-throughs): the stint planner's count.
+    pub service_stops: i32,
     pub last_pit_lap: i32,
     pub stint_start_lap: i32,
     pub start_class_pos: i32,
@@ -1800,6 +1803,9 @@ impl Engine {
             if !on_pit {
                 let stop = h.end_pit_stop(lap_m);
                 if let Some(p) = stop {
+                    if p.service >= 3.0 {
+                        h.service_stops += 1;
+                    }
                     let number = self.statics[i].as_ref().map_or("?", |s| s.number.as_str());
                     log::info!("pit: car #{number} stood {:.1} s in its box ({:.1} s serving a penalty)", p.service + p.penalty, p.penalty);
                 }

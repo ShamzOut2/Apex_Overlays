@@ -58,11 +58,13 @@ pub enum Topic {
     /// The race engineer's figures: undercut, rejoin traffic, opponents, coaching, fuel saving,
     /// weather, stints, incident hot spots.
     Engineer,
+    /// Your race plan (Stint planner) worked out again from the race as it is.
+    StintPlan,
 }
 
 impl Topic {
     // Drivers first: when they change, they reach the clients before the rows that use them.
-    pub const ALL: [Topic; 32] = [
+    pub const ALL: [Topic; 33] = [
         Topic::Drivers,
         Topic::Session,
         Topic::Player,
@@ -95,6 +97,7 @@ impl Topic {
         Topic::Traffic,
         Topic::Goals,
         Topic::Engineer,
+        Topic::StintPlan,
     ];
 
     pub fn name(self) -> &'static str {
@@ -126,6 +129,7 @@ impl Topic {
             Topic::PitPlan => "pitplan",
             Topic::Rival => "rival",
             Topic::Stint => "stint",
+            Topic::StintPlan => "stintplan",
             Topic::Bookmarks => "bookmarks",
             Topic::Prep => "prep",
             Topic::Traffic => "traffic",
@@ -168,7 +172,7 @@ impl Topic {
             | Topic::Traffic
             | Topic::Goals
             | Topic::Engineer => 15,
-            Topic::Stint => 30,
+            Topic::Stint | Topic::StintPlan => 30,
             Topic::Forecast => 60,
             // Only re-sent when they change (see `publish`).
             Topic::TrackMap | Topic::Car | Topic::Delta | Topic::Drivers | Topic::CornerTimes | Topic::Bookmarks => 1,
@@ -197,7 +201,7 @@ impl Topic {
             | Topic::Traffic
             | Topic::Goals
             | Topic::Engineer => 60,
-            Topic::Stint | Topic::Forecast => 120,
+            Topic::Stint | Topic::StintPlan | Topic::Forecast => 120,
             t => t.every(),
         }
     }
@@ -222,7 +226,7 @@ impl Topic {
             | Topic::Traffic
             | Topic::Goals
             | Topic::Engineer => 6,
-            Topic::Stint => 15,
+            Topic::Stint | Topic::StintPlan => 15,
             Topic::Forecast => 30,
             t => t.every(),
         }
@@ -282,6 +286,7 @@ impl Topic {
             Topic::PitPlan => serde_json::to_string(&pit_plan(e)),
             Topic::Rival => serde_json::to_string(&rival(e)),
             Topic::Stint => serde_json::to_string(&stint(e)),
+            Topic::StintPlan => serde_json::to_string(&stint_plan(e)),
             Topic::Bookmarks => serde_json::to_string(&BookmarksOut { list: &e.bookmarks.list }),
         };
         r.unwrap_or_else(|_| "null".into())
@@ -4100,6 +4105,10 @@ pub fn pit_state(e: &Engine) -> crate::engine::pitcontrol::PitState {
         per_lap: f.per_lap_avg,
         imperial: units(e) == "imperial",
         auto_fuel: t.auto_fuel,
+        plan_stop: {
+            let sp = stint_plan(e);
+            sp.plan.box_fuel.filter(|_| sp.active && sp.live).map(|f| (f, sp.plan.box_tyres))
+        },
     }
 }
 
@@ -4258,6 +4267,140 @@ pub fn stint(e: &Engine) -> StintOut {
         stops: f.stops,
         stop_loss: Some(pit_rejoin(e)).filter(|r| r.ready).map(|r| r.loss),
     }
+}
+
+/// Your race plan as the race now stands (see `engine::stintplan`).
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct StintPlanOut {
+    /// A plan is in use: the one chosen, else the one for this car and track.
+    pub active: bool,
+    pub id: String,
+    pub name: String,
+    /// Worked out from the race (a race under way); else the plan as made.
+    pub live: bool,
+    pub plan: crate::engine::stintplan::LivePlan,
+    /// This car and track's figures, to fill in a plan (the planner's "From this session").
+    pub here: Option<PlanFigures>,
+}
+
+/// What a plan can take from the session you are in: the car, track and race, your lap time
+/// and fuel use, the tank, the pit lane, and this car's stops as measured.
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanFigures {
+    pub car: String,
+    pub track_id: i64,
+    pub track: String,
+    /// The race session's length: minutes or laps (whichever it has).
+    pub race_minutes: Option<f32>,
+    pub race_laps: Option<u32>,
+    pub lap_time: Option<f32>,
+    pub fuel_per_lap: Option<f32>,
+    pub tank: Option<f32>,
+    pub reserve_laps: f32,
+    pub lane_loss: f32,
+    /// Pit lane passes it was measured from (0: the set figure).
+    pub lane_measured: usize,
+    /// This car's stops, as measured: litres a second, seconds for four tyres, tyres while
+    /// fuelling, the stop itself, and stops measured (0: none).
+    pub fuel_rate: Option<f32>,
+    pub tyre_secs: Option<f32>,
+    pub tyres_parallel: Option<bool>,
+    pub stop_base: Option<f32>,
+    pub stops_measured: u32,
+    /// Drivers seen in the car this session.
+    pub drivers: Vec<String>,
+}
+
+fn plan_figures(e: &Engine) -> Option<PlanFigures> {
+    let me = usize::try_from(e.tel.player_idx).ok().filter(|_| e.connected)?;
+    let st = e.static_of(me)?;
+    let d = e.info.driver(me);
+    let f = fuel_out(e);
+    let race = e.info.sessions.iter().rev().find(|s| s.is_race());
+    let (lane, lane_measured) = e.pit.lane_loss().unwrap_or((e.cfg.pit_rejoin.lane_seconds, 0));
+    let model = e.pit_service.model(st.car_id).map(|(m, _)| m);
+    let mut drivers: Vec<String> = e.stints.drivers.iter().map(|d| d.name.clone()).collect();
+    if !st.name.is_empty() && !drivers.contains(&st.name) {
+        drivers.push(st.name.clone());
+    }
+    Some(PlanFigures {
+        car: d.map(|d| d.car_name.clone()).unwrap_or_default(),
+        track_id: e.info.track_id,
+        track: format!("{} {}", e.info.track_display_name, e.info.track_config).trim().to_string(),
+        race_minutes: race.and_then(|r| r.time).filter(|t| *t > 0.0 && *t < 1e6).map(|t| round((t / 60.0) as f32, 0)),
+        race_laps: race.and_then(|r| r.laps).filter(|l| *l > 0 && *l < 10_000).map(|l| l as u32),
+        lap_time: f.lap_time.map(|v| round(v, 3)),
+        fuel_per_lap: f.per_lap_avg.map(|v| round(v, 3)),
+        tank: Some(round(f.capacity, 1)).filter(|c| *c > 0.0),
+        reserve_laps: f.margin_laps,
+        lane_loss: round(lane, 1),
+        lane_measured,
+        fuel_rate: model.as_ref().and_then(|m| m.rate).map(|v| round(v, 2)),
+        tyre_secs: model.as_ref().and_then(|m| m.tyre_secs(4)).map(|v| round(v, 1)),
+        tyres_parallel: model.as_ref().and_then(|m| m.parallel),
+        stop_base: model.as_ref().map(|m| round(m.base, 1)).filter(|_| model.as_ref().is_some_and(|m| m.stops > 0)),
+        stops_measured: model.as_ref().map_or(0, |m| m.stops),
+        drivers,
+    })
+}
+
+/// The plan in use: the one chosen in the planner, else one made for this car and track (the
+/// closest match: car and track, then track, then car), else none.
+pub fn active_plan(e: &Engine) -> Option<&crate::engine::stintplan::RacePlan> {
+    let plans = &e.cfg.stint_plans;
+    if !e.cfg.active_stint_plan.is_empty() {
+        return plans.iter().find(|p| p.id == e.cfg.active_stint_plan);
+    }
+    let me = usize::try_from(e.tel.player_idx).ok().and_then(|i| e.info.driver(i));
+    let car = me.map(|d| d.car_name.to_lowercase()).unwrap_or_default();
+    let track = e.info.track_id;
+    let car_ok = |p: &crate::engine::stintplan::RacePlan| !p.car.trim().is_empty() && p.car.trim().to_lowercase() == car;
+    let track_ok = |p: &crate::engine::stintplan::RacePlan| p.track_id > 0 && p.track_id == track;
+    plans
+        .iter()
+        .find(|p| car_ok(p) && track_ok(p))
+        .or_else(|| plans.iter().find(|p| track_ok(p) && p.car.trim().is_empty()))
+        .or_else(|| plans.iter().find(|p| car_ok(p) && p.track_id == 0))
+}
+
+pub fn stint_plan(e: &Engine) -> StintPlanOut {
+    let here = plan_figures(e);
+    let Some(p) = active_plan(e) else { return StintPlanOut { here, ..Default::default() } };
+    let mut out = StintPlanOut { active: true, id: p.id.clone(), name: p.name.clone(), here, ..Default::default() };
+    let me = usize::try_from(e.tel.player_idx).ok().filter(|&i| e.connected && i < e.tel.cars.len());
+    let racing = e.is_race() && e.tel.session_state >= 4;
+    match me.filter(|_| racing) {
+        Some(me) => {
+            let f = fuel_out(e);
+            let mc = &e.tel.cars[me];
+            let driver = e.static_of(me).map(|s| s.name.clone()).unwrap_or_default();
+            let live = crate::engine::stintplan::Live {
+                laps_done: mc.lap_completed.max(0) as u32,
+                stops: e.hist.get(me).map_or(0, |h| h.service_stops.max(0) as u32),
+                fuel: e.tel.fuel_level,
+                lap: f.lap_time.unwrap_or(0.0),
+                fuel_per_lap: f.per_lap_avg.unwrap_or(0.0),
+                laps_left: f.laps_remaining,
+                // Seconds into the race: its clock (a timed race), else the laps at your pace.
+                race_secs: match e.session_def().and_then(|d| d.time) {
+                    Some(t) if (0.0..1e6).contains(&e.tel.session_time_remain) => (t - e.tel.session_time_remain).max(0.0) as f32,
+                    _ => mc.lap_completed.max(0) as f32 * f.lap_time.unwrap_or(p.lap_time),
+                },
+                in_pits: mc.on_pit_road,
+                driver,
+                driven: e.stints.drivers.iter().map(|d| (d.name.clone(), d.secs, d.laps.max(0) as u32)).collect(),
+            };
+            out.live = true;
+            out.plan = p.replan(&live);
+        }
+        None => {
+            let built = p.build();
+            out.plan = crate::engine::stintplan::LivePlan { stints_planned: built.stints.len(), stints_total: built.stints.len(), built, ..Default::default() };
+        }
+    }
+    out
 }
 
 #[derive(Serialize)]
