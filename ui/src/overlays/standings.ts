@@ -96,10 +96,11 @@ export const standings: OverlayDef = {
     root.classList.toggle('mode-overall', overall);
     const modern = root.classList.contains('modern');
     const close = s.closeGap as number;
-    const battles = modern && s.battleLine !== false;
+    const battles = s.battleLine !== false;
     root.classList.toggle('battles', battles);
     // Gold, silver and bronze: in the modern look as set, always in the professional one.
-    const podium = (modern && s.podium !== false) || root.classList.contains('pro');
+    // Gold, silver and bronze (with a glow) for the top three in class, in every look.
+    const podium = s.podium !== false;
     /** Within the "close" gap of the car directly ahead (in the list shown). */
     const closeBehind = (r: StandRow, ahead: StandRow | null | undefined) => {
       const pos = overall ? r.position : r.classPosition;
@@ -159,7 +160,10 @@ export const standings: OverlayDef = {
       // row's end, see .mk-outside).
       { id: 'markers', label: '', width: outside ? '0px' : 'auto', render: (c, r) => markersCell(c, r) },
     ];
-    const order = [...enabledColumns(s.columns), ...(s.markersAt === 'end' || s.markersAt === 'row' ? ['markers'] : [])];
+    // Battle brackets: an empty column at the end of the rows holds the bracket and the gap on it,
+    // so every look and the fitted width make room for it.
+    cols.push({ id: 'battle', label: '', width: '2.3em', render: () => {} });
+    const order = [...enabledColumns(s.columns), ...(s.markersAt === 'end' || s.markersAt === 'row' ? ['markers'] : []), ...(s.battleLine !== false ? ['battle'] : [])];
     let sections: Section[] = [];
     const vertical = s.classHeaderStyle === 'vertical' && s.mode !== 'overall' && s.showClassHeader !== false;
     const fit = columnFitter();
@@ -338,7 +342,7 @@ export const standings: OverlayDef = {
           const rows = pick(c.rows, mine ? (s.maxRows as number) : (s.otherClassRows as number));
           show(sec.el, rows.length > 0);
           // Modern look: cars within the close gap of the car ahead, joined by a battle line.
-          const near = modern ? rows.map((r, j) => !!r && closeBehind(r, rows[j - 1])) : [];
+          const near = rows.map((r, j) => !!r && closeBehind(r, rows[j - 1]));
           sec.table.render(
             rows,
             (r) => {
@@ -348,7 +352,7 @@ export const standings: OverlayDef = {
                 player: r.isFocus,
                 pit: (s.dimPitCars as boolean) && r.onPitRoad,
                 out: (s.dimDisconnected as boolean) && !r.inWorld,
-                close: modern && near[j],
+                close: near[j],
                 'bt-up': battles && near[j],
                 'bt-down': battles && !!near[j + 1],
                 p1: podium && pos === 1,
