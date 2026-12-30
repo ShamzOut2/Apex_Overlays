@@ -227,9 +227,60 @@ async function detail(el: HTMLElement, id: string, back: () => void) {
     body.append(tr);
   });
   table.append(body);
+  // Where it goes wrong at this track: off-tracks by anyone and your incidents, round the lap.
+  const risk = (await fetch(`/api/risk/${r.trackId}`).then((x) => (x.ok ? x.json() : null)).catch(() => null)) as { offtracks: number[]; mine: number[] } | null;
+  if (risk && (risk.offtracks.some((v) => v) || risk.mine.some((v) => v))) {
+    const heat = risk.offtracks.map((v, i) => v + 3 * (risk.mine[i] ?? 0));
+    const max = Math.max(...heat, 1);
+    const strip = h('div', 'risk-strip');
+    heat.forEach((v, i) => {
+      const cell = h('span', 'risk-cell');
+      cell.style.setProperty('--h', String(v / max));
+      cell.title = `${i}% of the lap: ${risk.offtracks[i] ?? 0} off-tracks, ${risk.mine[i] ?? 0} of your incidents`;
+      strip.append(cell);
+    });
+    const rc = card('Where it goes wrong here');
+    rc.append(h('p', 'dim small', 'Round the lap from the start line: off-tracks by everyone you have raced with here, and your incidents (counted three times). Brighter: more often.'), strip, h('div', 'risk-axis dim small', 'Start / finish → round the lap → start / finish'));
+    el.append(top, head, charts, rc);
+  } else el.append(top, head, charts);
   const lapsCard = card('Laps');
   lapsCard.append(table);
-  el.append(top, head, charts, lapsCard);
+  el.append(lapsCard);
+}
+
+/** Progress per car and track over your sessions: your best laps' trend, a realistic best to
+ *  aim for, and the goal most likely to help (consistency first while your laps vary a lot). */
+function drawProgress(c: HTMLElement, all: HistorySummary[]) {
+  c.replaceChildren(c.firstElementChild!);
+  const by = new Map<string, HistorySummary[]>();
+  for (const s of all) if (s.best) by.set(`${s.car} · ${s.track}`, [...(by.get(`${s.car} · ${s.track}`) ?? []), s]);
+  const rows = [...by.entries()].filter(([, l]) => l.length >= 2).sort((a, b) => b[1][0].date - a[1][0].date).slice(0, 8);
+  if (!rows.length) {
+    c.append(h('p', 'dim small', 'Once you have driven a car at a track in two or more sessions, how your laps are coming on shows here.'));
+    return;
+  }
+  const list = h('div', 'prog-list');
+  for (const [name, l] of rows) {
+    const bests = l.map((s) => s.best!).reverse(); // oldest first
+    const allBest = Math.min(...bests);
+    const recent = bests.slice(-3);
+    // A realistic best: the middle of your last three sessions' bests, less the gain your
+    // last sessions have been making (at most half a percent).
+    const mid = [...recent].sort((a, b) => a - b)[Math.floor(recent.length / 2)];
+    const gain = bests.length >= 3 ? Math.max(0, Math.min((bests[0] - bests.at(-1)!) / (bests.length - 1), mid * 0.005)) : 0;
+    const target = Math.min(mid - gain, allBest + 0.3);
+    const trend = bests.length >= 2 ? bests.at(-2)! - bests.at(-1)! : 0;
+    const row = h('div', 'prog-row');
+    row.append(
+      h('span', 'prog-name', name),
+      h('span', 'dim', `${l.length} sessions`),
+      h('span', '', `best ${f.lapTime(allBest)}`),
+      h('span', trend > 0 ? 'good' : trend < 0 ? 'bad' : 'dim', trend ? `${trend > 0 ? '▲' : '▼'} ${Math.abs(trend).toFixed(2)}s last time` : ''),
+      h('span', 'prog-target', `aim for ${f.lapTime(target)}`),
+    );
+    list.append(row);
+  }
+  c.append(list, h('p', 'dim small', 'Aim for: the middle of your last three sessions’ best laps, less the time you have been finding each session. Set it as a practice goal for that car and track.'));
 }
 
 export const historyPage: Page = {
@@ -251,7 +302,9 @@ export const historyPage: Page = {
     search.value = query;
     const list = h('div', 'hist-list');
     listCard.append(h('p', 'dim', 'Every session you drive is saved here, lap by lap, as you go. Click one for its debrief.'), search, list);
-    el.replaceChildren(goalsCard(rerender), listCard);
+    const progress = card('Your progress');
+    progress.append(h('p', 'dim small', 'Loading…'));
+    el.replaceChildren(goalsCard(rerender), progress, listCard);
     let all: HistorySummary[] = [];
     const draw = () => {
       const q = query.trim().toLowerCase();
@@ -298,6 +351,7 @@ export const historyPage: Page = {
       .then((d: HistorySummary[]) => {
         all = d;
         draw();
+        drawProgress(progress, d);
       })
       .catch(() => text(list, 'The sessions could not be loaded.'));
   },

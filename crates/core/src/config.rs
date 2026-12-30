@@ -97,6 +97,8 @@ pub struct Config {
     pub overlay_windows: String,
     /// Practice goals, per car and track.
     pub goals: Vec<Goal>,
+    /// Seconds a lap on new tyres is quicker than on worn ones, for the undercut (Race engineer).
+    pub tyre_gain: f32,
     /// Animations in the settings window (the lights at connecting, pages settling in...).
     pub ui_animations: bool,
     /// The Apex Overlays start-up screen, when the app starts from closed (not when the window
@@ -243,6 +245,7 @@ impl Default for Config {
             gpu_drawing: false,
             overlay_windows: "single".into(),
             goals: Vec::new(),
+            tyre_gain: 1.5,
             ui_animations: true,
             startup_splash: true,
             lmu_private_qualifying: true,

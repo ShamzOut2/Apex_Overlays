@@ -82,6 +82,7 @@ const ESSENTIALS: Record<string, string[]> = {
   diveAlert: ['sensitivity', 'showDetails', 'beep', 'look'],
   traffic: ['horizon', 'showFaster', 'showSlower', 'rows', 'showName'],
   goals: ['hideMet'],
+  engineer: ['voice', 'names', 'pronounce', 'rate', 'volume'],
   preRace: ['when', 'onlyWarnings', 'showNotes', 'look'],
   starts: ['showReaction', 'show200', 'showRpm', 'showHistory', 'look'],
   pit: ['decel', 'margin', 'showLimit'],

@@ -856,6 +856,30 @@ export interface Traffic {
   cars: TrafficCar[];
 }
 
+/** The race engineer's figures (crates/core/src/topics.rs engineer). */
+export interface EngCar {
+  idx: number;
+  number: string;
+  name: string;
+  className: string;
+  classColor: string;
+  gap: number;
+  notes: string[];
+}
+export interface Engineer {
+  connected: boolean;
+  race: boolean;
+  lap: number;
+  undercut: { kind: 'undercut' | 'cover' | 'overcut'; car: EngCar | null; margin: number }[];
+  rejoin: { loss: number; at: number | null; corner: string; around: EngCar[]; faster: [EngCar, number] | null };
+  opponents: EngCar[];
+  coach: { lapTime: number | null; corner: string; loss: number; vs: string };
+  fuelSave: { savePerLap: number; liftPerLap: number; corners: string[] } | null;
+  weather: { call: '' | 'wets' | 'slicks' | 'wetsSoon' | 'slicksSoon'; laps: number | null; wetness: number; trend: string; onWets: boolean | null };
+  stint: { available: boolean; stops: number | null; lapsPerStint: number | null; nextStopLap: number | null; nextDriver: string; changeDue: boolean };
+  risk: [string, number][];
+}
+
 /** Practice goals for this car and track, and how the session is going. */
 export interface GoalsLive {
   set: boolean;
@@ -1469,6 +1493,7 @@ export interface TopicMap {
   prep: Prep;
   traffic: Traffic;
   goals: GoalsLive;
+  engineer: Engineer;
   pitplan: PitPlan;
   pitrejoin: PitRejoin;
   cornertimes: CornerTimes;

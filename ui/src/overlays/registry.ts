@@ -11,6 +11,8 @@ import { garage61 } from './garage61';
 import { brakeMarkers } from './brakeMarkers';
 import { speedTrace } from './speedTrace';
 import { diveAlert } from './diveAlert';
+import { calls } from './calls';
+import { engineer } from './engineer';
 import { goals } from './goals';
 import { traffic } from './traffic';
 import { preRace } from './preRace';
@@ -44,7 +46,7 @@ import { rival } from './rival';
 import { sectorCompare } from './sectorCompare';
 import { stint } from './stint';
 
-const ALL: OverlayDef[] = [relative, standings, trackmap, inputs, shiftlights, inputGraph, laptimes, cornerTimes, sectorCompare, fuel, pitRejoin, pitStrategy, stint, energy, rival, battle, traffic, goals, session, flags, startLights, weather, forecast, tyres, tyredata, carsettings, databox, spotter, radar, safety, delta, pit, incidents, garage61, brakeMarkers, speedTrace, diveAlert, preRace, starts, garageCover, monitor];
+const ALL: OverlayDef[] = [relative, standings, trackmap, inputs, shiftlights, inputGraph, laptimes, cornerTimes, sectorCompare, fuel, pitRejoin, pitStrategy, stint, energy, rival, battle, traffic, goals, engineer, calls, session, flags, startLights, weather, forecast, tyres, tyredata, carsettings, databox, spotter, radar, safety, delta, pit, incidents, garage61, brakeMarkers, speedTrace, diveAlert, preRace, starts, garageCover, monitor];
 
 /** Overlays held back for now: Garage 61 comes back once the integration is ready. They are
  *  not offered, listed or opened; their code stays. */
@@ -76,7 +78,7 @@ export const CATEGORIES: Category[] = [
 ];
 
 const CATEGORY_OF: Record<string, string> = {
-  relative: 'timing', standings: 'timing', laptimes: 'timing', delta: 'timing', sectorCompare: 'timing', cornerTimes: 'timing', battle: 'timing', rival: 'timing', traffic: 'timing', goals: 'timing',
+  relative: 'timing', standings: 'timing', laptimes: 'timing', delta: 'timing', sectorCompare: 'timing', cornerTimes: 'timing', battle: 'timing', rival: 'timing', traffic: 'timing', goals: 'timing', engineer: 'timing', calls: 'car',
   inputs: 'driving', inputGraph: 'driving', shiftlights: 'driving', radar: 'driving', spotter: 'driving', diveAlert: 'driving', starts: 'driving',
   trackmap: 'track', session: 'track', flags: 'track', startLights: 'track', weather: 'track', forecast: 'track', safety: 'track', incidents: 'track',
   fuel: 'car', preRace: 'car', energy: 'car', tyres: 'car', tyredata: 'car', carsettings: 'car', pit: 'car', pitRejoin: 'car', pitStrategy: 'car', stint: 'car',

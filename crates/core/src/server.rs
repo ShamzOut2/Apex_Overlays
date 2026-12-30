@@ -52,6 +52,14 @@ async fn history_get(s: State<AppState>, Path(id): Path<String>) -> Response {
     }
 }
 
+/// A track's incident map (100 slices of the lap: off-tracks by anyone, your incidents).
+async fn risk_get(s: State<AppState>, Path(track): Path<i64>) -> Response {
+    match std::fs::read_to_string(s.data_dir.join("risk").join(format!("{track}.json"))) {
+        Ok(body) => ([(header::CONTENT_TYPE, "application/json")], body).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 async fn history_delete(s: State<AppState>, Path(id): Path<String>) -> StatusCode {
     if !crate::engine::debrief::valid_id(&id) {
         return StatusCode::BAD_REQUEST;
@@ -129,6 +137,7 @@ pub fn router(state: AppState) -> Router {
         // Race history: every session driven (see engine::debrief).
         .route("/api/history", get(history_list))
         .route("/api/history/{id}", get(history_get).delete(history_delete))
+        .route("/api/risk/{track}", get(risk_get))
         .route("/api/market", get(market_index))
         .route("/api/market/{id}", get(market_layout))
         .route("/api/market/preview/{file}", get(market_preview))

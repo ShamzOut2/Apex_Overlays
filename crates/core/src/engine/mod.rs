@@ -8,6 +8,7 @@ pub mod divebomb;
 pub mod fuel;
 pub mod incidents;
 pub mod lapprofile;
+pub mod memory;
 pub mod laps;
 pub mod pit;
 pub mod pitcontrol;
@@ -495,6 +496,10 @@ pub struct Engine {
     pub prep: raceprep::RacePrep,
     /// Every session driven, written out lap by lap (Race history).
     pub debrief: debrief::Recorder,
+    /// Opponent profiles and incident maps, kept between sessions.
+    pub memory: memory::Memory,
+    /// Your car's fuel flow at full throttle (litres a second, smoothed), for the fuel coach.
+    pub fuel_flow_full: f32,
     my_completed: i32,
     bookmarks_subsession: i64,
     /// The player's pit lane state this tick.
@@ -576,6 +581,8 @@ impl Engine {
             dive: Default::default(),
             prep: raceprep::RacePrep::load(data_dir.as_ref().map(|d| d.join("race-prep.json"))),
             debrief: debrief::Recorder::new(data_dir.as_ref().map(|d| d.join("history"))),
+            memory: memory::Memory::load(data_dir.clone()),
+            fuel_flow_full: 0.0,
             my_completed: -1,
             bookmarks_subsession: 0,
             pit_out: Default::default(),
@@ -808,6 +815,27 @@ impl Engine {
     pub fn goal(&self) -> Option<&crate::config::Goal> {
         let me = usize::try_from(self.tel.player_idx).ok().and_then(|i| self.info.driver(i))?;
         self.cfg.goals.iter().find(|g| g.track_id == self.info.track_id && g.car.eq_ignore_ascii_case(&me.car_name) && g.is_set())
+    }
+
+    /// Opponent profiles and the track's incident map (see `memory`), and the fuel flow at full
+    /// throttle.
+    fn remember(&mut self) {
+        let Some(me) = usize::try_from(self.tel.player_idx).ok().filter(|&i| i < self.tel.cars.len()) else { return };
+        let cars: Vec<memory::CarNow> = (0..self.tel.cars.len())
+            .filter(|&i| i != me && self.tel.cars[i].in_world())
+            .filter_map(|i| {
+                let s = self.static_of(i)?;
+                Some(memory::CarNow { idx: i, user_id: s.user_id, name: s.name.clone(), gap: Some(self.relative_gap(me, i)) })
+            })
+            .collect();
+        let dive = self.dive.alert.as_ref().map(|a| a.idx);
+        self.memory.update(&self.tel, (self.info.subsession_id, self.tel.session_num), self.info.track_id, &cars, me, dive);
+        // iRacing gives the fuel flow in kg an hour; its fuel weighs about 0.75 kg a litre.
+        let t = &self.tel;
+        if t.throttle > 0.97 && t.fuel_use_per_hour > 0.0 && t.is_on_track && !t.on_pit_road {
+            let lps = t.fuel_use_per_hour / 0.75 / 3600.0;
+            self.fuel_flow_full = if self.fuel_flow_full > 0.0 { self.fuel_flow_full * 0.995 + lps * 0.005 } else { lps };
+        }
     }
 
     /// This session's lap for the race debrief (see `debrief`).
@@ -1474,6 +1502,7 @@ impl Engine {
         }
         self.weather.update(&self.tel);
         self.record_debrief();
+        self.remember();
         // The player's own car (its path names it), learning where to change up.
         let car = self.info.driver(self.info.player_car_idx.max(0) as usize).map(|d| d.car_path.clone()).unwrap_or_default();
         self.shift.update(&self.tel, self.source, &car);

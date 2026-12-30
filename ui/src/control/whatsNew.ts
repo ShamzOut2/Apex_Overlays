@@ -25,8 +25,8 @@ export const STOPS: TourStop[] = [
   {
     since: '2.2.2',
     page: 'history',
-    title: 'Race history, goals and traffic',
-    text: 'Every session you drive is saved here with a debrief: position and lap times lap by lap, incidents, fuel, and your actual iRating and SR change once the next session loads. Set practice goals for a car and track here too. New overlays: Practice goals, and Traffic, which tells you where the next faster class car will catch you.',
+    title: 'Race history, goals, traffic and a race engineer',
+    text: 'Every session you drive is saved here with a debrief: position and lap times lap by lap, incidents, fuel, and your actual iRating and SR change once the next session loads. Set practice goals for a car and track here too. New overlays: Practice goals; Traffic, which tells you where the next faster class car will catch you; Strategy calls; and Race engineer, a voice on the radio for traffic, rejoins, drivers worth knowing about, coaching, fuel, tyres and stops.',
   },
   {
     since: '2.2.1',

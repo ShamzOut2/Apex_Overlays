@@ -55,11 +55,14 @@ pub enum Topic {
     Traffic,
     /// Practice goals for this car and track, and how they are going.
     Goals,
+    /// The race engineer's figures: undercut, rejoin traffic, opponents, coaching, fuel saving,
+    /// weather, stints, incident hot spots.
+    Engineer,
 }
 
 impl Topic {
     // Drivers first: when they change, they reach the clients before the rows that use them.
-    pub const ALL: [Topic; 31] = [
+    pub const ALL: [Topic; 32] = [
         Topic::Drivers,
         Topic::Session,
         Topic::Player,
@@ -91,6 +94,7 @@ impl Topic {
         Topic::Prep,
         Topic::Traffic,
         Topic::Goals,
+        Topic::Engineer,
     ];
 
     pub fn name(self) -> &'static str {
@@ -126,6 +130,7 @@ impl Topic {
             Topic::Prep => "prep",
             Topic::Traffic => "traffic",
             Topic::Goals => "goals",
+            Topic::Engineer => "engineer",
         }
     }
 
@@ -161,7 +166,8 @@ impl Topic {
             | Topic::PitRejoin
             | Topic::Rival
             | Topic::Traffic
-            | Topic::Goals => 15,
+            | Topic::Goals
+            | Topic::Engineer => 15,
             Topic::Stint => 30,
             Topic::Forecast => 60,
             // Only re-sent when they change (see `publish`).
@@ -189,7 +195,8 @@ impl Topic {
             | Topic::PitRejoin
             | Topic::Rival
             | Topic::Traffic
-            | Topic::Goals => 60,
+            | Topic::Goals
+            | Topic::Engineer => 60,
             Topic::Stint | Topic::Forecast => 120,
             t => t.every(),
         }
@@ -213,7 +220,8 @@ impl Topic {
             | Topic::PitRejoin
             | Topic::Rival
             | Topic::Traffic
-            | Topic::Goals => 6,
+            | Topic::Goals
+            | Topic::Engineer => 6,
             Topic::Stint => 15,
             Topic::Forecast => 30,
             t => t.every(),
@@ -250,6 +258,7 @@ impl Topic {
             Topic::Prep => serde_json::to_string(&prep(e)),
             Topic::Traffic => serde_json::to_string(&traffic(e)),
             Topic::Goals => serde_json::to_string(&goals(e)),
+            Topic::Engineer => serde_json::to_string(&engineer(e)),
             Topic::Incidents => serde_json::to_string(&incidents_out(e)),
             Topic::Pit => serde_json::to_string(&e.pit_out),
             Topic::Safety => serde_json::to_string(&crate::safety::build(e)),
@@ -2085,6 +2094,300 @@ pub fn traffic(e: &Engine) -> TrafficOut {
     out.sort_by(|a, b| a.meet_in.total_cmp(&b.meet_in));
     out.truncate(8);
     TrafficOut { cars: out }
+}
+
+/// A car the engineer talks about.
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct EngCar {
+    pub idx: usize,
+    pub number: String,
+    pub name: String,
+    pub class_name: String,
+    pub class_color: String,
+    /// Seconds from you (positive: ahead).
+    pub gap: f32,
+    /// Things remembered about the driver (opponent profile).
+    pub notes: Vec<String>,
+}
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Undercut {
+    /// "undercut" (pit before the car ahead and come out in front), "cover" (the car behind
+    /// could do that to you), "overcut" (stay out: they pit and you stay ahead).
+    pub kind: &'static str,
+    pub car: Option<EngCar>,
+    /// Seconds you would come out ahead (positive) or behind.
+    pub margin: f32,
+}
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Rejoin {
+    /// Seconds a stop costs now.
+    pub loss: f32,
+    /// Where you would rejoin (lap fraction) and the corner after it.
+    pub at: Option<f32>,
+    pub corner: String,
+    /// Cars within a few seconds of where you would come out, as you come out (positive: ahead).
+    pub around: Vec<EngCar>,
+    /// A faster class car reaching you on your out-lap: it and when (s after you rejoin).
+    pub faster: Option<(EngCar, f32)>,
+}
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Coach {
+    /// The lap the coaching is about (your last lap's time) and its worst corner against your
+    /// best: name and seconds lost.
+    pub lap_time: Option<f32>,
+    pub corner: String,
+    pub loss: f32,
+    pub vs: &'static str,
+}
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct FuelSave {
+    /// Litres a lap to save to finish with the margin, the lift and coast it takes a lap, and
+    /// the braking zones best for it (longest straights before them).
+    pub save_per_lap: f32,
+    pub lift_per_lap: f32,
+    pub corners: Vec<String>,
+}
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct WeatherCall {
+    /// "wets", "slicks" (box for them), "wetsSoon", "slicksSoon", "" (nothing to do).
+    pub call: &'static str,
+    pub laps: Option<f32>,
+    pub wetness: i32,
+    pub trend: &'static str,
+    pub on_wets: Option<bool>,
+}
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct StintPlan {
+    pub available: bool,
+    /// Stops still to make, laps a stint, the lap of the next stop.
+    pub stops: Option<i32>,
+    pub laps_per_stint: Option<f32>,
+    pub next_stop_lap: Option<i32>,
+    /// Team events: the driver who should take over next (fair share of the time), and
+    /// whether the change is due within two laps.
+    pub next_driver: String,
+    pub change_due: bool,
+}
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineerOut {
+    pub connected: bool,
+    pub race: bool,
+    pub lap: i32,
+    pub undercut: Vec<Undercut>,
+    pub rejoin: Rejoin,
+    /// The cars next to you on track with something worth knowing about their driver.
+    pub opponents: Vec<EngCar>,
+    pub coach: Coach,
+    pub fuel_save: Option<FuelSave>,
+    pub weather: WeatherCall,
+    pub stint: StintPlan,
+    /// Where it goes wrong most at this track: corner and how often.
+    pub risk: Vec<(String, u32)>,
+}
+
+fn eng_car(e: &Engine, idx: usize, gap: f32) -> Option<EngCar> {
+    let s = e.static_of(idx)?;
+    Some(EngCar {
+        idx,
+        number: s.number.clone(),
+        name: s.name.clone(),
+        class_name: s.class.name.clone(),
+        class_color: format!("#{:06x}", s.class.color & 0xFF_FFFF),
+        gap: round(gap, 1),
+        notes: e.memory.profile(s.user_id).map(|p| p.notes()).unwrap_or_default(),
+    })
+}
+
+/// Everything the race engineer works out (see `EngineerOut`).
+pub fn engineer(e: &Engine) -> EngineerOut {
+    let mut out = EngineerOut { connected: e.connected, race: e.is_race(), ..Default::default() };
+    let Some(me) = usize::try_from(e.tel.player_idx).ok().filter(|&i| i < e.tel.cars.len()) else { return out };
+    let Some(my) = e.static_of(me) else { return out };
+    let mc = &e.tel.cars[me];
+    out.lap = mc.lap_completed;
+    let mine = e.ref_lap(me);
+
+    // Undercut / overcut on the cars either side in your class.
+    let r = rival(e);
+    let gain = e.cfg.tyre_gain.max(0.0);
+    if out.race && gain > 0.0 {
+        if let Some(a) = r.ahead.as_ref().filter(|a| a.gap > 0.0 && a.gap < gain * 1.5) {
+            // Pit first: your out-lap on new tyres against their in-lap on old ones.
+            out.undercut.push(Undercut { kind: "undercut", car: eng_car(e, a.idx, a.gap), margin: round(gain - a.gap, 1) });
+        }
+        if let Some(b) = r.behind.as_ref().filter(|b| b.gap < 0.0 && -b.gap < gain * 1.5) {
+            out.undercut.push(Undercut { kind: "cover", car: eng_car(e, b.idx, b.gap), margin: round(-b.gap - gain, 1) });
+            if -b.gap > gain {
+                out.undercut.push(Undercut { kind: "overcut", car: eng_car(e, b.idx, b.gap), margin: round(-b.gap - gain, 1) });
+            }
+        }
+    }
+
+    // Rejoin traffic: where you would come out if you stopped now, and who is there then.
+    let pr = pit_rejoin(e);
+    out.rejoin.loss = round(pr.loss, 1);
+    if let Some(at) = pr.ghost_pct.filter(|_| pr.loss > 0.0 && mine > 0.0) {
+        out.rejoin.at = Some(round(at, 3));
+        out.rejoin.corner = traffic_corner(e, at);
+        let t = pr.loss;
+        let mut around = Vec::new();
+        let mut faster: Option<(EngCar, f32)> = None;
+        for idx in 0..e.tel.cars.len() {
+            let c = &e.tel.cars[idx];
+            if idx == me || !c.in_world() || c.on_pit_road {
+                continue;
+            }
+            let Some(s) = e.static_of(idx) else { continue };
+            let theirs = e.ref_lap(idx);
+            if theirs <= 0.0 {
+                continue;
+            }
+            // Where it will be when you come out, and the time between it and you then.
+            let pct = (c.pct + t / theirs).rem_euclid(1.0);
+            let mut d = pct - at;
+            if d > 0.5 {
+                d -= 1.0;
+            } else if d < -0.5 {
+                d += 1.0;
+            }
+            let gap = d * theirs;
+            if gap.abs() <= 3.0 {
+                if let Some(ec) = eng_car(e, idx, gap) {
+                    around.push(ec);
+                }
+            }
+            // A faster class car just behind: when it reaches you on your out-lap.
+            if s.class.id != my.class.id && gap < 0.0 && theirs < mine {
+                let meet = -gap * mine / (mine - theirs);
+                if meet <= 20.0 && faster.as_ref().is_none_or(|(_, m)| meet < *m) {
+                    if let Some(ec) = eng_car(e, idx, gap) {
+                        faster = Some((ec, round(meet, 1)));
+                    }
+                }
+            }
+        }
+        around.sort_by(|a, b| a.gap.abs().total_cmp(&b.gap.abs()));
+        around.truncate(4);
+        out.rejoin.around = around;
+        out.rejoin.faster = faster;
+    }
+
+    // Opponents next to you with something worth knowing.
+    for idx in 0..e.tel.cars.len() {
+        if idx == me || !e.tel.cars[idx].in_world() {
+            continue;
+        }
+        let gap = e.relative_gap(me, idx);
+        if gap.abs() <= 2.5 {
+            if let Some(c) = eng_car(e, idx, gap).filter(|c| !c.notes.is_empty()) {
+                out.opponents.push(c);
+            }
+        }
+    }
+    out.opponents.sort_by(|a, b| a.gap.abs().total_cmp(&b.gap.abs()));
+
+    // Coaching: the corner your last lap lost most in against your best.
+    let ct = corner_times(e);
+    if let Some(vs) = ct.vs.iter().find(|v| v.source == "allTime").or_else(|| ct.vs.iter().find(|v| v.source == "session")) {
+        if let Some((i, loss)) = vs.deltas.iter().copied().enumerate().max_by(|a, b| a.1.total_cmp(&b.1)) {
+            if loss > 0.05 {
+                let seg = ct.segments.get(i);
+                let corner = seg.map(|g| {
+                    let n = if !g.label.is_empty() { g.label.clone() } else if g.last > 0 { format!("{}-{}", g.number, g.last) } else { g.number.to_string() };
+                    if g.name.is_empty() { format!("T{n}") } else { format!("T{n} {}", g.name) }
+                });
+                out.coach = Coach { lap_time: ct.lap_time, corner: corner.unwrap_or_default(), loss: round(loss, 2), vs: vs.source };
+            }
+        }
+    }
+
+    // Fuel saving: lift and coast before the braking zones after the longest straights.
+    let f = fuel_out(e);
+    if let Some(save) = f.save_per_lap.filter(|v| *v > 0.005) {
+        let flow = if e.fuel_flow_full > 0.0 { e.fuel_flow_full } else { f.per_lap_avg.zip(f.lap_time).map(|(l, t)| l / t * 1.6).unwrap_or(0.0) };
+        if flow > 0.0 {
+            let mut zones: Vec<(f32, String)> = Vec::new();
+            let n = e.corners.len();
+            for (k, c) in e.corners.iter().enumerate() {
+                let prev = &e.corners[(k + n - 1) % n];
+                let straight = (c.start - prev.end).rem_euclid(1.0);
+                let n_ = if !c.label.is_empty() { c.label.clone() } else { c.number.to_string() };
+                zones.push((straight, if c.name.is_empty() { format!("T{n_}") } else { format!("T{n_} {}", c.name) }));
+            }
+            zones.sort_by(|a, b| b.0.total_cmp(&a.0));
+            out.fuel_save = Some(FuelSave { save_per_lap: round(save, 3), lift_per_lap: round(save / flow, 1), corners: zones.into_iter().take(3).map(|z| z.1).collect() });
+        }
+    }
+
+    // Weather: when to change tyres, from the track's wetness and where it is heading.
+    let wet = e.tel.track_wetness;
+    let trend = e.weather.trend();
+    let trend_s = match trend {
+        crate::engine::weather::Trend::Drying => "drying",
+        crate::engine::weather::Trend::Stable => "stable",
+        _ => "wetting",
+    };
+    let on_wets = e.info.tire_is_wet(mc.tire_compound);
+    let call = match (on_wets, trend_s) {
+        (Some(false), _) if wet >= 5 => "wets",
+        (Some(false), "wetting") if wet >= 4 => "wets",
+        (Some(false), "wetting") if wet == 3 => "wetsSoon",
+        (Some(true), _) if wet <= 2 && wet > 0 => "slicks",
+        (Some(true), "drying") if wet == 3 => "slicksSoon",
+        _ => "",
+    };
+    out.weather = WeatherCall { call, laps: None, wetness: wet, trend: trend_s, on_wets };
+
+    // Stints: stops left and when; in team events, who drives next on a fair share.
+    let st = stint(e);
+    let laps_left = f.laps_remaining;
+    let per_tank = f.laps_per_tank;
+    if let (Some(left), Some(tank)) = (laps_left, per_tank.filter(|t| *t >= 1.0)) {
+        let in_tank = f.laps_in_tank.unwrap_or(0.0);
+        let stops = ((left - in_tank) / tank).ceil().max(0.0) as i32;
+        out.stint = StintPlan {
+            available: true,
+            stops: Some(stops),
+            laps_per_stint: Some(round(tank, 1)),
+            next_stop_lap: (stops > 0).then(|| mc.lap_completed + in_tank.floor() as i32),
+            ..Default::default()
+        };
+        if st.team_racing && st.drivers.len() > 1 {
+            // The driver with the least time in the car, other than the one driving now.
+            if let Some(d) = st.drivers.iter().filter(|d| d.user_id != st.current_driver).min_by(|a, b| a.secs.total_cmp(&b.secs)) {
+                out.stint.next_driver = d.name.clone();
+            }
+            out.stint.change_due = stops > 0 && in_tank <= 2.0;
+        }
+    }
+
+    // Incident hot spots at this track.
+    // Two hot slices in one corner count as that corner once (their counts together).
+    for (at, n) in e.memory.risk.hot(6) {
+        let c = traffic_corner(e, at);
+        match out.risk.iter_mut().find(|r| r.0 == c) {
+            Some(r) => r.1 += n,
+            None => out.risk.push((c, n)),
+        }
+    }
+    out.risk.sort_by_key(|r| std::cmp::Reverse(r.1));
+    out.risk.truncate(3);
+    out
 }
 
 /// Practice goals for this car and track, and how this session is going against them.
