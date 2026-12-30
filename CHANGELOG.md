@@ -12,6 +12,10 @@ Each version groups its changes under `### New features`, `### Improvements` and
 - Layout Market: a Report button on each layout, to ask for one that uses your work without permission (or should not be listed) to be taken down. Sharing a layout now asks you to confirm it is yours to share
 
 ### Improvements
+- Each overlay design has its own typeface (Theme → Overlay font → As the design, the new default): Classic a broadcast timing screen in Titillium Web, Modern a pit wall in Archivo Narrow with Barlow Condensed figures, Professional an engineer's data sheet in IBM Plex Sans Condensed. All keep their digits one width, and overlays keep their size. The Segoe UI and other fonts are still there to pick
+- Small print is easier to read at a glance: labels and column heads are never smaller than about 9.5 px at the standard size, and notes such as the delta bar's reference a little larger and brighter
+- iRating in the licence colour is now a tint and rim of it, so the iRating column no longer outshouts position, driver and gap
+- An overlay appearing (getting in the car, a session starting) settles in once, its header, rows and footer a beat apart
 - The settings window's text is set in Titillium Web, to go with the Barlow Condensed headings
 - Move & resize says what to do while it is on (drag on your screen, corner to resize, how to finish), and is greyed out until there is an overlay to move
 - With no game running, the overlay preview says why it is empty

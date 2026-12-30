@@ -341,7 +341,15 @@ function updateVisibility() {
     if (lastHidden !== null) logLine(hidden ? `hidden: ${why.join(', ') || 'unknown reason'}` : 'shown');
     lastHidden = hidden;
   }
+  const wasHidden = document.body.classList.contains('hidden');
   document.body.classList.toggle('hidden', hidden);
+  // Appearing (not on every update): the one entrance (overlay.css, body.entering).
+  if (wasHidden && !hidden) {
+    document.body.classList.remove('entering');
+    void document.body.offsetWidth;
+    document.body.classList.add('entering');
+    window.setTimeout(() => document.body.classList.remove('entering'), 500);
+  }
   if (hidden !== ratesHidden && baseRates.size) applyRates();
   if (!document.body.classList.contains('hidden') && stale.size) {
     for (const t of stale) if (client.latest[t] !== undefined) deliver(t, client.latest[t]);

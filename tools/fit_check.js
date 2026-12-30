@@ -68,7 +68,10 @@ function inspect() {
       }
       // Shortened with an ellipsis on purpose: listed below instead.
       const shortened = cs.textOverflow === 'ellipsis' && (cs.overflowX === 'hidden' || cs.overflowX === 'clip');
-      if (!shortened && (r.right > box.right + 1 || r.left < box.left - 1 || r.bottom > box.bottom + 1)) {
+      // Up and down, a font's own spacing above and below its letters (a fifth of the text's
+      // height) may overhang without cutting anything.
+      const slack = Math.max(1, r.height * 0.2);
+      if (!shortened && (r.right > box.right + 1 || r.left < box.left - 1 || r.bottom > box.bottom + slack)) {
         spill.push(`${name(e)} "${label(e)}" at ${Math.round(r.left)}–${Math.round(r.right)} × ${Math.round(r.top)}–${Math.round(r.bottom)}, cut by ${by} (${Math.round(box.left)}–${Math.round(box.right)} × ${Math.round(box.top)}–${Math.round(box.bottom)})`);
       }
     }
