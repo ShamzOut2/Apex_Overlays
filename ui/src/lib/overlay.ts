@@ -62,7 +62,27 @@ export interface OverlayDef {
    *  [CSS selector, key of a setting in the section to open]. The header, class headers and
    *  table rows are covered for every overlay. */
   regions?: [string, string][];
+  /** Shown for a while when something new arrives, hidden in between (its `showFor` setting,
+   *  see `popupSetting`): what topic, and a key that changes when there is something new. */
+  popup?: { topic: TopicName; key: (data: unknown) => string | null };
   create(root: HTMLElement, ctx: Ctx): View;
+}
+
+/** "Only for a while after …": seconds an overlay with a `popup` shows when something new
+ *  arrives (0: always shown). Hidden in between, it is not drawn at all. */
+export function popupSetting(what: string, group = 'Behaviour'): SettingDef {
+  return {
+    key: 'showFor',
+    label: `Only for a while after ${what}`,
+    type: 'number',
+    default: 0,
+    min: 0,
+    max: 120,
+    step: 1,
+    unit: 's',
+    group,
+    help: `0: always shown. Otherwise it appears for this many seconds after ${what} and is hidden (and not drawn, which saves work) in between`,
+  };
 }
 
 /** How often an overlay redraws: fewer times a second for less drawing work (CPU). */

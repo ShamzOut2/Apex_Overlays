@@ -61,7 +61,7 @@ export const traffic: OverlayDef = {
       const cars = (d?.cars ?? []).filter((c) => c.meetIn <= horizon && (c.behind ? s.showFaster !== false : s.showSlower !== false)).slice(0, (s.rows as number) || 3);
       list.replaceChildren(...cars.map(row));
       // Nothing coming: nothing to draw.
-      toggle(root, 'tf-empty', !cars.length);
+      toggle(root, 'auto-hidden', !cars.length);
       show(list, cars.length > 0);
     };
 

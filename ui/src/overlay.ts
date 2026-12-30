@@ -130,10 +130,39 @@ function applyRates() {
 /** Topics that arrived while the overlay was hidden. */
 const stale = new Set<TopicName>();
 
+/** Overlays shown only for a while after something new (`OverlayDef.popup`, `showFor`). */
+let popKey: string | null = null;
+let popTimer = 0;
+function popup(t: TopicName | null, d: unknown) {
+  const secs = Number(settings.showFor) || 0;
+  const on = !!def?.popup && secs > 0 && !(status?.editMode || preview);
+  if (!on) {
+    if (panel.classList.contains('pop-hidden')) panel.classList.remove('pop-hidden');
+    return;
+  }
+  if (t !== def!.popup!.topic) {
+    // Switched on (or out of edit mode): hidden until something new.
+    if (t === null && popKey === null) panel.classList.add('pop-hidden');
+    return;
+  }
+  const k = def!.popup!.key(d);
+  if (k == null) return;
+  if (popKey === null || k === popKey) {
+    if (popKey === null) panel.classList.add('pop-hidden');
+    popKey = k;
+    return;
+  }
+  popKey = k;
+  panel.classList.remove('pop-hidden');
+  clearTimeout(popTimer);
+  popTimer = window.setTimeout(() => panel.classList.add('pop-hidden'), secs * 1000);
+}
+
 function deliver(t: TopicName, d: unknown) {
   const t0 = performance.now();
   try {
     view?.update(t, d);
+    popup(t, d);
   } catch (err) {
     console.error(err);
   }
@@ -314,6 +343,7 @@ function measureSoon() {
 function updateVisibility() {
   const editing = !!status?.editMode && !preview;
   document.body.classList.toggle('editing', editing);
+  popup(null, null);
   show(edit, editing);
   let visible = true;
   if (!preview && status && !status.visible) visible = false;

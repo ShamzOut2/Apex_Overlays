@@ -17,6 +17,10 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ### Fixes
 - Shift lights: the learned change-up point no longer comes thousands of rpm early in gears where the tyres, not the engine, limit the pull (an LMP2's 2nd and 3rd said 5,000 rpm); it is now the highest rpm where the gear still clearly pulls harder. A learned point far below the car's own shift-light rpm from the game uses the game's instead
 
+### Performance
+- Overlays with nothing to show are no longer drawn at all while hidden (Safety, Spotter, Flags, Incidents, Pit, Radar and the others that hide themselves only faded out before)
+- New "only when needed" options, hidden and not drawn in between: Lap times, Sector compare and Corner times only for a few seconds after each lap; Battle box only with a car within a set gap; Fuel calculator only when the fuel left is down to a set number of laps; Weather only when it rains or the track is wet; Shift lights only while the lights are lit. Measured: the Battle box about 30% less, Lap times about 20% less
+
 ## 2.2.1
 
 ### New features

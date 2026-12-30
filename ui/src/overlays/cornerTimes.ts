@@ -4,7 +4,7 @@
 
 import { h, show, style, text, toggle } from '../lib/dom';
 import * as f from '../lib/format';
-import type { OverlayDef } from '../lib/overlay';
+import { type OverlayDef, popupSetting } from '../lib/overlay';
 import type { CornerTimes, Status } from '../lib/types';
 
 const VS_NAME: Record<string, string> = { session: 'your best', allTime: 'your best ever', garage61: 'Garage 61' };
@@ -45,7 +45,9 @@ export const cornerTimes: OverlayDef = {
   size: [800, 70],
   fitsWidth: true,
   commonDefaults: { autoHeight: true },
+  popup: { topic: 'cornertimes', key: (d) => String((d as CornerTimes).lapTime ?? '') },
   settings: [
+    popupSetting('each lap'),
     {
       key: 'reference',
       label: 'Against',

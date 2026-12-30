@@ -84,10 +84,14 @@ body.preview { background: #2a2f38 repeating-conic-gradient(#323843 0 25%, #2a2f
   border-radius: var(--radius);
   overflow: hidden;
   opacity: var(--opacity, 1);
-  transition: opacity 0.25s;
+  transition: opacity 0.25s, visibility 0s;
 }
 .panel.transparent { background: transparent; border: none; }
-.panel .auto-hidden, .panel.auto-hidden { opacity: 0; }
+/* Nothing to show (an alert with no alert, a pop-up between pop-ups): faded out, then not
+   drawn at all (visibility, once the fade is done), so a hidden overlay costs no painting. */
+.panel .auto-hidden, .panel.auto-hidden, .panel.pop-hidden { opacity: 0; visibility: hidden; transition: opacity 0.25s, visibility 0s linear 0.25s; }
+/* Moving overlays, or the settings' preview: shown, so it can be placed and seen. */
+body.editing .panel.auto-hidden, body.editing .panel.pop-hidden, body.preview .panel.auto-hidden, body.preview .panel.pop-hidden { opacity: var(--opacity, 1); visibility: visible; }
 .missing { padding: 1em; color: var(--dim); }
 .dim { color: var(--dim); }
 .good { color: var(--good) !important; }
@@ -1518,7 +1522,6 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 /* Traffic: cars of other classes you will meet, and where. Hidden when there are none. */
 .panel.traffic { padding: 0.35em; gap: 0.3em; }
-.panel.traffic.tf-empty { visibility: hidden; }
 .tf-list { display: flex; flex-direction: column; gap: 0.3em; }
 .tf-row { display: flex; flex-direction: column; gap: 0.1em; padding: 0.3em 0.55em; border-radius: calc(var(--radius) - 2px); background: var(--subtle); border-left: 3px solid var(--tf-class, var(--accent)); }
 .tf-top { display: flex; align-items: center; gap: 0.45em; min-width: 0; }

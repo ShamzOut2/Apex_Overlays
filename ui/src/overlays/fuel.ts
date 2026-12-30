@@ -39,6 +39,7 @@ export const fuel: OverlayDef = {
   size: [340, 210],
   commonDefaults: { autoHeight: true },
   settings: [
+    { key: 'onlyBelow', label: 'Only with fewer laps of fuel than', type: 'number', default: 0, min: 0, max: 30, step: 1, unit: 'laps', group: 'Behaviour', help: '0: always shown. Otherwise hidden (and not drawn) until the fuel left is this many laps or fewer' },
     { key: 'mode', label: 'Layout', type: 'select', default: 'full', options: [['full', 'Full'], ['compact', 'Compact (laps, bar and fuel at the finish)']], group: 'Layout' },
     { key: 'compactDetails', when: (v) => !full(v), label: 'Details under the bar', type: 'bool', default: false, group: 'Layout', help: 'The average, laps to go and the extra details you pick' },
     { key: 'showHeader', when: full, label: '“Fuel” title and status pill', type: 'bool', default: true, group: 'Layout' },
@@ -258,6 +259,9 @@ export const fuel: OverlayDef = {
         drawBox();
         const perLap = d.perLapAvg;
         const inTank = d.lapsInTank;
+        // Only when the fuel needs a look: hidden while there is plenty.
+        const below = Number(s.onlyBelow) || 0;
+        toggle(root, 'auto-hidden', below > 0 && inTank != null && inTank > below);
         const toGo = d.lapsRemaining;
         const atFinish = perLap != null && toGo != null ? d.level - toGo * perLap : null;
         let state: State;

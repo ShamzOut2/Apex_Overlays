@@ -15,6 +15,7 @@ export const battle: OverlayDef = {
   topics: ['battle'],
   size: [360, 150],
   settings: [
+    { key: 'onlyWithin', label: 'Only with a car within', type: 'number', default: 0, min: 0, max: 10, step: 0.5, unit: 's', group: 'Behaviour', help: '0: always shown. Otherwise hidden (and not drawn) until the car ahead or behind is this close' },
     privateQualifyingSetting('Cars'),
     {
       key: 'mode',
@@ -121,6 +122,10 @@ export const battle: OverlayDef = {
         const pair = d[(s.mode as 'overall' | 'class' | 'track') ?? 'overall'] ?? d.overall;
         fill(ahead, pair.ahead, true, d);
         fill(behind, pair.behind, false, d);
+        // Only with a battle on: hidden while both are further away.
+        const within = Number(s.onlyWithin) || 0;
+        const close = (c: { gap: number | null; gapLaps: number } | null | undefined) => !!c && c.gapLaps === 0 && c.gap != null && Math.abs(c.gap) <= within;
+        toggle(root, 'auto-hidden', within > 0 && !close(pair.ahead) && !close(pair.behind));
       },
     };
   },
