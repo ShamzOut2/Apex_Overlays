@@ -46,6 +46,12 @@ pub struct RacePlan {
     pub laps: u32,
     /// When the race starts, local time "HH:MM" ("" none): each stint's clock time.
     pub start: String,
+    /// A timed race's finish, as the app's chequered flag has it: the overall leader's lap
+    /// time (0: yours; in multiclass a faster class leads), and whether the leader's crossing
+    /// after the clock runs out brings the white flag and one more lap (iRacing) or ends the
+    /// race (Le Mans Ultimate). You finish at your first crossing after the leader's flag.
+    pub leader_lap_time: f32,
+    pub lap_after_time: bool,
     /// Seconds a lap, litres a lap, litres in a full tank, laps of fuel kept spare.
     pub lap_time: f32,
     pub fuel_per_lap: f32,
@@ -84,6 +90,8 @@ impl Default for RacePlan {
             minutes: 60.0,
             laps: 0,
             start: String::new(),
+            leader_lap_time: 0.0,
+            lap_after_time: true,
             lap_time: 0.0,
             fuel_per_lap: 0.0,
             tank: 0.0,
@@ -219,17 +227,16 @@ impl RacePlan {
             out.warnings.push("A full tank does not last a lap with the fuel kept spare.".into());
             return out;
         }
-        // Laps: as set, or (a timed race) the laps that fit in its time with the stops,
-        // finishing the lap under way when the time runs out.
+        // Laps: as set, or (a timed race) your laps to the flag (`finish_laps`), with the stops
+        // they take.
         let laps = if self.length == "laps" {
             self.laps
         } else {
-            let t = self.minutes.max(0.0) * 60.0;
-            let mut l = (t / lap).ceil().max(1.0) as u32;
-            for _ in 0..6 {
+            let mut l = self.finish_laps(0.0, lap);
+            for _ in 0..8 {
                 let (stints, _) = self.lay(l, lap, fpl, 0, None, None, 0.0, None);
                 let pit: f32 = stints.iter().map(|s| s.stop_secs).sum();
-                let next = ((t - pit) / lap).ceil().max(1.0) as u32;
+                let next = self.finish_laps(pit, lap);
                 if next == l {
                     break;
                 }
@@ -247,6 +254,22 @@ impl RacePlan {
         out.warnings = warnings;
         self.finish(&mut out, stints, &[], &[]);
         out
+    }
+
+    /// Your laps in a timed race, as the app's chequered flag decides the finish: the leader
+    /// (at its lap time, stopping as long as you do in all: `pit` seconds) crosses the line
+    /// after the clock runs out, in iRacing runs one more lap (the white flag), and takes the
+    /// flag; your race ends at your first crossing after that.
+    fn finish_laps(&self, pit: f32, lap: f32) -> u32 {
+        let t = self.minutes.max(0.0) as f64 * 60.0;
+        let ll = if self.leader_lap_time > 0.0 { self.leader_lap_time } else { lap } as f64;
+        let pit = pit as f64;
+        // The leader's laps done when the clock runs out, and when it takes the flag.
+        let at_zero = ((t - pit) / ll).max(0.0);
+        let leader_laps = super::fuel::finish_lap(at_zero, self.lap_after_time).max(1.0);
+        let flag_at = leader_laps * ll + pit;
+        // Yours: the lap you are on when the flag falls, finished.
+        (((flag_at - pit) / lap as f64) - 1e-3).ceil().max(1.0) as u32
     }
 
     /// The stints for `laps` laps from stint `offset` on: their lengths, drivers, fuel, tyres
@@ -602,15 +625,32 @@ mod tests {
     }
 
     #[test]
-    fn a_timed_race_counts_the_stops() {
-        let p = RacePlan { length: "time".into(), minutes: 60.0, ..plan() };
+    fn a_timed_race_ends_as_the_chequered_flag_does() {
+        // 60 minutes at 100 s a lap, one stop. Le Mans Ultimate: the race ends at the leader's
+        // first crossing after the clock runs out (you leading: the lap you are on).
+        let p = RacePlan { length: "time".into(), minutes: 60.0, lap_after_time: false, ..plan() };
         let b = p.build();
-        // 3600 s at 100 s a lap: 36 laps without stops; one stop (64.5 s... but less fuel)
-        // takes laps off, finishing the lap under way.
         let pit: f32 = b.stints.iter().map(|s| s.stop_secs).sum();
-        assert_eq!(b.total_laps, ((3600.0 - pit) / 100.0).ceil() as u32);
         assert_eq!(b.stints.len(), 2);
+        assert_eq!(b.total_laps, ((3600.0 - pit) / 100.0).ceil() as u32);
         assert!(b.race_secs >= 3600.0 && b.race_secs < 3600.0 + 100.0 + 1.0);
+        // iRacing: that crossing is the white flag, then one more lap.
+        let ir = RacePlan { lap_after_time: true, ..p.clone() };
+        let bi = ir.build();
+        assert_eq!(bi.total_laps, b.total_laps + 1, "the white flag lap");
+        assert!(bi.race_secs >= 3600.0 + 100.0 && bi.race_secs < 3600.0 + 200.0 + 1.0);
+        // A faster leader (multiclass, 90 s laps): it finishes more laps, you finish the lap
+        // you are on when it takes the flag. Leader: (3600 - pit) / 90 laps at zero, the white
+        // flag at the next crossing, the flag one lap later.
+        let mc = RacePlan { leader_lap_time: 90.0, ..ir.clone() };
+        let bm = mc.build();
+        let pit: f32 = bm.stints.iter().map(|s| s.stop_secs).sum();
+        let leader = (((3600.0 - pit) / 90.0) as f64 - 1e-3).ceil() + 1.0;
+        let flag = leader * 90.0;
+        assert_eq!(bm.total_laps, ((flag / 100.0) - 1e-3).ceil() as u32);
+        // The race over a set number of laps: as set, whatever the leader.
+        let laps = RacePlan { leader_lap_time: 90.0, ..plan() };
+        assert_eq!(laps.build().total_laps, 100);
     }
 
     #[test]

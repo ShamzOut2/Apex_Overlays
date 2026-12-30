@@ -563,8 +563,17 @@ fn estimated_laps(e: &Engine) -> Option<(f32, Option<i32>, Option<f32>)> {
     let pace = if car == focus { lap } else { e.green_lap(car) };
     // Progress counts the lap the car is on (lap 12, halfway: 12.5), so the lap the clock runs
     // out on is the whole part of where it will be then; reaching the line just as it does
-    // ends the session there.
-    let total = (pace > 0.0 && t.cars[car].lap > 0).then(|| (((e.progress(car) + remain / pace as f64) - 1e-3).ceil() as i32 - 1).max(t.cars[car].lap));
+    // ends the session there. A race ends as the app's chequered flag has it: in iRacing the
+    // leader's crossing after the clock runs out brings the white flag and one more lap (and
+    // with the white flag out, the lap the leader is on is the last).
+    let race = e.is_race();
+    let total = (pace > 0.0 && t.cars[car].lap > 0).then(|| {
+        if race && e.white_flag_out() {
+            return t.cars[car].lap;
+        }
+        let extra = i32::from(race && e.lap_after_time());
+        ((((e.progress(car) + remain / pace as f64) - 1e-3).ceil() as i32 - 1) + extra).max(t.cars[car].lap)
+    });
     // Laps done (lap 12, halfway: 11.5) plus the laps the time left allows at their pace.
     let length = (pace > 0.0 && t.cars[car].lap > 0).then(|| ((e.progress(car) - 1.0).max(0.0) + remain / pace as f64) as f32);
     Some((left, total, length))
@@ -1668,6 +1677,9 @@ pub fn race_clock(e: &Engine, focus: usize) -> fuel::RaceClock {
         leader_lap: if race && leader != focus { e.green_lap(leader) } else { player_lap },
         player_progress: e.progress(focus) - 1.0,
         player_lap,
+        lap_after_time: race && e.lap_after_time(),
+        white_flag: race && e.white_flag_out(),
+        leader_finished: race && e.leader_finished(),
     }
 }
 
@@ -1687,7 +1699,7 @@ pub fn fuel_out(e: &Engine) -> FuelOut<'_> {
     // Before the race: its length from its laps or time and your lap time.
     let race = race_ahead(e).and_then(|(laps, secs, from)| {
         let lap_time = focus.map(|f| race_clock(e, f).player_lap).filter(|l| *l > 0.0)?;
-        let (n, exact) = fuel::race_laps(laps, secs, lap_time)?;
+        let (n, exact) = fuel::race_laps(laps, secs, lap_time, e.lap_after_time())?;
         let need = avg.filter(|a| *a > 0.0).map(|a| (n + cfg.margin_laps) * a);
         Some(RaceEstimateOut {
             laps: n,
@@ -2668,10 +2680,22 @@ mod tests {
         let s = session(&e);
         assert_eq!(s.est_laps_left, Some(6.0));
         // The leader (on lap 12, halfway) covers 6 more laps: the clock runs out halfway round
-        // lap 18, which they finish.
+        // lap 18, which they finish (Le Mans Ultimate; the test engine's game ends it there).
         assert_eq!(s.est_laps_total, Some(18));
         // The race's length at the leader's pace: 11.5 laps done and 6 more by the clock.
         assert_eq!(s.est_race_laps, Some(17.5));
+        drop(s);
+        // iRacing: crossing the line after lap 18 brings the white flag, one more lap: 19.
+        e.source = "iracing";
+        assert_eq!(session(&e).est_laps_total, Some(19));
+        // The white flag out, the leader on lap 19: that is the last.
+        place(&mut e, 0, 19, 0.2);
+        e.tel.session_time_remain = 0.0;
+        e.tel.session_flags = crate::model::flags::WHITE;
+        e.tick();
+        assert!(e.white_flag_out());
+        assert_eq!(session(&e).est_laps_total, Some(19));
+        e.source = "";
         // A race set by laps: no estimate.
         let mut e = engine(2, true);
         e.tel.session_time_remain = 600.0;
@@ -4294,6 +4318,11 @@ pub struct PlanFigures {
     pub track: String,
     /// The race session's length: minutes or laps (whichever it has).
     pub race_minutes: Option<f32>,
+    /// The game's timed-race finish (see `RacePlan::lap_after_time`), and the overall leader's
+    /// likely lap time: the fastest class's average green lap here, when another class is
+    /// faster than yours.
+    pub lap_after_time: bool,
+    pub leader_lap_time: Option<f32>,
     pub race_laps: Option<u32>,
     pub lap_time: Option<f32>,
     pub fuel_per_lap: Option<f32>,
@@ -4330,6 +4359,27 @@ fn plan_figures(e: &Engine) -> Option<PlanFigures> {
         track_id: e.info.track_id,
         track: format!("{} {}", e.info.track_display_name, e.info.track_config).trim().to_string(),
         race_minutes: race.and_then(|r| r.time).filter(|t| *t > 0.0 && *t < 1e6).map(|t| round((t / 60.0) as f32, 0)),
+        lap_after_time: e.lap_after_time(),
+        leader_lap_time: {
+            // The quickest class's laps (each car's green lap, the class's middle one), when
+            // quicker than yours by more than a few tenths: that class will lead.
+            let mut by_class: std::collections::BTreeMap<String, Vec<f32>> = Default::default();
+            for i in 0..e.tel.cars.len() {
+                if let Some(s) = e.static_of(i).filter(|s| !s.hidden) {
+                    let g = e.green_lap(i);
+                    if g > 0.0 {
+                        by_class.entry(s.class.id.clone()).or_default().push(g);
+                    }
+                }
+            }
+            let mid = |v: &mut Vec<f32>| {
+                v.sort_by(f32::total_cmp);
+                v[v.len() / 2]
+            };
+            let mine = by_class.get_mut(&st.class.id).map(mid);
+            let fastest = by_class.values_mut().map(mid).fold(f32::MAX, f32::min);
+            mine.filter(|m| fastest < *m - 0.3).map(|_| round(fastest, 3))
+        },
         race_laps: race.and_then(|r| r.laps).filter(|l| *l > 0 && *l < 10_000).map(|l| l as u32),
         lap_time: f.lap_time.map(|v| round(v, 3)),
         fuel_per_lap: f.per_lap_avg.map(|v| round(v, 3)),

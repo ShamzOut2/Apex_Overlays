@@ -322,9 +322,25 @@ pub struct RaceClock {
     pub leader_lap: f32,
     pub player_progress: f64,
     pub player_lap: f32,
+    /// How a timed race ends once the clock runs out (the app's chequered flag works the same
+    /// way): the leader's next crossing brings the white flag and the race runs one more lap
+    /// (iRacing), else that crossing ends it (Le Mans Ultimate).
+    pub lap_after_time: bool,
+    /// The white flag is out: the leader is on its last lap.
+    pub white_flag: bool,
+    /// The leader has taken the chequered flag.
+    pub leader_finished: bool,
 }
 
-/// Fractional laps the player still has to drive, including the current one.
+/// The leader's lap the clock runs out on is finished at the line; in iRacing a timed race
+/// then runs one more lap (the white flag lap). Laps done when the race ends, from the laps
+/// done when the clock runs out.
+pub fn finish_lap(at_zero: f64, lap_after_time: bool) -> f64 {
+    (at_zero - 1e-3).ceil().max(0.0) + if lap_after_time { 1.0 } else { 0.0 }
+}
+
+/// Fractional laps the player still has to drive, including the current one: to the first
+/// crossing after the leader takes the chequered flag.
 pub fn laps_remaining(c: &RaceClock) -> Option<f64> {
     if c.leader_lap <= 0.0 || c.player_lap <= 0.0 {
         return None;
@@ -335,10 +351,16 @@ pub fn laps_remaining(c: &RaceClock) -> Option<f64> {
         t_end = Some(((total as f64) - c.leader_progress).max(0.0) * ll);
     }
     if let Some(rem) = c.time_remaining.filter(|r| *r >= 0.0 && *r < 1e6) {
-        // When the clock hits zero the leader still completes the lap they are on.
         let at_zero = c.leader_progress + rem / ll;
-        let finish = ((at_zero - 1e-3).ceil() - c.leader_progress).max(0.0) * ll;
+        let finish = (finish_lap(at_zero, c.lap_after_time) - c.leader_progress).max(0.0) * ll;
         t_end = Some(t_end.map_or(finish, |t| t.min(finish)));
+    }
+    if c.leader_finished {
+        // The flag is out: everyone finishes at their next crossing.
+        t_end = Some(0.0);
+    } else if c.white_flag {
+        // The leader is on its last lap: the race ends when it next crosses the line.
+        t_end = Some(((c.leader_progress + 1e-6).floor() + 1.0 - c.leader_progress).max(0.0) * ll);
     }
     let t_end = t_end?;
     let p_end = c.player_progress + t_end / c.player_lap as f64;
@@ -347,10 +369,11 @@ pub fn laps_remaining(c: &RaceClock) -> Option<f64> {
 
 /// Laps a race will be, before it starts: its lap count, or for a timed race the laps that
 /// fit in its time at `lap_time` (the leader finishes the lap they are on when the clock hits
-/// zero), whichever ends it first. `exact`: set by laps rather than estimated from the time.
-pub fn race_laps(laps: Option<i32>, secs: Option<f64>, lap_time: f32) -> Option<(f32, bool)> {
+/// zero, and in iRacing one more: see `finish_lap`), whichever ends it first. `exact`: set by
+/// laps rather than estimated from the time.
+pub fn race_laps(laps: Option<i32>, secs: Option<f64>, lap_time: f32, lap_after_time: bool) -> Option<(f32, bool)> {
     let by_laps = laps.filter(|&l| l > 0).map(|l| l as f32);
-    let by_time = secs.filter(|&t| t > 0.0 && t < 1e6 && lap_time > 0.0).map(|t| ((t / lap_time as f64) - 1e-3).ceil().max(1.0) as f32);
+    let by_time = secs.filter(|&t| t > 0.0 && t < 1e6 && lap_time > 0.0).map(|t| finish_lap(t / lap_time as f64, lap_after_time).max(1.0) as f32);
     match (by_laps, by_time) {
         (Some(l), Some(t)) if t < l => Some((t, false)),
         (Some(l), _) => Some((l, true)),
@@ -488,7 +511,7 @@ mod tests {
 
     #[test]
     fn lap_race_remaining() {
-        let c = RaceClock { laps_total: Some(20), time_remaining: None, leader_progress: 10.25, leader_lap: 100.0, player_progress: 10.25, player_lap: 100.0 };
+        let c = RaceClock { laps_total: Some(20), time_remaining: None, leader_progress: 10.25, leader_lap: 100.0, player_progress: 10.25, player_lap: 100.0, lap_after_time: true, white_flag: false, leader_finished: false };
         assert!((laps_remaining(&c).unwrap() - 9.75).abs() < 1e-6);
         // Lapped player finishes when crossing the line after the leader.
         let c = RaceClock { player_progress: 9.5, player_lap: 105.0, ..c };
@@ -497,23 +520,39 @@ mod tests {
 
     #[test]
     fn timed_race_remaining() {
-        let c = RaceClock { laps_total: None, time_remaining: Some(250.0), leader_progress: 5.0, leader_lap: 100.0, player_progress: 5.0, player_lap: 100.0 };
-        // 2.5 laps at zero → leader finishes lap 8, i.e. 3 more laps.
+        // Le Mans Ultimate: 2.5 laps at zero → the leader finishes lap 8, i.e. 3 more laps.
+        let c = RaceClock { laps_total: None, time_remaining: Some(250.0), leader_progress: 5.0, leader_lap: 100.0, player_progress: 5.0, player_lap: 100.0, lap_after_time: false, white_flag: false, leader_finished: false };
         assert!((laps_remaining(&c).unwrap() - 3.0).abs() < 1e-6);
+        // iRacing: crossing the line at lap 8 brings the white flag, one more lap: 4.
+        let c = RaceClock { lap_after_time: true, ..c };
+        assert!((laps_remaining(&c).unwrap() - 4.0).abs() < 1e-6);
+        // The clock ran out (iRacing) with the leader half way round lap 9: it finishes that
+        // lap (the white flag) and one more.
+        let c = RaceClock { time_remaining: Some(0.0), leader_progress: 8.5, player_progress: 8.5, ..c };
+        assert!((laps_remaining(&c).unwrap() - 1.5).abs() < 1e-6);
+        // The white flag is out (leader a quarter round its last lap): to its next crossing.
+        let c = RaceClock { white_flag: true, leader_progress: 9.25, player_progress: 9.0, ..c };
+        assert!((laps_remaining(&c).unwrap() - 1.0).abs() < 1e-6, "{:?}", laps_remaining(&c));
+        // The leader has the flag: you finish at your next crossing.
+        let c = RaceClock { leader_finished: true, white_flag: false, leader_progress: 10.0, player_progress: 9.6, ..c };
+        assert!((laps_remaining(&c).unwrap() - 0.4).abs() < 1e-6);
     }
 
     #[test]
     fn race_length_before_the_start() {
-        // 40 minutes at 1:42: 23.5 laps fit, so the leader finishes the 24th.
-        assert_eq!(race_laps(None, Some(2400.0), 102.0), Some((24.0, false)));
+        // 40 minutes at 1:42: 23.5 laps fit, so the leader finishes the 24th (Le Mans Ultimate),
+        // and in iRacing that crossing is the white flag: 25.
+        assert_eq!(race_laps(None, Some(2400.0), 102.0, false), Some((24.0, false)));
+        assert_eq!(race_laps(None, Some(2400.0), 102.0, true), Some((25.0, false)));
         // Exactly 20 laps' time: the leader crosses the line as the clock reaches zero.
-        assert_eq!(race_laps(None, Some(2000.0), 100.0), Some((20.0, false)));
-        assert_eq!(race_laps(Some(30), None, 100.0), Some((30.0, true)));
+        assert_eq!(race_laps(None, Some(2000.0), 100.0, false), Some((20.0, false)));
+        assert_eq!(race_laps(None, Some(2000.0), 100.0, true), Some((21.0, false)));
+        assert_eq!(race_laps(Some(30), None, 100.0, true), Some((30.0, true)));
         // Laps and time: whichever comes first.
-        assert_eq!(race_laps(Some(30), Some(1500.0), 100.0), Some((15.0, false)));
-        assert_eq!(race_laps(Some(10), Some(3600.0), 100.0), Some((10.0, true)));
-        assert_eq!(race_laps(None, Some(2400.0), 0.0), None);
-        assert_eq!(race_laps(None, None, 100.0), None);
+        assert_eq!(race_laps(Some(30), Some(1500.0), 100.0, true), Some((16.0, false)));
+        assert_eq!(race_laps(Some(10), Some(3600.0), 100.0, true), Some((10.0, true)));
+        assert_eq!(race_laps(None, Some(2400.0), 0.0, true), None);
+        assert_eq!(race_laps(None, None, 100.0, true), None);
     }
 
     #[test]

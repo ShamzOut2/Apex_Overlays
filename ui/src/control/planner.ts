@@ -30,6 +30,8 @@ function newPlan(here: PlanFigures | null | undefined): RacePlan {
     minutes: 60,
     laps: 0,
     start: '',
+    leaderLapTime: 0,
+    lapAfterTime: true,
     lapTime: 0,
     fuelPerLap: 0,
     tank: 0,
@@ -68,6 +70,8 @@ function fillFrom(p: RacePlan, here: PlanFigures, all: boolean) {
     p.laps = here.raceLaps;
   }
   if (here.lapTime) p.lapTime = here.lapTime;
+  p.lapAfterTime = here.lapAfterTime;
+  p.leaderLapTime = here.leaderLapTime ?? 0;
   if (here.fuelPerLap) p.fuelPerLap = here.fuelPerLap;
   if (here.tank) p.tank = here.tank;
   p.laneLoss = here.laneLoss;
@@ -233,6 +237,21 @@ export const plannerPage: Page = {
         true,
       ),
       plan.length === 'laps' ? num('Laps', () => plan.laps, (v) => (plan.laps = Math.round(v)), { digits: 0, min: 1 }) : num('Minutes', () => plan.minutes, (v) => (plan.minutes = v), { digits: 0, min: 1 }),
+      ...(plan.length === 'time'
+        ? [
+            field('Leader’s lap time', plan.leaderLapTime ? f.lapTime(plan.leaderLapTime) : '', (v) => {
+              if (!v.trim()) {
+                plan.leaderLapTime = 0;
+                return true;
+              }
+              const t = parseTime(v);
+              if (t == null || t <= 0) return false;
+              plan.leaderLapTime = t;
+              return true;
+            }, { placeholder: 'yours', help: 'The overall leader’s race lap: in multiclass a faster class leads and finishes more laps, so the race ends sooner for you. Empty: your lap time' }),
+            check('White flag lap after the clock (iRacing)', () => plan.lapAfterTime, (v) => (plan.lapAfterTime = v), 'As the app’s chequered flag: when the clock runs out, the leader’s next crossing brings the white flag and the race runs one more lap (iRacing). Off: that crossing ends the race (Le Mans Ultimate). You finish at your first crossing after the leader’s flag'),
+          ]
+        : []),
       field('Starts at (local time)', plan.start, (v) => ((plan.start = v.trim()), !v.trim() || /^\d{1,2}:\d{2}$/.test(v.trim())), { placeholder: 'e.g. 19:30', help: 'Each stint’s clock time in the table' }),
     );
     const fromHere = h('div', 'plan-from');
@@ -245,7 +264,7 @@ export const plannerPage: Page = {
         h(
           'span',
           'dim small',
-          `${here.track || 'This track'}${here.car ? ` · ${here.car}` : ''}: ${[here.lapTime ? `lap ${f.lapTime(here.lapTime)}` : '', here.fuelPerLap ? `${vol(here.fuelPerLap, 2)} a lap` : '', here.tank ? `tank ${vol(here.tank, 0)}` : '', `pit lane ${here.laneLoss.toFixed(1)} s${here.laneMeasured ? ' (measured)' : ''}`, here.stopsMeasured ? `stops measured from ${here.stopsMeasured}` : ''].filter(Boolean).join(' · ')}`,
+          `${here.track || 'This track'}${here.car ? ` · ${here.car}` : ''}: ${[here.lapTime ? `lap ${f.lapTime(here.lapTime)}` : '', here.leaderLapTime ? `leader ${f.lapTime(here.leaderLapTime)}` : '', here.fuelPerLap ? `${vol(here.fuelPerLap, 2)} a lap` : '', here.tank ? `tank ${vol(here.tank, 0)}` : '', `pit lane ${here.laneLoss.toFixed(1)} s${here.laneMeasured ? ' (measured)' : ''}`, here.stopsMeasured ? `stops measured from ${here.stopsMeasured}` : ''].filter(Boolean).join(' · ')}`,
         ),
       );
       if (plan.trackId === 0 && here.trackId && plan.track === here.track) {

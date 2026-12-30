@@ -1087,6 +1087,23 @@ impl Engine {
         self.info.session(self.tel.session_num)
     }
 
+    /// How a timed race ends (see `fuel::finish_lap`): iRacing runs one more lap after the
+    /// leader's first crossing once the clock runs out (the white flag lap); Le Mans Ultimate
+    /// ends the race at that crossing.
+    pub fn lap_after_time(&self) -> bool {
+        matches!(self.source, "iracing" | "mock")
+    }
+
+    /// The white flag is out this race (the leader on its last lap), and the leader has taken
+    /// the chequered flag.
+    pub fn white_flag_out(&self) -> bool {
+        self.white_at.is_some()
+    }
+
+    pub fn leader_finished(&self) -> bool {
+        self.checkered_at.is_some()
+    }
+
     pub fn is_race(&self) -> bool {
         self.session_def().is_some_and(|s| s.is_race())
     }
@@ -2871,6 +2888,71 @@ pub(crate) mod tests {
         for (done, left) in predictions {
             assert!((done + left - end.round()).abs() < 0.01, "at {done:.2} laps done: {left:.2} to go, finished at {end:.2}");
         }
+    }
+
+    #[test]
+    fn timed_race_laps_to_go_in_iracing_with_the_white_flag_lap() {
+        // The same race in iRacing: when the clock runs out, the leader's next crossing brings
+        // the white flag and the race runs one more lap; the app's chequered flag (the leader's
+        // crossing after the white flag, each car's next one) decides who finished when. The
+        // laps to go, worked out all race long (and on the white flag lap), match.
+        let mut e = engine(2, true);
+        e.info.sessions[0].laps = None;
+        e.info.sessions[0].time = Some(1200.0);
+        e.tel.player_idx = 1;
+        e.source = "iracing";
+        let (lead, me) = (99.0f64, 104.0f64);
+        let mut predictions: Vec<(f64, f64)> = vec![];
+        let mut t = 0.0;
+        let mut finished_at = None;
+        let mut leader_done = 0;
+        let mut crossings_after_time = 0;
+        while t < 1600.0 && finished_at.is_none() {
+            t += 0.1;
+            e.tel.session_time = t;
+            e.tel.session_time_remain = (1200.0 - t).max(0.0);
+            for (i, lap) in [(0, lead), (1, me)] {
+                let done = t / lap;
+                place(&mut e, i, done as i32 + 1, (done.fract()) as f32);
+                e.tel.cars[i].lap_completed = done as i32;
+                if done >= 1.0 {
+                    e.tel.cars[i].last_lap = lap as f32;
+                }
+            }
+            // The game's flags at the leader's crossings once the clock has run out.
+            let ld = (t / lead) as i32;
+            if ld > leader_done {
+                leader_done = ld;
+                if t >= 1200.0 {
+                    crossings_after_time += 1;
+                    if crossings_after_time == 1 {
+                        e.tel.session_flags = flags::WHITE;
+                    } else if crossings_after_time == 2 {
+                        e.tel.session_flags = flags::CHECKERED;
+                        e.tel.session_state = STATE_CHECKERED;
+                    }
+                }
+            }
+            e.tick();
+            if (t * 10.0).round() as i64 % 100 == 0 && t > 150.0 {
+                if let Some(left) = fuel::laps_remaining(&crate::topics::race_clock(&e, 1)) {
+                    predictions.push((t / me, left));
+                }
+            }
+            if e.hist[1].finished {
+                finished_at = Some(t / me);
+            }
+        }
+        let end = finished_at.expect("you finished");
+        // The leader: 12.1 laps done at 1200 s, the white flag at 13 (1287 s), the chequered
+        // flag at 14 (1386 s); you finish the lap you are on then: 14 laps.
+        assert!((end - (14.0 * lead / me).ceil()).abs() < 0.01, "{end}");
+        assert!(predictions.len() > 100);
+        for (done, left) in predictions {
+            assert!((done + left - end.round()).abs() < 0.01, "at {done:.2} laps done: {left:.2} to go, finished at {end:.2}");
+        }
+        // Before the race, from its time and the same pace: 14 laps for the leader.
+        assert_eq!(fuel::race_laps(None, Some(1200.0), lead as f32, true), Some((14.0, false)));
     }
 
     #[test]

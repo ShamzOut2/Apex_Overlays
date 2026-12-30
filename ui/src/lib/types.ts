@@ -1469,6 +1469,10 @@ export interface RacePlan {
   minutes: number;
   laps: number;
   start: string;
+  /** A timed race's finish: the overall leader's lap time (0: yours), and the white flag lap
+   *  after the clock runs out (iRacing) or not (Le Mans Ultimate). */
+  leaderLapTime: number;
+  lapAfterTime: boolean;
   lapTime: number;
   fuelPerLap: number;
   tank: number;
@@ -1532,6 +1536,8 @@ export interface PlanFigures {
   track: string;
   raceMinutes: number | null;
   raceLaps: number | null;
+  lapAfterTime: boolean;
+  leaderLapTime: number | null;
   lapTime: number | null;
   fuelPerLap: number | null;
   tank: number | null;
