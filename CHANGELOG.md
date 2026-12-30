@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Improvements
+- Pro licence badges have a light rim, so their black stands out from the overlay like the other licence colours
+
 ## 2.2.1
 
 ### New features

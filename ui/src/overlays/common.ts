@@ -331,6 +331,9 @@ export function licenceCell(c: HTMLElement, license: string, color: string, delt
     el.dataset.lic = color;
     el.classList.add('lic-tint');
     el.style.setProperty('--lic', /^#[0-9a-f]{6}$/i.test(color) ? color : '#888888');
+    // A licence colour too dark to show as a tint or rim (Pro's black): a light rim instead.
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
+    toggle(el, 'lic-dark', !!m && 0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16) < 60);
   }
   const v = delta == null ? 0 : Math.round(delta * 100) / 100;
   text(d, v > 0 ? `▲${v.toFixed(2)}` : v < 0 ? `▼${(-v).toFixed(2)}` : '');
