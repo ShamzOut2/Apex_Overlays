@@ -1441,7 +1441,7 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .panel.pro .row.head { padding: 0.205em 0.512em 0.192em 0.576em; border-radius: var(--pro-r); background: color-mix(in srgb, var(--header) 85%, transparent) !important; }
 .panel.pro .row.head .cell { color: var(--pro-label); font-size: var(--t-label); font-weight: 700; letter-spacing: 0.12em; }
 .panel.pro .row:not(.head) {
-  padding: calc(var(--row-pad) - 0.01em) 0.51em calc(var(--row-pad) - 0.01em) 0.22em;
+  padding: calc(var(--row-pad) + 0.044em) 0.79em calc(var(--row-pad) + 0.044em) 0.451em;
   border-radius: var(--pro-r);
   background: var(--bg) !important;
 }

@@ -7,7 +7,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### Improvements
-- Professional design: tighter spacing (about a third less), tiles closer together and slimmer rows, text and columns the same size
+- Professional design: tighter spacing, tiles closer together and rows 25 px instead of 26.4 px at the standard size; text and columns the same size
 
 ## 2.2.1
 
