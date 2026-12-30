@@ -644,7 +644,9 @@ pub struct Goal {
 impl Goal {
     /// How the goals went in a session so far.
     pub fn result(&self, r: &crate::engine::debrief::Report) -> crate::engine::debrief::GoalResult {
-        let best = r.best_lap();
+        // A lap goal counts on a clean lap (no incident, no pit lane); the clean-laps goal on
+        // the longest run this session (met stays met after a later incident).
+        let best = r.best_clean_lap();
         let spread = r.consistency(5);
         let (_, streak) = r.clean_streak();
         crate::engine::debrief::GoalResult {

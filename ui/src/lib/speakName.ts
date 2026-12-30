@@ -16,7 +16,9 @@ type Rule = [RegExp, string];
 const LANGUAGES: { name: string; tell: RegExp; rules: Rule[] }[] = [
   {
     name: 'polish',
-    tell: /[łąęśćńźż]|szcz|rz|cz[aeiouy]|sz|ci[aeoę]|(?:ski|cki|wicz|czyk|wski|ński)$/i,
+    // "rz" only after a consonant or before "y" (Grzegorz, Przemysław, Jerzy), not German
+    // Schwarz or Herzog; "sz" before a vowel (Szymon), not at a word's end.
+    tell: /[łąęśćńźż]|szcz|[bcdgkpt]rz|rzy|cz[aeiouy]|sz[aeiouy]|ciech|(?:ski|cki|wicz|czyk|wski|ński|[aeiu]sz)$/i,
     rules: [
       [/szcz/gi, 'shch'],
       [/sz/gi, 'sh'],
@@ -63,12 +65,14 @@ const LANGUAGES: { name: string; tell: RegExp; rules: Rule[] }[] = [
   },
   {
     name: 'nordic',
-    tell: /[æøå]|aa|^kj|^sj/i,
+    // "aa" only as Nordic names have it (Kjærgaard, Haakon), not Aaron or Isaac.
+    tell: /[æøå]|^kj|^sj|aa(?:rd|k|ge|s$)/i,
     rules: [
       [/^Kj/, 'Ky'],
       [/^Sj/, 'Sh'],
       [/æ/g, 'ai'],
       [/Æ/g, 'Ai'],
+      [/^Aa/, 'Aw'],
       [/aa/g, 'aw'],
       [/å/g, 'aw'],
       [/Å/g, 'Aw'],
@@ -78,7 +82,8 @@ const LANGUAGES: { name: string; tell: RegExp; rules: Rule[] }[] = [
   },
   {
     name: 'dutch',
-    tell: /ij|oe[^ ]|ui/i,
+    // Not Joel or Noel: "oe" before the consonants Dutch names have it before (Koen, Hoek).
+    tell: /ij|oe[kmnpstdfgvr]/i,
     rules: [
       [/^Th/, 'T'],
       [/ij/g, 'ay'],
@@ -88,7 +93,8 @@ const LANGUAGES: { name: string; tell: RegExp; rules: Rule[] }[] = [
   },
   {
     name: 'iberian',
-    tell: /[ñãõç]|nh|lh/i,
+    // "nh"/"lh" only in Portuguese endings (Coutinho, Carvalho), not Penhall.
+    tell: /[ñãõç]|[nl]h[aeiou]s?$/i,
     rules: [
       [/ñ/g, 'ny'],
       [/ã/g, 'an'],

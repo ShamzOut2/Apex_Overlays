@@ -32,12 +32,13 @@ pub fn start(hub: Arc<Hub>) {
                     return;
                 }
             };
-            for () in rx {
+            while let Ok(()) = rx.recv() {
                 match rec.RecognizeAsync().and_then(|op| op.join()) {
                     Ok(r) => {
                         use windows::Media::SpeechRecognition::{SpeechRecognitionConfidence, SpeechRecognitionResultStatus};
                         let text = r.Text().map(|t| t.to_string()).unwrap_or_default();
-                        let sure = r.Confidence().is_ok_and(|c| c != SpeechRecognitionConfidence::Rejected);
+                        // Only a phrase it is fairly sure of: better "say again?" than the wrong answer.
+                        let sure = r.Confidence().is_ok_and(|c| c == SpeechRecognitionConfidence::High || c == SpeechRecognitionConfidence::Medium);
                         let ok = r.Status().is_ok_and(|s| s == SpeechRecognitionResultStatus::Success);
                         match apex_core::actions::question_for(&text).filter(|_| ok && sure) {
                             Some(q) => {
@@ -48,10 +49,14 @@ pub fn start(hub: Arc<Hub>) {
                         }
                     }
                     Err(e) => {
-                        log::warn!("engineer: listening failed: {e}");
+                        // Most often the microphone is off for desktop apps (Windows Settings →
+                        // Privacy & security → Microphone).
+                        log::warn!("engineer: listening failed: {e} (is the microphone allowed for desktop apps in Windows' privacy settings?)");
                         apex_core::actions::ask(&hub, "unheard", "voice");
                     }
                 }
+                // Presses while it was listening were for this question, not more to listen for.
+                while rx.try_recv().is_ok() {}
             }
         }
         #[cfg(not(windows))]

@@ -62,12 +62,23 @@ pub fn takes_hotkey(id: &str) -> bool {
 /// question, when (Unix ms: an old one is not answered when a window opens) and a count, so
 /// the same question twice is two questions.
 pub fn ask(hub: &Hub, q: &str, from: &str) {
-    use std::sync::atomic::AtomicU64;
-    static SEQ: AtomicU64 = AtomicU64::new(0);
+    // The last few questions go in every message: a window that is handed only the newest
+    // message of a topic per frame (or was busy) still gets each question once.
+    static RECENT: std::sync::Mutex<(u64, Vec<serde_json::Value>)> = std::sync::Mutex::new((0, Vec::new()));
     let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
-    let n = SEQ.fetch_add(1, Ordering::Relaxed);
     log::info!("engineer: asked {q} ({from})");
-    hub.publish("ask", &serde_json::json!({ "q": q, "at": at, "n": n }).to_string());
+    let msg = {
+        let mut r = RECENT.lock().unwrap_or_else(|e| e.into_inner());
+        let n = r.0;
+        r.0 += 1;
+        r.1.push(serde_json::json!({ "q": q, "at": at, "n": n }));
+        let len = r.1.len();
+        if len > 6 {
+            r.1.drain(..len - 6);
+        }
+        serde_json::json!({ "q": q, "at": at, "n": n, "recent": r.1 }).to_string()
+    };
+    hub.publish("ask", &msg);
 }
 
 /// Every action there is now (with this config's layouts and overlays): id and name.

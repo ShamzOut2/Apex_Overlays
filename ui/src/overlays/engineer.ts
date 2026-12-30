@@ -15,7 +15,11 @@ import type { EngCar, Engineer, GoalsLive, Player, Session, Status, Traffic } fr
 let imperial = false;
 const fuelSaid = (litres: number, digits = 1) => (imperial ? `${(litres / 3.785).toFixed(digits)} gallons` : `${litres.toFixed(digits)} litres`);
 const tempSaid = (c: number, unit = true) => `${Math.round(imperial ? c * 1.8 + 32 : c)}${unit ? ' degrees' : ''}`;
-const lapSaid = (t: number) => (t >= 60 ? `${Math.floor(t / 60)} ${(t % 60).toFixed(1).padStart(4, '0')}` : t.toFixed(1));
+/** A lap time read out: "1 22.7" (rounded to the tenth first, so 1:59.97 is "2 00.0"). */
+const lapSaid = (t: number) => {
+  const d = Math.round(t * 10);
+  return d >= 600 ? `${Math.floor(d / 600)} ${((d % 600) / 10).toFixed(1).padStart(4, '0')}` : (d / 10).toFixed(1);
+};
 
 const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 
@@ -25,9 +29,16 @@ const corner = (c: string) => c.replace(/^T(\d+[a-z]?(?:-\d+[a-z]?)?)\s*/i, (_, 
 const tenths = (s: number) => {
   const t = Math.round(Math.abs(s) * 10);
   if (t < 10) return `${NUMBERS[t] ?? t} tenth${t === 1 ? '' : 's'}`;
-  return `${(Math.abs(s)).toFixed(1)} seconds`;
+  return `${(t / 10).toFixed(1)} seconds`;
 };
-const secs = (s: number) => (s < 60 ? `${Math.round(s)} seconds` : `${Math.floor(s / 60)} minute${s >= 120 ? 's' : ''} ${Math.round(s % 60)}`);
+/** Seconds read out: "40 seconds", "1 minute 36", "2 minutes" (rounded first: never "1 minute 60"). */
+const secs = (v: number) => {
+  const r = Math.max(0, Math.round(v));
+  if (r < 60) return `${r} second${r === 1 ? '' : 's'}`;
+  const m = Math.floor(r / 60);
+  const rest = r % 60;
+  return `${m} minute${m === 1 ? '' : 's'}${rest ? ` ${rest}` : ''}`;
+};
 
 export const engineer: OverlayDef = {
   kind: 'engineer',
@@ -352,6 +363,7 @@ export const engineer: OverlayDef = {
       };
       switch (q) {
         case 'position':
+          if (f.classPosition <= 0) return reply('No position yet.');
           return reply(`P${f.classPosition}${f.classCars > 1 ? ` in class, of ${f.classCars}` : ''}${f.position && f.position !== f.classPosition ? `. P${f.position} overall` : ''}.`);
         case 'gaps':
           return reply([f.ahead ? `Ahead, ${say(f.ahead)}, ${gapSaid(f.ahead.gap)}${trendSaid(f.aheadTrend, true)}.` : 'Nobody ahead in class.', f.behind ? `Behind, ${say(f.behind)}, ${gapSaid(f.behind.gap)}${trendSaid(f.behindTrend, false)}.` : 'Nobody behind in class.'].join(' '));
@@ -383,7 +395,7 @@ export const engineer: OverlayDef = {
         case 'pit':
           if (!d.stint.available) return reply('Pit figures need a lap or two of fuel use first.');
           if (!d.stint.stops) return reply('No more stops needed. Fuel to the end.');
-          return reply(`${d.stint.stops === 1 ? 'One stop' : `${d.stint.stops} stops`} to go.${d.stint.nextStopLap != null ? ` Box on lap ${d.stint.nextStopLap}, in ${Math.max(0, d.stint.nextStopLap - d.lap)} laps.` : ''}${d.stint.nextDriver ? ` ${d.stint.nextDriver} is next in the car.` : ''}`);
+          return reply(`${d.stint.stops === 1 ? 'One stop' : `${d.stint.stops} stops`} to go.${d.stint.nextStopLap != null ? `${d.stint.nextStopLap - d.lap <= 0 ? ' Box this lap.' : ` Box on lap ${d.stint.nextStopLap}, in ${d.stint.nextStopLap - d.lap} lap${d.stint.nextStopLap - d.lap === 1 ? '' : 's'}.`}` : ''}${d.stint.nextDriver ? ` ${d.stint.nextDriver} is next in the car.` : ''}`);
         case 'rejoin':
           lastSaid.delete('rejoin');
           return d.rejoin.at == null ? reply('I cannot work out the rejoin yet.') : rejoin(d, 'If you box now', 4);
@@ -412,7 +424,7 @@ export const engineer: OverlayDef = {
           const g = goalsNow;
           if (!g?.set) return reply('No goals set for this car and track.');
           const parts = [] as string[];
-          if (g.lap != null) parts.push(g.lapMet ? 'lap time goal done' : g.best != null ? `${tenths(g.best - g.lap)} off your lap time goal` : 'no lap time yet');
+          if (g.lap != null) parts.push(g.lapMet ? 'lap time goal done' : g.best != null ? `${tenths(g.best - g.lap)} off your lap time goal` : 'no clean lap yet');
           if (g.consistency != null) parts.push(g.consistencyMet ? 'consistency done' : g.spread != null ? `spread ${g.spread.toFixed(2)}, target ${g.consistency.toFixed(2)}` : 'consistency needs three clean laps');
           if (g.cleanLaps != null) parts.push(g.cleanMet ? 'clean laps done' : `${g.streak} of ${g.cleanLaps} clean laps`);
           return reply(`${parts.join('. ')}.`);
@@ -493,9 +505,15 @@ export const engineer: OverlayDef = {
         }
         if (topic === 'ask') {
           // A question: answered when new (one sent before this window opened is not news).
-          const a = data as { q: string; at: number; n: number };
-          if (a.n !== askSeen && Date.now() - a.at < 10000) answer(a.q);
-          askSeen = a.n;
+          type Q = { q: string; at: number; n: number };
+          const a = data as Q & { recent?: Q[] };
+          // The app started again (its count went back): everything from now on is new.
+          if (a.n < askSeen) askSeen = -1;
+          // Each question not yet answered, in order (several can come in one message).
+          for (const x of (a.recent ?? [a]).slice().sort((p, q) => p.n - q.n)) {
+            if (x.n > askSeen && Date.now() - x.at < 10000) answer(x.q);
+            askSeen = Math.max(askSeen, x.n);
+          }
           return;
         }
         if (topic === 'session') {

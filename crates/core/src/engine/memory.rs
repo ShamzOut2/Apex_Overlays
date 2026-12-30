@@ -110,6 +110,9 @@ pub struct Memory {
     completed: Vec<i32>,
     my_incidents: i32,
     dive_from: Option<usize>,
+    /// An incident still adding up: iRacing can raise one event in steps (1x, then 2x as it
+    /// becomes a loss of control), so it is told once the points stop changing, and when.
+    building: Option<(MyIncident, f64)>,
     dirty: bool,
     saved_at: f64,
 }
@@ -147,9 +150,15 @@ impl Memory {
         if key != self.session {
             self.session = key;
             self.seen.clear();
-            self.surface = vec![surface::NOT_IN_WORLD; t.cars.len()];
-            self.completed = vec![-1; t.cars.len()];
+            self.surface.clear();
+            self.completed.clear();
             self.my_incidents = t.incidents;
+            self.building = None;
+        }
+        // One slot per car the game gives (however many that is, now or later).
+        if self.surface.len() < t.cars.len() {
+            self.surface.resize(t.cars.len(), surface::NOT_IN_WORLD);
+            self.completed.resize(t.cars.len(), -1);
         }
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
         for c in cars {
@@ -193,27 +202,51 @@ impl Memory {
         // Your incidents: where, and who was close.
         if t.incidents > self.my_incidents {
             let nearest = cars.iter().filter(|c| c.idx != me && c.gap.is_some_and(|g| g.abs() <= 1.0)).min_by(|a, b| a.gap.unwrap_or(9.0).abs().total_cmp(&b.gap.unwrap_or(9.0).abs())).map(|c| c.idx);
-            let n = self.last_incident.map_or(0, |i| i.n) + 1;
-            self.last_incident = Some(MyIncident {
-                n,
-                points: t.incidents - self.my_incidents,
-                total: t.incidents,
-                with: nearest,
-                pct: t.cars.get(me).map_or(0.0, |m| m.pct),
-                off_track: t.cars.get(me).is_some_and(|m| m.surface == surface::OFF_TRACK),
-            });
-            if let Some(m) = t.cars.get(me) {
-                let slice = ((m.pct.rem_euclid(1.0)) * 100.0) as usize;
-                if let Some(v) = self.risk.mine.get_mut(slice.min(99)) {
-                    *v += 1;
+            let added = t.incidents - self.my_incidents;
+            match self.building.as_mut() {
+                // More points within moments of the last: the same event, raised.
+                Some((b, at)) if t.session_time - *at < 2.0 => {
+                    b.points += added;
+                    b.total = t.incidents;
+                    b.with = b.with.or(nearest);
+                    b.off_track |= t.cars.get(me).is_some_and(|m| m.surface == surface::OFF_TRACK);
+                    *at = t.session_time;
                 }
-            }
-            for c in cars.iter().filter(|c| c.user_id > 0 && c.idx != me && c.gap.is_some_and(|g| g.abs() <= 1.0)) {
-                self.opponents.entry(c.user_id).or_default().incidents_near += 1;
+                _ => {
+                    if let Some((b, _)) = self.building.take() {
+                        self.last_incident = Some(b);
+                    }
+                    let n = self.last_incident.map_or(0, |i| i.n) + 1;
+                    self.building = Some((
+                        MyIncident {
+                            n,
+                            points: added,
+                            total: t.incidents,
+                            with: nearest,
+                            pct: t.cars.get(me).map_or(0.0, |m| m.pct),
+                            off_track: t.cars.get(me).is_some_and(|m| m.surface == surface::OFF_TRACK),
+                        },
+                        t.session_time,
+                    ));
+                    // Where it went wrong, and who was close: once per event.
+                    if let Some(m) = t.cars.get(me) {
+                        let slice = ((m.pct.rem_euclid(1.0)) * 100.0) as usize;
+                        if let Some(v) = self.risk.mine.get_mut(slice.min(99)) {
+                            *v += 1;
+                        }
+                    }
+                    for c in cars.iter().filter(|c| c.user_id > 0 && c.idx != me && c.gap.is_some_and(|g| g.abs() <= 1.0)) {
+                        self.opponents.entry(c.user_id).or_default().incidents_near += 1;
+                    }
+                }
             }
             self.dirty = true;
         }
         self.my_incidents = t.incidents;
+        // Settled (no more points for 2 s): told.
+        if self.building.as_ref().is_some_and(|(_, at)| t.session_time - *at >= 2.0 || t.session_time < *at) {
+            self.last_incident = self.building.take().map(|(b, _)| b);
+        }
         if self.dirty && (t.session_time - self.saved_at).abs() > 60.0 {
             self.saved_at = t.session_time;
             self.save();
@@ -254,8 +287,15 @@ mod tests {
         // Car 1 goes off at 41% of the lap and dives on you; you pick up an incident with it close.
         t.cars[1].surface = surface::OFF_TRACK;
         t.cars[1].pct = 0.415;
-        t.incidents = 2;
+        t.incidents = 1;
+        t.session_time = 10.0;
         m.update(&t, (1, 0), 9, &cars(0.5), 0, Some(1));
+        // Raised to 2x a moment later (loss of control): still one incident, told once settled.
+        t.incidents = 2;
+        t.session_time = 10.5;
+        m.update(&t, (1, 0), 9, &cars(0.5), 0, Some(1));
+        assert!(m.last_incident.is_none(), "not told while it may still change");
+        t.session_time = 13.0;
         t.cars[1].surface = surface::ON_TRACK;
         t.cars[1].lap_completed = 3;
         m.update(&t, (1, 0), 9, &cars(0.5), 0, Some(1));
@@ -265,7 +305,7 @@ mod tests {
         assert_eq!(m.risk.offtracks[41], 1);
         assert_eq!(m.risk.mine[20], 1);
         let inc = m.last_incident.unwrap();
-        assert_eq!((inc.points, inc.total, inc.with), (2, 2, Some(1)), "car 1 was 0.5 s away");
+        assert_eq!((inc.n, inc.points, inc.total, inc.with), (1, 2, 2, Some(1)), "one 2x, car 1 was 0.5 s away");
         let hot = m.risk.hot(3);
         assert!((hot[0].0 - 0.205).abs() < 0.01, "your incident counts most: {hot:?}");
         // Enough laps and events: notes.

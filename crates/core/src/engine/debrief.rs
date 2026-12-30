@@ -76,6 +76,11 @@ impl Report {
         self.laps.iter().map(|l| l.time).filter(|t| *t > 0.0).reduce(f32::min)
     }
 
+    /// The best lap with no incident and no pit lane: the one that counts for a lap goal.
+    pub fn best_clean_lap(&self) -> Option<f32> {
+        self.clean_times().into_iter().reduce(f32::min)
+    }
+
     pub fn incidents(&self) -> i32 {
         self.laps.last().map_or(0, |l| l.incidents)
     }
@@ -88,7 +93,7 @@ impl Report {
     /// Consistency: the spread (standard deviation, seconds) of the last `n` clean laps, once
     /// there are at least three; laps far off the best (a spin, traffic) are left out.
     pub fn consistency(&self, n: usize) -> Option<f32> {
-        let best = self.best_lap()?;
+        let best = self.best_clean_lap()?;
         let times: Vec<f32> = self.clean_times().into_iter().filter(|t| *t <= best * 1.07).collect();
         let last = &times[times.len().saturating_sub(n)..];
         if last.len() < 3 {

@@ -2114,8 +2114,8 @@ pub struct EngCar {
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Undercut {
-    /// "undercut" (pit before the car ahead and come out in front), "cover" (the car behind
-    /// could do that to you), "overcut" (stay out: they pit and you stay ahead).
+    /// "undercut" (pit before the car ahead and come out in front) or "cover" (the car behind
+    /// could do that to you).
     pub kind: &'static str,
     pub car: Option<EngCar>,
     /// Seconds you would come out ahead (positive) or behind.
@@ -2421,10 +2421,13 @@ pub fn engineer(e: &Engine) -> EngineerOut {
     }
 
     // Facts for questions.
+    // Positions from the live running order (as the standings and "who is ahead" have them),
+    // not the game's, which changes only at the line; the game's until there is an order.
+    let row = e.order.iter().find(|r| r.idx == me);
     out.facts = Facts {
-        position: mc.position,
-        class_position: mc.class_position,
-        class_cars: e.statics.iter().flatten().filter(|x| x.class.id == my.class.id).count() as i32,
+        position: row.map_or(mc.position, |r| r.pos),
+        class_position: row.map_or(mc.class_position, |r| r.class_pos),
+        class_cars: e.statics.iter().flatten().filter(|x| x.class.id == my.class.id && !x.hidden).count() as i32,
         ahead: r.ahead.as_ref().and_then(|a| eng_car(e, a.idx, a.gap)),
         behind: r.behind.as_ref().and_then(|b| eng_car(e, b.idx, b.gap)),
         ahead_trend: r.ahead.as_ref().and_then(|a| a.trend),
@@ -2501,7 +2504,7 @@ pub fn goals(e: &Engine) -> GoalsOut {
     let (streak, best_streak) = r.clean_streak();
     out.set = true;
     out.lap = g.lap;
-    out.best = r.best_lap().map(|v| round(v, 3));
+    out.best = r.best_clean_lap().map(|v| round(v, 3));
     out.consistency = g.consistency;
     out.spread = r.consistency(5).map(|v| round(v, 3));
     out.clean_laps = g.clean_laps;

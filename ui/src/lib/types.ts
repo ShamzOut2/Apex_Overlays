@@ -870,7 +870,7 @@ export interface Engineer {
   connected: boolean;
   race: boolean;
   lap: number;
-  undercut: { kind: 'undercut' | 'cover' | 'overcut'; car: EngCar | null; margin: number }[];
+  undercut: { kind: 'undercut' | 'cover'; car: EngCar | null; margin: number }[];
   rejoin: { loss: number; at: number | null; corner: string; around: EngCar[]; faster: [EngCar, number] | null };
   opponents: EngCar[];
   coach: { lapTime: number | null; corner: string; loss: number; vs: string };
