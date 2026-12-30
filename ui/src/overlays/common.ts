@@ -325,6 +325,13 @@ export function licenceCell(c: HTMLElement, license: string, color: string, delt
   }
   const [cls, sr] = license.split(' ');
   chip(badge, `${cls} ${(sr ?? '').slice(0, 3)}`, color);
+  // Tinted (overlay.css .lic-tint), as the iRating pill in the licence colour.
+  const el = badge.firstElementChild as HTMLElement | null;
+  if (el && el.dataset.lic !== color) {
+    el.dataset.lic = color;
+    el.classList.add('lic-tint');
+    el.style.setProperty('--lic', /^#[0-9a-f]{6}$/i.test(color) ? color : '#888888');
+  }
   const v = delta == null ? 0 : Math.round(delta * 100) / 100;
   text(d, v > 0 ? `▲${v.toFixed(2)}` : v < 0 ? `▼${(-v).toFixed(2)}` : '');
   if (d.hidden !== !v) d.hidden = !v;

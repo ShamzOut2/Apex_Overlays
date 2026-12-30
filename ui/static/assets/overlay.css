@@ -572,7 +572,13 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* In the licence colour (when the licence column is hidden); the ▲▼ take the pill's text colour. */
 /* In the licence colour, but quietly: a tint and a rim of it, the figure in the text colour, so
    the iRating column no longer outshouts position, driver and gap. */
-.ir-pill.lic { background: color-mix(in srgb, var(--lic) 22%, rgba(0, 0, 0, 0.25)); border-color: color-mix(in srgb, var(--lic) 75%, transparent); color: var(--text); font-weight: 700; }
+.ir-pill.lic { background: color-mix(in srgb, var(--lic) 32%, rgba(0, 0, 0, 0.25)); border-color: color-mix(in srgb, var(--lic) 80%, transparent); color: var(--text); font-weight: 700; }
+/* The licence badge the same way: its colour as a tint and rim, the class and rating in the text
+   colour (over the colour the chip is given inline). */
+.lic-badge .chip.lic-tint { background: color-mix(in srgb, var(--lic) 32%, rgba(0, 0, 0, 0.25)) !important; color: var(--text) !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lic) 80%, transparent); }
+/* Positions stand out: bigger figures, on a line no taller than the row's own (line-height 1),
+   so rows and the column keep their size. */
+.row:not(.head) :is(.c-pos, .c-overall) { font-size: 1.3em; font-weight: 800; line-height: 1; }
 .ir-pill.lic .ir-delta.up { color: var(--good); }
 .ir-pill.lic .ir-delta.down { color: var(--bad); }
 .ir-delta { font-size: 0.78em; font-weight: 700; white-space: nowrap; }
@@ -1110,7 +1116,7 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .panel.modern .session-badge { border-radius: 0; padding: 0.12em 0.75em 0.08em; font-family: var(--fig); font-size: 0.82em; letter-spacing: 0.12em; clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
 .panel.modern .row.head .cell { font-family: var(--fig); font-size: 0.8em; font-weight: 600; letter-spacing: 0.14em; }
 .panel.modern .row:not(.head) { isolation: isolate; }
-.panel.modern .row:not(.head) :is(.c-pos, .c-overall) { font-family: var(--fig); font-size: 1.18em; font-weight: 700; line-height: 1.15; }
+.panel.modern .row:not(.head) :is(.c-pos, .c-overall) { font-family: var(--fig); font-size: 1.42em; font-weight: 700; line-height: 0.95; }
 .panel.modern .row:not(.head) :is(.c-gap, .c-interval, .c-lastLap, .c-bestLap, .c-gained, .c-laps, .c-lap, .c-pits, .c-stint, .c-incidents, .c-pitTime, .c-points, .c-seasonPoints, .c-fuelLeft, .c-fuelAdded, .c-fuelTotal, .c-srDelta, .c-g61Best) { font-family: var(--fig); font-size: 1.1em; font-weight: 600; line-height: 1.15; }
 .panel.modern .row:not(.head) .c-gap { font-weight: 700; }
 /* iRating, licence and class chips: slanted like the number chips. The iRating keeps its

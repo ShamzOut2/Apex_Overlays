@@ -14,7 +14,8 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ### Improvements
 - Each overlay design has its own typeface (Theme → Overlay font → As the design, the new default): Classic a broadcast timing screen in Titillium Web, Modern a pit wall in Archivo Narrow with Barlow Condensed figures, Professional an engineer's data sheet in IBM Plex Sans Condensed. All keep their digits one width, and overlays keep their size. The Segoe UI and other fonts are still there to pick
 - Small print is easier to read at a glance: labels and column heads are never smaller than about 9.5 px at the standard size, and notes such as the delta bar's reference a little larger and brighter
-- iRating in the licence colour is now a tint and rim of it, so the iRating column no longer outshouts position, driver and gap
+- The licence badge and iRating in the licence colour are now a tint and rim of it, the figures in the text colour, so they no longer outshout position, driver and gap
+- Positions in Standings and Relative are bigger figures (about a third larger), with rows and the column the same size as before
 - An overlay appearing (getting in the car, a session starting) settles in once, its header, rows and footer a beat apart
 - The settings window's text is set in Titillium Web, to go with the Barlow Condensed headings
 - Move & resize says what to do while it is on (drag on your screen, corner to resize, how to finish), and is greyed out until there is an overlay to move
