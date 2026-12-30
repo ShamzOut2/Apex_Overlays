@@ -13,6 +13,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 - Layout Market: a Report button on each layout, to ask for one that uses your work without permission (or should not be listed) to be taken down. Sharing a layout now asks you to confirm it is yours to share
 
 ### Improvements
+- Professional design: tighter spacing, tiles closer together and rows 25 px instead of 26.4 px at the standard size; text and columns the same size
 - Standings: cars within the close gap are joined by a bracket at the end of their rows with the gap between them on it, in every look (it was a thin line by the class stripe, Modern only). Colours → Battle brackets
 - Standings and Relative: the top three in each class have their positions in gold, silver and bronze with a glow, in every look (Colours → Gold, silver and bronze)
 - Each overlay design has its own typeface (Theme → Overlay font → As the design, the new default): Classic a broadcast timing screen in Titillium Web, Modern a pit wall in Archivo Narrow with Barlow Condensed figures, Professional an engineer's data sheet in IBM Plex Sans Condensed. All keep their digits one width, and overlays keep their size. The Segoe UI and other fonts are still there to pick
