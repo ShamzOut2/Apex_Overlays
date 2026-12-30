@@ -14,6 +14,9 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ### Improvements
 - Licence badges and iRating pills have a rim in the driver's licence colour that follows the badge's shape (slanted in Modern), whether or not the iRating is shown in the licence colour; Pro's black gets a light rim so it stands out too
 
+### Fixes
+- Shift lights: the learned change-up point no longer comes thousands of rpm early in gears where the tyres, not the engine, limit the pull (an LMP2's 2nd and 3rd said 5,000 rpm); it is now the highest rpm where the gear still clearly pulls harder. A learned point far below the car's own shift-light rpm from the game uses the game's instead
+
 ## 2.2.1
 
 ### New features
