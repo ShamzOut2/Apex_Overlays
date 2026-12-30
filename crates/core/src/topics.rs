@@ -2224,6 +2224,9 @@ pub struct Facts {
     pub fuel_laps: Option<f32>,
     pub fuel_to_add: Option<f32>,
     pub fuel_at_finish: Option<f32>,
+    /// Litres a lap (your average) and the tank's litres, for the strategy in the briefing.
+    pub fuel_per_lap: Option<f32>,
+    pub tank: f32,
 }
 
 /// Your last incident, for the engineer to tell: points, total after it, what it most likely
@@ -2262,19 +2265,21 @@ pub fn engineer(e: &Engine) -> EngineerOut {
     out.lap = mc.lap_completed;
     let mine = e.ref_lap(me);
 
-    // Undercut / overcut on the cars either side in your class.
+    // Undercut on the car ahead in your class, and the car behind that could undercut you: only
+    // while a stop is still to come and its window is open (fuel enough to make the end after
+    // stopping now), else there is no stop to play with.
     let r = rival(e);
+    let f = fuel_out(e);
     let gain = e.cfg.tyre_gain.max(0.0);
-    if out.race && gain > 0.0 {
-        if let Some(a) = r.ahead.as_ref().filter(|a| a.gap > 0.0 && a.gap < gain * 1.5) {
-            // Pit first: your out-lap on new tyres against their in-lap on old ones.
+    let window_open = f.stops.is_some_and(|n| n > 0) && f.window_opens_lap.is_none_or(|w| mc.lap_completed + 1 >= w);
+    if out.race && gain > 0.0 && window_open && !mc.on_pit_road {
+        // Pit first: your out-lap on new tyres against their in-lap on old ones gains about the
+        // tyre gain; come out ahead if that beats the gap.
+        if let Some(a) = r.ahead.as_ref().filter(|a| a.gap > 0.0 && a.gap < gain) {
             out.undercut.push(Undercut { kind: "undercut", car: eng_car(e, a.idx, a.gap), margin: round(gain - a.gap, 1) });
         }
-        if let Some(b) = r.behind.as_ref().filter(|b| b.gap < 0.0 && -b.gap < gain * 1.5) {
+        if let Some(b) = r.behind.as_ref().filter(|b| b.gap < 0.0 && -b.gap < gain) {
             out.undercut.push(Undercut { kind: "cover", car: eng_car(e, b.idx, b.gap), margin: round(-b.gap - gain, 1) });
-            if -b.gap > gain {
-                out.undercut.push(Undercut { kind: "overcut", car: eng_car(e, b.idx, b.gap), margin: round(-b.gap - gain, 1) });
-            }
         }
     }
 
@@ -2284,7 +2289,6 @@ pub fn engineer(e: &Engine) -> EngineerOut {
     if let Some(at) = pr.ghost_pct.filter(|_| pr.loss > 0.0 && mine > 0.0) {
         out.rejoin.at = Some(round(at, 3));
         out.rejoin.corner = traffic_corner(e, at);
-        let t = pr.loss;
         let mut around = Vec::new();
         let mut faster: Option<(EngCar, f32)> = None;
         for idx in 0..e.tel.cars.len() {
@@ -2297,9 +2301,9 @@ pub fn engineer(e: &Engine) -> EngineerOut {
             if theirs <= 0.0 {
                 continue;
             }
-            // Where it will be when you come out, and the time between it and you then.
-            let pct = (c.pct + t / theirs).rem_euclid(1.0);
-            let mut d = pct - at;
+            // Everyone drives on while you stop: who is near you as you come out is who is near
+            // the point you rejoin at (your position less the stop's time) now.
+            let mut d = c.pct - at;
             if d > 0.5 {
                 d -= 1.0;
             } else if d < -0.5 {
@@ -2343,7 +2347,8 @@ pub fn engineer(e: &Engine) -> EngineerOut {
 
     // Coaching: the corner your last lap lost most in against your best.
     let ct = corner_times(e);
-    if let Some(vs) = ct.vs.iter().find(|v| v.source == "allTime").or_else(|| ct.vs.iter().find(|v| v.source == "session")) {
+    // Not a lap that was cut short or invalid: no lesson in that.
+    if let Some(vs) = ct.vs.iter().find(|v| v.source == "allTime").or_else(|| ct.vs.iter().find(|v| v.source == "session")).filter(|_| ct.valid) {
         if let Some((i, loss)) = vs.deltas.iter().copied().enumerate().max_by(|a, b| a.1.total_cmp(&b.1)) {
             if loss > 0.05 {
                 let seg = ct.segments.get(i);
@@ -2357,7 +2362,6 @@ pub fn engineer(e: &Engine) -> EngineerOut {
     }
 
     // Fuel saving: lift and coast before the braking zones after the longest straights.
-    let f = fuel_out(e);
     if let Some(save) = f.save_per_lap.filter(|v| *v > 0.005) {
         let flow = if e.fuel_flow_full > 0.0 { e.fuel_flow_full } else { f.per_lap_avg.zip(f.lap_time).map(|(l, t)| l / t * 1.6).unwrap_or(0.0) };
         if flow > 0.0 {
@@ -2434,6 +2438,8 @@ pub fn engineer(e: &Engine) -> EngineerOut {
         fuel_laps: f.laps_in_tank.map(|v| round(v, 1)),
         fuel_to_add: f.fuel_to_add.map(|v| round(v, 1)),
         fuel_at_finish: f.per_lap_avg.zip(f.laps_remaining).map(|(p, l)| round(f.level - p * l, 1)),
+        fuel_per_lap: f.per_lap_avg.map(|v| round(v, 2)),
+        tank: round(f.capacity, 1),
     };
 
     // Your last incident.

@@ -137,6 +137,8 @@ pub struct Now {
     pub sof: i32,
     pub completed: i32,
     pub last_lap: f32,
+    /// Session time (s), for waiting on a lap's time.
+    pub time: f64,
     pub pos: i32,
     pub overall: i32,
     pub incidents: i32,
@@ -161,6 +163,9 @@ pub struct Recorder {
     /// Goals for the car and track being driven (set by the engine).
     pub goals: Option<crate::config::Goal>,
     session_num: i32,
+    /// The game gives a lap's time a moment after the line: the row waiting for it, the
+    /// time the car showed at the line (the lap before's) and until when to wait.
+    pending: Option<(usize, f32, f64)>,
 }
 
 impl Recorder {
@@ -185,9 +190,12 @@ impl Recorder {
         self.lap_pit |= n.on_pit_road;
         if n.completed > self.completed && self.completed >= 0 && n.completed >= 1 {
             let clean = n.incidents == self.lap_incidents && !self.lap_pit;
+            // The time shown at the line is still the lap before's: the lap's own comes in a
+            // moment (filled in below); none if it never does.
+            self.pending = Some((r.laps.len(), n.last_lap, n.time + 5.0));
             r.laps.push(LapRow {
                 lap: n.completed,
-                time: if n.last_lap > 0.0 { n.last_lap } else { 0.0 },
+                time: 0.0,
                 pos: n.pos,
                 overall: n.overall,
                 incidents: n.incidents,
@@ -208,6 +216,25 @@ impl Recorder {
         if n.completed != self.completed {
             self.completed = n.completed;
             self.lap_incidents = n.incidents;
+        }
+        // The lap's time arriving: into its row (and the goals worked out again with it).
+        if let Some((row, stale, until)) = self.pending {
+            let fresh = n.last_lap > 0.0 && (n.last_lap - stale).abs() > 1e-4;
+            // No change in 5 s: the game gave the time with the line itself (as Le Mans Ultimate
+            // and the built-in race do), so the time shown is the lap's.
+            let timed_out = n.time > until;
+            if fresh || timed_out {
+                self.pending = None;
+                if n.last_lap > 0.0 {
+                    if let Some(r) = self.cur.as_mut() {
+                        if let Some(l) = r.laps.get_mut(row) {
+                            l.time = n.last_lap;
+                        }
+                        r.goals = self.goals.as_ref().map(|g| g.result(r));
+                    }
+                    self.save();
+                }
+            }
         }
     }
 
@@ -249,6 +276,7 @@ impl Recorder {
             ..Default::default()
         });
         self.session_num = n.key.1;
+        self.pending = None;
         self.completed = n.completed;
         self.lap_incidents = n.incidents;
         self.lap_pit = n.on_pit_road;
@@ -333,17 +361,43 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("apex-debrief-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let mut r = Recorder::new(Some(dir.clone()));
-        r.update(&now(0, 0.0, 6, 0, false));
-        r.update(&now(1, 138.2, 5, 0, false));
-        r.update(&now(1, 138.2, 5, 2, false));
-        r.update(&now(2, 137.6, 4, 2, false)); // 2x during lap 2
-        r.update(&now(2, 137.6, 4, 2, true)); // through the pit lane during lap 3
-        r.update(&now(3, 137.9, 4, 2, false));
-        r.update(&now(4, 137.1, 3, 2, false));
+        // A game that gives the time with the line: taken after the wait.
+        {
+            let mut r2 = Recorder::new(None);
+            let mut n = now(0, 0.0, 6, 0, false);
+            r2.update(&n);
+            n.completed = 1;
+            n.last_lap = 120.5;
+            n.time = 10.0;
+            r2.update(&n);
+            n.time = 16.0;
+            r2.update(&n);
+            assert_eq!(r2.cur.as_ref().unwrap().laps[0].time, 120.5);
+        }
+        // Each lap's time shows a tick after the line (as in the game): the row gets that one.
+        let mut t = 0.0;
+        let mut step = |r: &mut Recorder, c: i32, last: f32, pos: i32, inc: i32, pit: bool| {
+            t += 1.0;
+            let mut n = now(c, last, pos, inc, pit);
+            n.time = t;
+            r.update(&n);
+        };
+        step(&mut r, 0, 0.0, 6, 0, false);
+        step(&mut r, 1, 0.0, 5, 0, false);
+        step(&mut r, 1, 138.2, 5, 0, false);
+        step(&mut r, 1, 138.2, 5, 2, false);
+        step(&mut r, 2, 138.2, 4, 2, false); // 2x during lap 2
+        step(&mut r, 2, 137.6, 4, 2, false);
+        step(&mut r, 2, 137.6, 4, 2, true); // through the pit lane during lap 3
+        step(&mut r, 3, 137.6, 4, 2, false);
+        step(&mut r, 3, 137.9, 4, 2, false);
+        step(&mut r, 4, 137.9, 3, 2, false);
+        step(&mut r, 4, 137.1, 3, 2, false);
         let cur = r.cur.clone().unwrap();
         assert_eq!(cur.laps.len(), 4);
         assert_eq!((cur.start_pos, cur.finish_pos), (6, 3));
         assert_eq!(cur.laps.iter().map(|l| l.clean).collect::<Vec<_>>(), vec![true, false, false, true]);
+        assert_eq!(cur.laps.iter().map(|l| l.time).collect::<Vec<_>>(), vec![138.2, 137.6, 137.9, 137.1], "each lap its own time, not the one before");
         assert_eq!(cur.best_lap(), Some(137.1));
         assert_eq!(cur.incidents(), 2);
         // Written out as it goes.

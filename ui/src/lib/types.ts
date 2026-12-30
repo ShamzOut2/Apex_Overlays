@@ -896,6 +896,8 @@ export interface Engineer {
     fuelLaps: number | null;
     fuelToAdd: number | null;
     fuelAtFinish: number | null;
+    fuelPerLap: number | null;
+    tank: number;
   };
 }
 

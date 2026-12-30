@@ -862,6 +862,7 @@ impl Engine {
             sof,
             completed: c.lap_completed,
             last_lap: c.last_lap,
+            time: self.tel.session_time,
             pos: c.class_position,
             overall: c.position,
             incidents: self.tel.incidents,

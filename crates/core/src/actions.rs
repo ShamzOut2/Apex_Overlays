@@ -43,6 +43,7 @@ pub const QUESTIONS: &[(&str, &str, &[&str])] = &[
     ("undercut", "the undercut", &["undercut", "can I undercut", "overcut"]),
     ("coach", "where I am losing time", &["where am I losing time", "where am I slow", "coaching", "how can I go faster"]),
     ("goals", "my goals", &["goals", "how are my goals", "practice goals"]),
+    ("briefing", "the race briefing", &["briefing", "race briefing", "what's the plan", "what's the strategy", "strategy"]),
     ("repeat", "say that again", &["say again", "repeat", "say that again", "what was that"]),
 ];
 

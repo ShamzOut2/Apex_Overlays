@@ -78,6 +78,7 @@ const ENGINEER_QUESTIONS: [string, string][] = [
   ['undercut', 'the undercut'],
   ['coach', 'where I am losing time'],
   ['goals', 'my goals'],
+  ['briefing', 'for the race briefing'],
   ['repeat', 'to say that again'],
 ];
 

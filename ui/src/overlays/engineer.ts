@@ -11,6 +11,10 @@ import { parseSpellings, speakName } from '../lib/speakName';
 import type { EngCar, Engineer, GoalsLive, Player, Session, Status, Traffic } from '../lib/types';
 
 /** A lap time as said aloud: "1 19.7" (the voice reads "1:19.683" badly). */
+/** Units for what is said: the app's (Settings → Units, the game's when automatic). */
+let imperial = false;
+const fuelSaid = (litres: number, digits = 1) => (imperial ? `${(litres / 3.785).toFixed(digits)} gallons` : `${litres.toFixed(digits)} litres`);
+const tempSaid = (c: number, unit = true) => `${Math.round(imperial ? c * 1.8 + 32 : c)}${unit ? ' degrees' : ''}`;
 const lapSaid = (t: number) => (t >= 60 ? `${Math.floor(t / 60)} ${(t % 60).toFixed(1).padStart(4, '0')}` : t.toFixed(1));
 
 const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
@@ -37,7 +41,20 @@ export const engineer: OverlayDef = {
   size: [460, 70],
   commonDefaults: { hideWhenNotDriving: true },
   settings: [
-    { key: 'voice', label: 'Voice (part of its name)', type: 'text', default: '', placeholder: 'e.g. Ryan, Sonia, Guy', group: 'Voice', help: 'One of the voices installed in Windows (Settings → Time & language → Speech adds more). Empty: Windows’ default' },
+    {
+      key: 'voiceKind',
+      label: 'Voice',
+      type: 'select',
+      default: 'default',
+      options: [
+        ['default', 'Windows’ default'],
+        ['female', 'Female'],
+        ['male', 'Male'],
+      ],
+      group: 'Voice',
+      help: 'A female or male voice from those installed in Windows (Zira, Hazel, Sonia, Aria… or David, George, Ryan, Guy…). Windows Settings → Time & language → Speech adds more, including natural-sounding ones',
+    },
+    { key: 'voice', label: 'A particular voice (part of its name)', type: 'text', default: '', placeholder: 'e.g. Sonia, Hazel, Ryan', group: 'Voice', help: 'Picks that voice whatever is chosen above. Empty: by the choice above' },
     { key: 'rate', label: 'Speed', type: 'number', default: 1.1, min: 0.6, max: 1.8, step: 0.05, group: 'Voice' },
     { key: 'volume', label: 'Volume', type: 'number', default: 90, min: 10, max: 100, step: 5, unit: '%', group: 'Voice' },
     {
@@ -79,6 +96,7 @@ export const engineer: OverlayDef = {
     { key: 'quietBraking', label: 'Wait while I brake', type: 'bool', default: true, group: 'Voice', help: 'Holds a message while you are braking hard, and says it once you are off the brakes' },
     { key: 'subtitle', label: 'Show what it says', type: 'bool', default: true, group: 'Voice' },
     { key: 'sayIncidents', label: 'My incidents, and who with (“4x, contact with Moreau”)', type: 'bool', default: true, group: 'Callouts' },
+    { key: 'sayBriefing', label: 'A briefing before the race (the session and the strategy)', type: 'bool', default: true, group: 'Callouts' },
     { key: 'sayTraffic', label: 'Faster cars catching me', type: 'bool', default: true, group: 'Callouts' },
     { key: 'sayRejoin', label: 'Where I would rejoin (before a stop and on pit road)', type: 'bool', default: true, group: 'Callouts' },
     { key: 'sayOpponents', label: 'Drivers worth knowing about', type: 'bool', default: true, group: 'Callouts' },
@@ -134,10 +152,19 @@ export const engineer: OverlayDef = {
 
     // The radio: one message at a time, the most important first, none said twice in a row.
     let voice: SpeechSynthesisVoice | null = null;
+    // Windows' voices by who they sound like (their names are all the browser says of them).
+    const FEMALE = /zira|hazel|susan|catherine|linda|heera|aria|jenny|sonia|libby|maisie|natasha|clara|emma|ava|michelle|elizabeth|eva|helena|hedda|katja|julie|hortense|elsa|irina|paulina|haruka|huihui|yaoyao|heami|maria|sabina|female/i;
+    const MALE = /david|mark|george|ryan|guy|james|richard|sean|thomas|william|christopher|eric|roger|steffan|brian|andrew|ravi|paul|stefan|pablo|raul|claude|daniel|male/i;
     const pickVoice = () => {
       const want = String(s.voice ?? '').trim().toLowerCase();
       const all = speechSynthesis.getVoices();
-      voice = (want && all.find((v) => v.name.toLowerCase().includes(want))) || all.find((v) => v.default) || all[0] || null;
+      // English first: an English voice reads English callouts best.
+      const english = all.filter((v) => v.lang.toLowerCase().startsWith('en'));
+      const pool = english.length ? english : all;
+      const kind = String(s.voiceKind ?? 'default');
+      const byKind = kind === 'female' ? pool.find((v) => FEMALE.test(v.name) && !/\bmale\b/i.test(v.name)) : kind === 'male' ? pool.find((v) => MALE.test(v.name) && !FEMALE.test(v.name)) : undefined;
+      voice = (want && all.find((v) => v.name.toLowerCase().includes(want))) || byKind || all.find((v) => v.default) || all[0] || null;
+      if (all.length && kind !== 'default' && !byKind && !want) ctx.log?.(`race engineer: no ${kind} voice installed in Windows; using ${voice?.name ?? 'the default'}`);
     };
     pickVoice();
     speechSynthesis.onvoiceschanged = pickVoice;
@@ -196,14 +223,24 @@ export const engineer: OverlayDef = {
     let changeDue = false;
     let riskSaid = false;
     let incidentSeen = -1;
-    const toldAbout = new Set<number>();
+    const toldAbout = new Set<string>();
     let goalsMet: { lap: boolean; consistency: boolean; clean: boolean } | null = null;
 
     const onEngineer = (d: Engineer) => {
       if (!d.connected) return;
+      latest = d;
+      // A new lap; a lap count going back is a new session (no lesson from the last one).
+      const first = lap < 0 || d.lap < lap;
       const newLap = d.lap !== lap;
-      const first = lap < 0;
       lap = d.lap;
+      // Before the start of a race (gridding, warm-up, parade laps): the briefing, once.
+      const pre = !!session && session.isRace && ['Get in car', 'Warmup', 'Parade laps'].includes(session.sessionState);
+      const raceKey = session ? `${session.trackId}|${session.timeTotal}|${session.lapsTotal}` : '';
+      if (s.sayBriefing !== false && pre && briefed !== raceKey) {
+        briefed = raceKey;
+        riskSaid = true;
+        radio('briefing', briefing(), 3, 60);
+      }
       // At the start of a race: where it goes wrong here.
       if (s.sayRisk !== false && !riskSaid && d.race && d.risk.length) {
         riskSaid = true;
@@ -234,22 +271,27 @@ export const engineer: OverlayDef = {
       // Drivers worth knowing about, once each per session, as they come close.
       if (s.sayOpponents !== false) {
         for (const o of d.opponents) {
-          if (Math.abs(o.gap) > 1.5 || toldAbout.has(o.idx)) continue;
-          toldAbout.add(o.idx);
+          const who = `${o.idx}|${o.name}`;
+          if (Math.abs(o.gap) > 1.5 || toldAbout.has(who)) continue;
+          toldAbout.add(who);
           radio(`opp${o.idx}`, `${o.gap < 0 ? 'Behind you' : 'Ahead'}, ${say(o)}. ${o.notes[0][0].toUpperCase()}${o.notes[0].slice(1)}.${o.notes[0].includes('dived') ? ` ${salt('dive')}` : ''}`, 2, 5);
         }
       }
       if (newLap && !first) {
         // The corner the lap lost most in.
         if (s.sayCoach !== false && d.coach.corner && d.coach.loss >= 0.15) radio('coach', `${d.coach.loss >= 0.5 ? salt('loss') : ''}Lost ${tenths(d.coach.loss)} at ${corner(d.coach.corner)}.`, 1, 60);
-        // Fuel saving, every few laps while it is needed.
-        if (s.sayFuel !== false && d.fuelSave && d.fuelSave.liftPerLap >= 0.1) {
+        // Fuel saving, every few laps while it can save a stop (what the saving is for).
+        if (s.sayFuel !== false && d.race && d.fuelSave && d.fuelSave.liftPerLap >= 0.1) {
           const where = d.fuelSave.corners.slice(0, 2).map(corner).join(' and ');
-          radio('fuel', `Fuel. Save ${d.fuelSave.savePerLap.toFixed(2)} litres a lap. Lift ${d.fuelSave.liftPerLap.toFixed(1)} seconds a lap, into ${where}.`, 2, 180);
+          const aim = (d.stint.stops ?? 0) <= 1 ? 'to go to the end without stopping' : 'to save a stop';
+          radio('fuel', `Fuel. Save ${fuelSaid(d.fuelSave.savePerLap, 2)} a lap ${aim}. Lift ${d.fuelSave.liftPerLap.toFixed(1)} seconds a lap${where ? `, into ${where}` : ''}.`, 2, 180);
         }
-        // A stop next lap: where you would come out.
-        if (s.sayStint !== false && d.stint.nextStopLap != null && d.stint.nextStopLap - d.lap === 1) radio('box', 'Box next lap.', 3, 120);
-        if (s.sayRejoin !== false && d.stint.nextStopLap != null && d.stint.nextStopLap - d.lap <= 1) rejoin(d, 'If you box now');
+        // The lap before a stop (races only): box next lap, and where you would come out.
+        const toStop = d.stint.nextStopLap != null ? d.stint.nextStopLap - d.lap : null;
+        if (d.race && toStop === 1) {
+          if (s.sayStint !== false) radio('box', 'Box next lap.', 3, 120);
+          if (s.sayRejoin !== false) rejoin(d, 'If you box now');
+        }
         // Undercuts.
         if (s.sayUndercut !== false) {
           const u = d.undercut.find((x) => x.kind === 'undercut' && x.car && x.margin > 0);
@@ -267,20 +309,19 @@ export const engineer: OverlayDef = {
         radio('weather', `${d.weather.call.startsWith('wets') ? salt('rain') : ''}${msg}`, 3, 90);
       }
       weatherCall = d.weather.call;
-      latest = d;
     };
     let latest: Engineer | null = null;
     let session: Session | null = null;
     let traffic: Traffic | null = null;
     let goalsNow: GoalsLive | null = null;
 
-    const rejoin = (d: Engineer, lead: string) => {
+    const rejoin = (d: Engineer, lead: string, prio = 2) => {
       const r = d.rejoin;
       if (r.at == null) return;
       const near = r.around[0];
       let msg = `${lead}, you rejoin ${near ? `${near.gap > 0 ? 'behind' : 'ahead of'} ${say(near)}${near.className ? ` in the ${near.className}` : ''}` : 'in clear air'}${r.corner ? `, at ${corner(r.corner)}` : ''}.`;
       if (r.faster) msg += ` ${r.faster[0].className} ${say(r.faster[0])} reaches you ${secs(r.faster[1])} later.`;
-      radio('rejoin', msg, 2, 45);
+      radio('rejoin', msg, prio, 45);
     };
 
     /** Answers a question (a button, or a phrase heard by push to talk). */
@@ -289,9 +330,12 @@ export const engineer: OverlayDef = {
       const f = d?.facts;
       const reply = (msg: string) => radio(`ask${performance.now()}`, msg, 4, 0);
       if (q === 'listening') {
-        if (s.subtitle !== false) {
+        if (s.subtitle !== false && !speaking) {
           text(line, 'Listening…');
           toggle(root, 'auto-hidden', false);
+          // No answer coming (no desktop app to listen): not left on screen.
+          clearTimeout(hideTimer);
+          hideTimer = window.setTimeout(() => !speaking && toggle(root, 'auto-hidden', true), 8000);
         }
         return;
       }
@@ -315,13 +359,15 @@ export const engineer: OverlayDef = {
         case 'behind': {
           const c = q === 'ahead' ? f.ahead : f.behind;
           if (!c) return reply(`Nobody ${q} in class.`);
-          return reply(`${q === 'ahead' ? 'Ahead' : 'Behind'}, ${say(c)}, number ${c.number}, ${gapSaid(c.gap)}.${c.notes.length ? ` ${c.notes[0][0].toUpperCase()}${c.notes[0].slice(1)}.` : ''}`);
+          return reply(`${q === 'ahead' ? 'Ahead' : 'Behind'}, ${say(c)}, ${gapSaid(c.gap)}.${c.notes.length ? ` ${c.notes[0][0].toUpperCase()}${c.notes[0].slice(1)}.` : ''}`);
         }
         case 'fuel': {
           if (f.fuelLaps == null) return reply('Fuel figures need a lap or two first.');
           let m = `${f.fuelLaps.toFixed(1)} laps of fuel.`;
-          if (f.fuelAtFinish != null) m += f.fuelAtFinish >= 0 ? ` You make the finish with ${f.fuelAtFinish.toFixed(1)} litres spare.` : ` Short by ${(-f.fuelAtFinish).toFixed(1)} litres to the finish.`;
-          if (d.fuelSave) m += ` Save ${d.fuelSave.savePerLap.toFixed(2)} a lap, or add ${f.fuelToAdd?.toFixed(0) ?? 'more'} at the stop.`;
+          if (f.fuelAtFinish != null) m += f.fuelAtFinish >= 0 ? ` You make the finish with ${fuelSaid(f.fuelAtFinish)} spare.` : ` Short by ${fuelSaid(-f.fuelAtFinish)} to the finish.`;
+          const add = addAtStop(f);
+          if (add != null) m += (d.stint.stops ?? 1) <= 1 ? ` Add about ${fuelSaid(add, 0)} at your stop.` : ` ${d.stint.stops} stops: fill up at each.`;
+          if (d.fuelSave) m += ` Or save ${fuelSaid(d.fuelSave.savePerLap, 2)} a lap ${(d.stint.stops ?? 0) <= 1 ? 'and go to the end without stopping' : 'and save a stop'}.`;
           return reply(m);
         }
         case 'laps': {
@@ -340,11 +386,11 @@ export const engineer: OverlayDef = {
           return reply(`${d.stint.stops === 1 ? 'One stop' : `${d.stint.stops} stops`} to go.${d.stint.nextStopLap != null ? ` Box on lap ${d.stint.nextStopLap}, in ${Math.max(0, d.stint.nextStopLap - d.lap)} laps.` : ''}${d.stint.nextDriver ? ` ${d.stint.nextDriver} is next in the car.` : ''}`);
         case 'rejoin':
           lastSaid.delete('rejoin');
-          return d.rejoin.at == null ? reply('I cannot work out the rejoin yet.') : rejoin(d, 'If you box now');
+          return d.rejoin.at == null ? reply('I cannot work out the rejoin yet.') : rejoin(d, 'If you box now', 4);
         case 'weather': {
           const w = session;
           const call = { wets: ' Box for wets.', slicks: ' Box for slicks.', wetsSoon: ' Wets soon.', slicksSoon: ' Slicks soon.', '': '' }[d.weather.call];
-          return reply(w ? `Track ${w.wetnessLabel.toLowerCase()}, ${w.weatherTrend}. ${w.precipitation > 0 ? `Rain ${Math.round(w.precipitation * 100)} percent.` : 'No rain.'} Track ${Math.round(w.trackTemp)} degrees.${call}` : `Track ${d.weather.trend}.${call}`);
+          return reply(w ? `Track ${w.wetnessLabel.toLowerCase()}, ${w.weatherTrend}. ${w.precipitation > 0 ? `Rain ${Math.round(w.precipitation * 100)} percent.` : 'No rain.'} Track ${tempSaid(w.trackTemp)}.${call}` : `Track ${d.weather.trend}.${call}`);
         }
         case 'incidents':
           return reply(`${f.incidents} incident${f.incidents === 1 ? '' : 's'}${f.incidentLimit ? `, the limit is ${f.incidentLimit}` : ''}.`);
@@ -360,6 +406,8 @@ export const engineer: OverlayDef = {
         }
         case 'coach':
           return reply(d.coach.corner ? `Your last lap lost most at ${corner(d.coach.corner)}, ${tenths(d.coach.loss)} on your best.` : 'Nothing big. That lap was close to your best everywhere.');
+        case 'briefing':
+          return reply(briefing());
         case 'goals': {
           const g = goalsNow;
           if (!g?.set) return reply('No goals set for this car and track.');
@@ -372,6 +420,53 @@ export const engineer: OverlayDef = {
       }
     };
     let askSeen = -1;
+
+    /** Fuel to add at your next stop (the tank nearly empty by then): what the finish needs,
+     *  with a lap to spare, at most a full tank. Not "fuel to add" from the calculator: that is
+     *  what fits if you stopped this lap. */
+    const addAtStop = (f: Engineer['facts']) => {
+      if (f.fuelAtFinish == null || f.fuelAtFinish >= 0 || !f.fuelPerLap) return null;
+      const need = -f.fuelAtFinish + f.fuelPerLap;
+      return f.tank > 0 ? Math.min(need, f.tank) : need;
+    };
+
+    /** Before the race: the session and the plan. */
+    const briefing = () => {
+      const d = latest;
+      const w = session;
+      if (!d || !w) return 'No session yet.';
+      const f = d.facts;
+      const parts: string[] = [];
+      const track = `${w.trackName}${w.trackConfig ? `, ${w.trackConfig}` : ''}`;
+      const length = w.timeTotal ? `${Math.round(w.timeTotal / 60)} minutes` : w.lapsTotal ? `${w.lapsTotal} laps` : '';
+      parts.push(`Race briefing. ${track}${length ? `, ${length}` : ''}${w.estLapsTotal && w.timeTotal ? `, about ${w.estLapsTotal} laps` : ''}.`);
+      // The grid position, once the game gives one (before that it reads 0).
+      const field = `${f.classCars > 1 ? `${f.classCars} cars in your class` : ''}${w.sof ? `${f.classCars > 1 ? ', ' : ''}strength of field ${Math.round(w.sof / 100) / 10} K` : ''}`;
+      if (f.classPosition > 0) parts.push(`You start P${f.classPosition}${f.classCars > 1 ? ` of ${f.classCars} in class` : ''}${w.sof ? `, strength of field ${Math.round(w.sof / 100) / 10} K` : ''}.`);
+      else if (field) parts.push(`${field[0].toUpperCase()}${field.slice(1)}.`);
+      parts.push(`Air ${tempSaid(w.airTemp, false)}, track ${tempSaid(w.trackTemp)}, ${w.wetnessLabel.toLowerCase()}${w.precipitation > 0 ? `, rain ${Math.round(w.precipitation * 100)} percent` : ''}${w.weatherTrend !== 'stable' ? `, ${w.weatherTrend}` : ''}.`);
+      // The plan: fuel a lap, stops and when.
+      if (f.fuelPerLap && d.stint.lapsPerStint) {
+        const stops = d.stint.stops ?? 0;
+        let plan = `Strategy. You use ${fuelSaid(f.fuelPerLap, 2)} a lap, ${Math.floor(d.stint.lapsPerStint)} laps a tank.`;
+        if (!stops) plan += ' No stop needed: fuel to the end.';
+        else {
+          const first = d.stint.nextStopLap;
+          const laps: number[] = [];
+          if (first != null) for (let k = 0; k < Math.min(stops, 3); k++) laps.push(Math.round(first + k * d.stint.lapsPerStint));
+          plan += ` ${stops === 1 ? 'One stop' : `${stops} stops`}${laps.length ? `, around lap ${laps.join(', then lap ')}` : ''}.`;
+          const add = addAtStop(f);
+          if (add != null) plan += stops === 1 ? ` Add about ${fuelSaid(add, 0)} at the stop.` : ' Fill up at each stop.';
+        }
+        if (d.weather.call) plan += { wets: ' And it is wet: start on wets.', slicks: ' Slicks will do.', wetsSoon: ' Rain is coming: be ready to box for wets.', slicksSoon: ' The track is drying: slicks soon.', '': '' }[d.weather.call];
+        parts.push(plan);
+      } else parts.push('Strategy once I have your fuel use: a lap or two will do it.');
+      if (d.risk.length) parts.push(`Lap one: careful at ${d.risk.slice(0, 2).map((r) => corner(r[0])).join(' and ')}.`);
+      if (w.incidentLimit) parts.push(`Incident limit ${w.incidentLimit}.`);
+      parts.push('Good luck.');
+      return parts.join(' ');
+    };
+    let briefed = '';
 
     return {
       update(topic, data) {
@@ -405,7 +500,9 @@ export const engineer: OverlayDef = {
         }
         if (topic === 'session') {
           session = data as Session;
+          imperial = ctx.units === 'imperial';
           if (!(data as Session).connected) {
+            briefed = '';
             lap = -1;
             riskSaid = false;
             toldAbout.clear();

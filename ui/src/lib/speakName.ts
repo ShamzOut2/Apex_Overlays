@@ -157,7 +157,8 @@ export function speakName(raw: string, number: string, style: string, spellings:
   let whole = raw;
   for (const [re, to] of spellings) whole = whole.replace(re, to);
   const words = tidyName(whole);
-  if (!words.length) return `car ${number}`;
+  // Nothing but numbers or symbols: no number read out for a name.
+  if (!words.length || !words.some((w) => /\p{L}/u.test(w))) return 'that car';
   const said = style === 'full' ? words.filter((x) => !SUFFIXES.has(x.toLowerCase())).join(' ') : style === 'first' ? words[0] : surname(words);
   let out = said;
   for (const [re, to] of spellings) out = out.replace(re, to);

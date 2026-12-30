@@ -18,6 +18,10 @@ pub fn start(hub: Arc<Hub>) {
     std::thread::spawn(move || {
         #[cfg(windows)]
         {
+            // Windows' runtime on this thread (as for VR's capture), before any of its objects.
+            if let Err(e) = unsafe { windows::Win32::System::WinRT::RoInitialize(windows::Win32::System::WinRT::RO_INIT_MULTITHREADED) } {
+                log::warn!("engineer: could not start Windows' runtime for speech ({e})");
+            }
             let rec = match make() {
                 Ok(r) => r,
                 Err(e) => {
@@ -68,7 +72,18 @@ pub fn listen() {
 fn make() -> windows::core::Result<windows::Media::SpeechRecognition::SpeechRecognizer> {
     use windows::core::HSTRING;
     use windows::Media::SpeechRecognition::{SpeechRecognitionListConstraint, SpeechRecognitionResultStatus, SpeechRecognizer};
-    let rec = SpeechRecognizer::new()?;
+    // An English recogniser for the English questions (UK, US, any English), else the system's.
+    let english = SpeechRecognizer::SupportedGrammarLanguages().ok().and_then(|langs| {
+        let tags: Vec<_> = langs.into_iter().collect();
+        ["en-GB", "en-US"]
+            .iter()
+            .find_map(|want| tags.iter().find(|l| l.LanguageTag().is_ok_and(|t| t.to_string().eq_ignore_ascii_case(want))).cloned())
+            .or_else(|| tags.iter().find(|l| l.LanguageTag().is_ok_and(|t| t.to_string().to_lowercase().starts_with("en"))).cloned())
+    });
+    let rec = match &english {
+        Some(lang) => SpeechRecognizer::Create(lang)?,
+        None => SpeechRecognizer::new()?,
+    };
     let phrases: Vec<HSTRING> = apex_core::actions::QUESTIONS.iter().flat_map(|(_, _, p)| p.iter().map(|x| HSTRING::from(*x))).collect();
     let list: windows_collections::IIterable<HSTRING> = phrases.into();
     let constraint = SpeechRecognitionListConstraint::Create(&list)?;

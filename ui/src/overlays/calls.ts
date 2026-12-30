@@ -17,7 +17,7 @@ const SAMPLE: Engineer = {
   stint: { available: true, stops: 1, lapsPerStint: 21, nextStopLap: 14, nextDriver: '', changeDue: false },
   risk: [],
   incident: null,
-  facts: { position: 8, classPosition: 3, classCars: 10, ahead: null, behind: null, aheadTrend: null, behindTrend: null, lastLap: 138.2, bestLap: 137.6, incidents: 2, incidentLimit: 17, lapsLeft: 9, timeLeft: 720, fuelLaps: 6.2, fuelToAdd: 12, fuelAtFinish: -7.5 },
+  facts: { position: 8, classPosition: 3, classCars: 10, ahead: null, behind: null, aheadTrend: null, behindTrend: null, lastLap: 138.2, bestLap: 137.6, incidents: 2, incidentLimit: 17, lapsLeft: 9, timeLeft: 720, fuelLaps: 6.2, fuelToAdd: 12, fuelAtFinish: -7.5, fuelPerLap: 2.66, tank: 106 },
 };
 
 const WEATHER: Record<string, string> = { wets: 'Box for wets', slicks: 'Box for slicks', wetsSoon: 'Wets soon: the track is getting wetter', slicksSoon: 'Slicks soon: the track is drying' };
@@ -61,7 +61,13 @@ export const calls: OverlayDef = {
         const where = near ? `${near.gap > 0 ? 'behind' : 'ahead of'} #${near.number} ${near.name}` : 'in clear air';
         rows.push(line('REJOIN', `${where}${r.corner ? ` at ${r.corner}` : ''}${r.faster ? ` · ${r.faster[0].className} #${r.faster[0].number} ${Math.round(r.faster[1])}s later` : ''} (stop ${Math.round(r.loss)}s)`));
       }
-      if (s.showFuel !== false && d.fuelSave) rows.push(line('FUEL', `Save ${d.fuelSave.savePerLap.toFixed(2)} L/lap: lift ${d.fuelSave.liftPerLap.toFixed(1)}s a lap into ${d.fuelSave.corners.slice(0, 2).join(', ')}`, 'warn'));
+      if (s.showFuel !== false && d.fuelSave) {
+        // The saving that would cut a stop: one stop left, none; more, one fewer.
+        const imp = ctx.units === 'imperial';
+        const save = imp ? `${(d.fuelSave.savePerLap / 3.785).toFixed(3)} gal` : `${d.fuelSave.savePerLap.toFixed(2)} L`;
+        const where = d.fuelSave.corners.slice(0, 2).join(', ');
+        rows.push(line('FUEL', `Save ${save}/lap ${(d.stint.stops ?? 0) <= 1 ? 'to skip the stop' : 'to save a stop'}: lift ${d.fuelSave.liftPerLap.toFixed(1)}s a lap${where ? ` into ${where}` : ''}`, 'warn'));
+      }
       if (s.showWeather !== false && d.weather.call) rows.push(line('TYRES', WEATHER[d.weather.call], d.weather.call.endsWith('Soon') ? '' : 'warn'));
       if (s.showStint !== false && d.stint.available && d.stint.stops) rows.push(line('STOP', `${d.stint.stops} to go${d.stint.nextStopLap != null ? ` · next on lap ${d.stint.nextStopLap}` : ''}${d.stint.nextDriver ? ` · ${d.stint.nextDriver} next` : ''}`, d.stint.changeDue ? 'warn' : ''));
       list.replaceChildren(...rows);
