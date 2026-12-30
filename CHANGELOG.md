@@ -7,7 +7,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### Improvements
-- Licence badges, and iRating in the licence colour, have a rim in the licence's own colour that follows the badge's shape (slanted in Modern); Pro's black gets a light rim so it stands out too
+- Licence badges and iRating pills have a rim in the driver's licence colour that follows the badge's shape (slanted in Modern), whether or not the iRating is shown in the licence colour; Pro's black gets a light rim so it stands out too
 
 ## 2.2.1
 
