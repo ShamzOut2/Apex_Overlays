@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Improvements
+- Professional design: tighter spacing (about a third less), tiles closer together and slimmer rows, text and columns the same size
+
 ## 2.2.1
 
 ### New features
