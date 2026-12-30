@@ -7,6 +7,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### New features
+- Layouts for your car: each saved layout can be for car classes (GT3, GT4, TCR, GTP / Hypercar, LMP2, LMP3, GTE, Porsche Cup, MX-5, formula, stock cars; as many as you like), a game's own class name, or particular cars, under Layouts → 🏎. Getting into one of those cars switches to that layout, together with its session types if you tick them. When more than one fits, the most particular wins: that very car, then its class, each with the session type ahead of without. Shared layout files carry the cars and classes too
 - Start with the essentials: a new install's Overlays page adds Relative, Standings, Fuel calculator, Delta bar and Driver inputs in one click, laid out on your main monitor with none over another
 - Privacy: General → App → Privacy says in short what the app sends from your PC (no accounts, analytics or tracking; the update check, a licence key if you enter one, shared shift points and pit times if on, Garage 61 and iRacing only if connected), with the full privacy notice (PRIVACY.md) a click away
 - Layout Market: a Report button on each layout, to ask for one that uses your work without permission (or should not be listed) to be taken down. Sharing a layout now asks you to confirm it is yours to share

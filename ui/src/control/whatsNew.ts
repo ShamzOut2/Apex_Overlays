@@ -23,6 +23,13 @@ export interface TourStop {
 /** The key changes, newest version first. */
 export const STOPS: TourStop[] = [
   {
+    since: '2.2.1',
+    page: 'overlays',
+    target: '.layout-menu summary',
+    title: 'Layouts for your car',
+    text: 'Layouts → 🏎 on a layout: the car classes it is for (GT3, GT4, TCR and more, as many as you like), or particular cars. Getting into one of those cars switches to it, with the session types (P Q W R) too if you tick them: a GT3 race layout, a TCR one, one for qualifying in any car.',
+  },
+  {
     since: '2.2.0',
     page: 'general',
     target: '.field[data-key="overlayWindows"]',

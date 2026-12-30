@@ -45,6 +45,9 @@ interface ShareFile {
   /** A saved layout's name and the session types it is used for. */
   name?: string;
   sessions?: string[];
+  /** The car classes and cars it is for. */
+  classes?: string[];
+  cars?: string[];
   overlays: SharedOverlay[];
   theme?: Record<string, unknown>;
 }
@@ -56,6 +59,157 @@ const SESSION_TYPES: [string, string, string][] = [
   ['warmup', 'W', 'Warmup'],
   ['race', 'R', 'Race'],
 ];
+
+/** Car classes a layout can be for (the same list as CAR_CLASSES in crates/core/src/config.rs). */
+const CAR_CLASSES: [string, string][] = [
+  ['gt3', 'GT3'],
+  ['gt4', 'GT4'],
+  ['tcr', 'TCR'],
+  ['gtp', 'GTP / Hypercar'],
+  ['lmp2', 'LMP2'],
+  ['lmp3', 'LMP3'],
+  ['gte', 'GTE'],
+  ['cup', 'Porsche Cup'],
+  ['mx5', 'MX-5'],
+  ['formula', 'Formula / open wheel'],
+  ['stock', 'Stock cars / oval'],
+];
+const className = (c: string) => CAR_CLASSES.find(([id]) => id === c)?.[1] ?? c;
+
+/** What a layout is for, in short ("GT3, GT4 · BMW M4 GT3"), or '' for any car. */
+function carsSummary(l: SavedLayout) {
+  return [...(l.classes ?? []).map(className), ...(l.cars ?? [])].join(', ');
+}
+
+/** Same cars and classes (in any order, any case): layouts that share them share session types too. */
+const sameCars = (a: SavedLayout, b: SavedLayout) => {
+  const key = (l: SavedLayout) => [...(l.classes ?? []), ...(l.cars ?? []).map((c) => `car:${c.toLowerCase()}`)].sort().join('|');
+  return key(a) === key(b);
+};
+
+/** Pick the car classes and cars a layout is used for. */
+function layoutCarsDialog(l: SavedLayout, done: () => void) {
+  const back = h('div', 'modal-back');
+  const dlg = h('div', 'modal cars-dialog');
+  const close = () => {
+    back.remove();
+    done();
+  };
+  back.onclick = (e) => {
+    if (e.target === back) close();
+  };
+  l.classes ??= [];
+  l.cars ??= [];
+  const head = h('div', 'modal-head');
+  head.append(h('h2', '', `Cars for “${l.name}”`), button('✕', close, 'subtle'));
+  const body = h('div', 'cars-body');
+  const draw = () => {
+    body.replaceChildren();
+    // The app's car classes: tick as many as the layout is for.
+    const chips = h('div', 'cars-chips');
+    for (const [id, name] of CAR_CLASSES) {
+      const on = l.classes!.includes(id);
+      chips.append(
+        button(
+          name,
+          () => {
+            l.classes = on ? l.classes!.filter((c) => c !== id) : [...l.classes!, id];
+            save(true);
+            draw();
+          },
+          `chip-pick${on ? ' on' : ''}`,
+        ),
+      );
+    }
+    body.append(h('h3', '', 'Car classes'), chips);
+    // The car you are in now: one click for it, or for the game's own name for its class.
+    const sess = state.session;
+    const car = sess?.connected ? (sess.playerCar ?? '') : '';
+    const cls = sess?.connected ? (sess.playerClass ?? '') : '';
+    const known = sess?.playerCarClass ?? null;
+    body.append(h('h3', '', 'Particular cars and classes'));
+    if (car) {
+      const now = h('div', 'cars-now');
+      now.append(h('span', 'dim', `You are in the ${car}${cls ? ` (${cls})` : ''}${known && className(known).toLowerCase() !== cls.toLowerCase() ? `, a ${className(known)} car` : ''}.`));
+      const acts = h('div', 'toolbar');
+      if (!l.cars!.some((c) => c.toLowerCase() === car.toLowerCase()))
+        acts.append(
+          button(`Add this car`, () => {
+            l.cars!.push(car);
+            save(true);
+            draw();
+          }),
+        );
+      // The game's own class name, unless it is just the app's class by another name ("GT3").
+      if (cls && !l.classes!.some((c) => c.toLowerCase() === cls.toLowerCase()) && !(known && className(known).toLowerCase() === cls.toLowerCase()))
+        acts.append(
+          button(`Add its class “${cls}”`, () => {
+            l.classes!.push(cls);
+            save(true);
+            draw();
+          }),
+        );
+      if (known && !l.classes!.includes(known))
+        acts.append(
+          button(`Add ${className(known)}`, () => {
+            l.classes!.push(known);
+            save(true);
+            draw();
+          }),
+        );
+      now.append(acts);
+      body.append(now);
+    } else body.append(h('p', 'dim small', 'Get into a car in the game and you can add it, or its class, with one click. Or type a name below.'));
+    // Typed by hand: a car or a class, as the game names it.
+    const own = [...l.classes!.filter((c) => !CAR_CLASSES.some(([id]) => id === c)).map((c) => ['class', c] as const), ...l.cars!.map((c) => ['car', c] as const)];
+    if (own.length) {
+      const list = h('div', 'cars-list');
+      for (const [kind, name] of own) {
+        const row = h('div', 'cars-item');
+        row.append(
+          h('span', 'cars-kind', kind === 'car' ? 'Car' : 'Class'),
+          h('span', '', name),
+          button(
+            '✕',
+            () => {
+              if (kind === 'car') l.cars = l.cars!.filter((c) => c !== name);
+              else l.classes = l.classes!.filter((c) => c !== name);
+              save(true);
+              draw();
+            },
+            'mini subtle',
+          ),
+        );
+        list.append(row);
+      }
+      body.append(list);
+    }
+    const add = h('div', 'cars-add');
+    const input = h('input') as HTMLInputElement;
+    input.placeholder = 'A car or class, as the game names it (e.g. Ferrari 296 GT3)';
+    const addAs = (kind: 'car' | 'class') => () => {
+      const v = input.value.trim();
+      if (!v) return;
+      if (kind === 'car' && !l.cars!.some((c) => c.toLowerCase() === v.toLowerCase())) l.cars!.push(v);
+      if (kind === 'class' && !l.classes!.some((c) => c.toLowerCase() === v.toLowerCase())) l.classes!.push(v);
+      save(true);
+      draw();
+    };
+    add.append(input, button('Add as a car', addAs('car')), button('Add as a class', addAs('class')));
+    body.append(add);
+    body.append(
+      h(
+        'p',
+        'dim small',
+        'Getting into one of these cars switches to this layout. With session types ticked too (P Q W R), it is used only in those sessions. When more than one layout fits, the most particular wins: a layout for that very car, then for its class, each with the session type ahead of without. Nothing ticked here: any car.',
+      ),
+    );
+  };
+  draw();
+  dlg.append(head, body);
+  back.append(dlg);
+  document.body.append(back);
+}
 
 /** Keeps the overlay preview fitted to the editor (one at a time). */
 let previewObserver: ResizeObserver | null = null;
@@ -101,6 +255,8 @@ async function readShare(): Promise<ShareFile | null> {
     version: String(d.version ?? ''),
     name: typeof d.name === 'string' ? d.name : undefined,
     sessions: Array.isArray(d.sessions) ? d.sessions.filter((x): x is string => typeof x === 'string') : undefined,
+    classes: Array.isArray(d.classes) ? (d.classes as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 40) : undefined,
+    cars: Array.isArray(d.cars) ? (d.cars as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 40) : undefined,
     overlays,
     theme: d.theme as Record<string, unknown> | undefined,
   };
@@ -869,7 +1025,7 @@ const overlaysPage: Page = {
     const layoutList = h('div', 'layout-list');
     const exportSaved = (l: SavedLayout) => {
       const overlays = l.id === cfg.activeLayout ? cfg.overlays : l.overlays;
-      const file: ShareFile = { apexOverlays: 'layout', version, name: l.name, sessions: l.sessions ?? [], overlays: overlays.map(shareable), theme: structuredClone(cfg.theme) };
+      const file: ShareFile = { apexOverlays: 'layout', version, name: l.name, sessions: l.sessions ?? [], classes: l.classes ?? [], cars: l.cars ?? [], overlays: overlays.map(shareable), theme: structuredClone(cfg.theme) };
       download(`apex-layout-${fileName(l.name)}.json`, file);
     };
     for (const l of cfg.layouts) {
@@ -882,8 +1038,9 @@ const overlaysPage: Page = {
         const b = button(
           short,
           () => {
-            // A session type belongs to one layout at most.
-            for (const other of cfg.layouts) other.sessions = (other.sessions ?? []).filter((s) => s !== id);
+            // A session type belongs to one layout at most among layouts for the same cars (a
+            // GT3 race layout and a TCR race layout can both have Race).
+            for (const other of cfg.layouts) if (sameCars(other, l)) other.sessions = (other.sessions ?? []).filter((s) => s !== id);
             if (!on) l.sessions.push(id);
             save(true);
             reopen('layouts');
@@ -893,8 +1050,13 @@ const overlaysPage: Page = {
         b.title = on ? `Used automatically for ${long} sessions — click to stop` : `Use this layout automatically when a ${long} session starts`;
         chips.append(b);
       }
+      const summary = carsSummary(l);
+      const carsBtn = button(summary ? `🏎 ${summary}` : '🏎 Any car', () => layoutCarsDialog(l, () => reopen('layouts')), `mini cars-btn${summary ? ' on' : ''}`);
+      carsBtn.title = summary ? `Used for: ${summary}. Click to change` : 'Pick car classes or cars this layout is used for';
+      const nameCell = h('span', 'layout-name');
+      nameCell.append(`${isActive ? '● ' : ''}${l.name}`, carsBtn);
       item.append(
-        h('span', 'layout-name', `${isActive ? '● ' : ''}${l.name}`),
+        nameCell,
         chips,
         button(
           isActive ? 'In use' : 'Use',
@@ -953,9 +1115,9 @@ const overlaysPage: Page = {
         if (!f) return;
         const name = (prompt('Name for the imported layout', f.name || 'Imported layout') ?? '').trim();
         if (!name) return;
-        const l: SavedLayout = { id: uid('layout'), name, overlays: f.overlays.map(instanceFrom), sessions: [] };
+        const l: SavedLayout = { id: uid('layout'), name, overlays: f.overlays.map(instanceFrom), sessions: [], classes: f.classes ?? [], cars: f.cars ?? [] };
         // Session types from the file, where no layout of yours already has them.
-        for (const s of f.sessions ?? []) if (SESSION_TYPES.some((t) => t[0] === s) && !cfg.layouts.some((o) => o.sessions?.includes(s))) l.sessions.push(s);
+        for (const s of f.sessions ?? []) if (SESSION_TYPES.some((t) => t[0] === s) && !cfg.layouts.some((o) => sameCars(o, l) && o.sessions?.includes(s))) l.sessions.push(s);
         cfg.layouts.push(l);
         if (f.theme && confirm('Also use the colour theme from this layout?')) cfg.theme = f.theme;
         if (confirm(`Use “${name}” now?`)) applyLayout(l.id);
@@ -965,8 +1127,8 @@ const overlaysPage: Page = {
     );
     lpop.append(
       ...(cfg.layouts.length
-        ? [layoutList, h('p', 'dim small', 'P Q W R: use this layout automatically in Practice, Qualifying, Warmup or Race. ⇩ exports it.')]
-        : [h('p', 'dim small', 'Save the overlays you have now as a layout, set up another, and switch between them here, with a hotkey, or automatically by session type.')]),
+        ? [layoutList, h('p', 'dim small', 'P Q W R: use this layout automatically in Practice, Qualifying, Warmup or Race. 🏎: the car classes or cars it is for (GT3, GT4, one car…). ⇩ exports it.')]
+        : [h('p', 'dim small', 'Save the overlays you have now as a layout, set up another, and switch between them here, with a hotkey, or automatically by session type and car class.')]),
       layoutActions,
     );
     layoutsMenu.append(lpop);

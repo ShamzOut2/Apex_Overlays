@@ -552,6 +552,43 @@ pub struct Layout {
     /// Session types this layout is switched to automatically when one starts:
     /// "practice", "qualifying", "warmup", "race".
     pub sessions: Vec<String>,
+    /// Car classes it is for: ids from [`CAR_CLASSES`] ("gt3", "tcr"...), or a game's own class
+    /// name exactly as it shows ("GT3 Class"). Empty: any car.
+    pub classes: Vec<String>,
+    /// Particular cars it is for, by the game's name for them ("BMW M4 GT3"). With `classes`,
+    /// either matching is enough.
+    pub cars: Vec<String>,
+}
+
+/// The car classes a layout can be set for, and what in the game's class and car names marks
+/// a car as one: (id, name, words). Checked in order; the first match is the car's class.
+pub const CAR_CLASSES: &[(&str, &str, &[&str])] = &[
+    // Before GT3: "Porsche 911 GT3 Cup" is a cup car.
+    ("cup", "Porsche Cup", &["gt3 cup", "992 cup", "porsche cup", "carrera cup", "supercup"]),
+    ("gtp", "GTP / Hypercar", &["gtp", "hypercar", "hyper", "lmdh", "lmh"]),
+    ("lmp2", "LMP2", &["lmp2"]),
+    ("lmp3", "LMP3", &["lmp3"]),
+    ("gte", "GTE", &["gte", "gtlm", "lmgte"]),
+    ("gt3", "GT3", &["gt3"]),
+    ("gt4", "GT4", &["gt4"]),
+    ("tcr", "TCR", &["tcr"]),
+    ("mx5", "MX-5", &["mx-5", "mx5", "miata"]),
+    ("formula", "Formula / open wheel", &["formula", "f1", "f3", "f4", "fr2.0", "fr3.5", "super formula", "skip barber", "ir-18", "ir18", "indycar", "pm-18", "usf", "dallara", "open wheel"]),
+    ("stock", "Stock cars / oval", &["nascar", "xfinity", "truck", "arca", "late model", "stock car", "legends", "next gen", "cup series", "modified", "sprint car", "dirt"]),
+];
+
+/// Which of [`CAR_CLASSES`] a car is, from its class and car names (None: none of them).
+pub fn car_class_of(class_name: &str, car_name: &str) -> Option<&'static str> {
+    let text = format!("{} {}", class_name.to_lowercase(), car_name.to_lowercase());
+    // As a whole word ("f1" is not in "FF1600").
+    let word = |w: &str| {
+        text.match_indices(w).any(|(i, _)| {
+            let before = text[..i].chars().next_back().is_none_or(|c| !c.is_alphanumeric());
+            let after = text[i + w.len()..].chars().next().is_none_or(|c| !c.is_alphanumeric());
+            before && after
+        })
+    };
+    CAR_CLASSES.iter().find(|(_, _, words)| words.iter().any(|w| word(w))).map(|(id, _, _)| *id)
 }
 
 /// The kind of session for automatic layouts, from iRacing's SessionType ("Lone Qualify",
@@ -1090,10 +1127,38 @@ impl Config {
 
     /// The saved layout set to switch to for this kind of session.
     pub fn layout_for_session(&self, category: &str) -> Option<String> {
-        if category.is_empty() {
-            return None;
+        self.layout_for(category, "", "")
+    }
+
+    /// The saved layout to switch to for this kind of session in this car: the most particular
+    /// one that fits. A layout fits when each thing it is set for matches (its session types,
+    /// its classes or cars; one left empty matches anything). Set for this very car beats set
+    /// for its class, and with a session type beats without; a layout set for nothing is never
+    /// switched to automatically.
+    pub fn layout_for(&self, category: &str, class_name: &str, car_name: &str) -> Option<String> {
+        let class = car_class_of(class_name, car_name);
+        let same = |a: &str, b: &str| !b.is_empty() && a.trim().eq_ignore_ascii_case(b.trim());
+        let mut best: Option<(u8, &Layout)> = None;
+        for l in &self.layouts {
+            let by_session = !l.sessions.is_empty();
+            if by_session && (category.is_empty() || !l.sessions.iter().any(|s| s == category)) {
+                continue;
+            }
+            let car_hit = l.cars.iter().any(|c| same(c, car_name));
+            let class_hit = l.classes.iter().any(|c| class.is_some_and(|k| c == k) || same(c, class_name));
+            let by_car = !l.cars.is_empty() || !l.classes.is_empty();
+            if by_car && !car_hit && !class_hit {
+                continue;
+            }
+            let score = if car_hit { 4 } else if class_hit { 2 } else { 0 } + u8::from(by_session);
+            if score == 0 {
+                continue;
+            }
+            if best.is_none_or(|(b, _)| score > b) {
+                best = Some((score, l));
+            }
         }
-        self.layouts.iter().find(|l| l.sessions.iter().any(|s| s == category)).map(|l| l.id.clone())
+        best.map(|(_, l)| l.id.clone())
     }
 
     /// The saved layout after the one in use (wrapping round).
@@ -1318,7 +1383,7 @@ mod tests {
         let mut c = Config { version: 2, ..Config::default() };
         let o = |id: &str, kind: &str, settings: serde_json::Value| OverlayInstance { id: id.into(), kind: kind.into(), name: String::new(), enabled: true, x: 0, y: 0, width: 100, height: 100, settings, vr_rect: None };
         c.overlays = vec![o("s", "standings", serde_json::json!({})), o("r", "relative", serde_json::json!({ "look": "classic" })), o("f", "fuel", serde_json::json!({}))];
-        c.layouts = vec![Layout { id: "l".into(), name: "L".into(), overlays: vec![o("s2", "standings", serde_json::Value::Null)], sessions: vec![] }];
+        c.layouts = vec![Layout { id: "l".into(), name: "L".into(), overlays: vec![o("s2", "standings", serde_json::Value::Null)], sessions: vec![], ..Default::default() }];
         c.migrate();
         assert_eq!(c.overlays[0].settings["look"], "modern");
         assert_eq!(c.overlays[1].settings["look"], "classic", "a look set by hand stays");
@@ -1416,6 +1481,45 @@ mod tests {
         // An overlay only in one layout comes along, switched off, so its hotkey still works.
         c.apply_layout("quali");
         assert_eq!(c.overlays.iter().map(|o| (o.id.as_str(), o.enabled)).collect::<Vec<_>>(), vec![("b", true), ("a", false)]);
+    }
+
+    #[test]
+    fn layouts_for_car_classes_and_cars() {
+        assert_eq!(car_class_of("GT3 Class", "BMW M4 GT3"), Some("gt3"));
+        assert_eq!(car_class_of("", "Porsche 911 GT3 Cup (992)"), Some("cup"));
+        assert_eq!(car_class_of("Hyper", "Toyota GR010"), Some("gtp"));
+        assert_eq!(car_class_of("TCR", "Audi RS 3 LMS"), Some("tcr"));
+        assert_eq!(car_class_of("", "Ray FF1600"), None);
+        let lay = |id: &str, sessions: &[&str], classes: &[&str], cars: &[&str]| Layout {
+            id: id.into(),
+            name: id.into(),
+            sessions: sessions.iter().map(|s| s.to_string()).collect(),
+            classes: classes.iter().map(|s| s.to_string()).collect(),
+            cars: cars.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        };
+        let mut c = Config {
+            layouts: vec![
+                lay("race", &["race"], &[], &[]),
+                lay("gt-tin", &[], &["gt3", "gt4"], &[]),
+                lay("gt3-race", &["race"], &["gt3"], &[]),
+                lay("m4", &[], &[], &["BMW M4 GT3"]),
+                lay("manual", &[], &[], &[]),
+            ],
+            ..Default::default()
+        };
+        // A class layout for several classes, in any session.
+        assert_eq!(c.layout_for("practice", "GT4 Class", "Aston Martin Vantage GT4").as_deref(), Some("gt-tin"));
+        // Class and session beats class alone and session alone.
+        assert_eq!(c.layout_for("race", "GT3 Class", "Ferrari 296 GT3").as_deref(), Some("gt3-race"));
+        // That very car beats its class.
+        assert_eq!(c.layout_for("race", "GT3 Class", "bmw m4 gt3").as_deref(), Some("m4"));
+        // Another class: the session layout; nothing set for practice in it.
+        assert_eq!(c.layout_for("race", "TCR", "Honda Civic Type R").as_deref(), Some("race"));
+        assert_eq!(c.layout_for("practice", "TCR", "Honda Civic Type R"), None);
+        // A game's own class name works too.
+        c.layouts.push(lay("ff", &[], &["FF1600"], &[]));
+        assert_eq!(c.layout_for("practice", "FF1600", "Ray FF1600").as_deref(), Some("ff"));
     }
 
     #[test]

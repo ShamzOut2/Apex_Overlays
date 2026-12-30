@@ -442,6 +442,11 @@ pub struct ClassOut {
 #[serde(rename_all = "camelCase")]
 pub struct SessionOut<'a> {
     pub connected: bool,
+    /// Your car, its class as the game names it, and which of the app's car classes it is
+    /// (for layouts set for a car or class).
+    pub player_car: &'a str,
+    pub player_class: &'a str,
+    pub player_car_class: Option<&'static str>,
     pub source: &'a str,
     pub units: &'a str,
     pub track_id: i64,
@@ -568,8 +573,13 @@ pub fn session(e: &Engine) -> SessionOut<'_> {
     let irs: Vec<i32> = e.order.iter().filter_map(|r| e.static_of(r.idx)).map(|s| s.irating).collect();
     let time_total = def.and_then(|d| d.time).map(|v| v as f32);
     let est = estimated_laps(e);
+    let me = usize::try_from(e.info.player_car_idx).ok().and_then(|i| e.info.driver(i));
+    let (player_car, player_class) = me.map(|d| (d.car_name.as_str(), d.class_name.as_str())).unwrap_or(("", ""));
     SessionOut {
         connected: e.connected,
+        player_car,
+        player_class,
+        player_car_class: crate::config::car_class_of(player_class, player_car),
         source: e.source,
         units: units(e),
         track_id: e.info.track_id,
