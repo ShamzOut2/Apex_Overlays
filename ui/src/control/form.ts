@@ -8,7 +8,10 @@ import type { ColumnSetting, SettingDef, Values } from '../lib/settings';
 
 export type OnChange = (key: string, value: unknown) => void;
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** Equal values; numbers within a hair (the app stores some as 32-bit floats: 6.9 comes back as
+ *  6.900000095), so a setting left alone never reads as changed. */
+const same = (a: unknown, b: unknown) =>
+  typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b)) : JSON.stringify(a) === JSON.stringify(b);
 
 /** Lists for text settings that name one (e.g. your Garage 61 teams), filled in by the pages. */
 export const CHOICES: Record<string, () => [string, string][]> = {};

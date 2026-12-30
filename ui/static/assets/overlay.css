@@ -932,12 +932,13 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 /* Lap times */
 .panel.laptimes { padding: 0.45em 0.6em 0.55em; gap: 0.35em; }
-.lt-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.8em; }
+.lt-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.8em; min-width: 0; }
+.lt-title { flex: none; }
 .lt-title { font-size: 0.75em; font-weight: 800; letter-spacing: 0.18em; color: var(--dim); }
-.lt-cur { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lt-cur { min-width: 0; font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lt-cur.invalid { color: var(--bad); text-decoration: line-through; }
 .lt-table { display: flex; flex-direction: column; }
-.lt-row { display: grid; grid-template-columns: var(--lt-cols); align-items: center; column-gap: 0.5em; padding: 0.16em 0.2em; border-radius: 4px; }
+.lt-row { display: grid; grid-template-columns: var(--lt-cols); align-items: center; column-gap: 0.4em; padding: 0.16em 0.2em; border-radius: 4px; }
 .lt-row:nth-child(even):not(.lt-hd) { background: var(--row-alt); }
 .lt-hd { font-size: 0.7em; font-weight: 700; letter-spacing: 0.08em; color: var(--dim); }
 .lt-c { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
@@ -954,7 +955,8 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .lt-row.invalid .lt-time, .lt-row.invalid .lt-s { text-decoration: line-through; opacity: 0.55; }
 .lt-row.pit { opacity: 0.75; }
 .lt-empty { padding: 0.4em 0.2em; font-size: 0.85em; }
-.lt-foot { display: flex; flex-wrap: wrap; gap: 0 0.3em; padding-top: 0.3em; border-top: 1px solid var(--track); font-size: 0.75em; color: var(--dim); letter-spacing: 0.06em; white-space: pre; }
+.lt-foot { display: flex; flex-wrap: wrap; gap: 0.1em 1.1em; padding-top: 0.3em; border-top: 1px solid var(--track); font-size: 0.75em; color: var(--dim); letter-spacing: 0.06em; }
+.lt-f { white-space: nowrap; }
 .lt-foot b { color: var(--text); font-size: 1.25em; font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .lt-foot b.pb { color: var(--good); }
 .lt-foot b.best { color: var(--best); }
@@ -1409,7 +1411,7 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .panel.pro .row.p2 .c-pos { color: #d3dae4; }
 .panel.pro .row.p3 .c-pos { color: #e3a26f; }
 /* The car number, with its #, on a solid tile of the class colour. */
-.panel.pro .c-number .chip { min-width: 3.1em; padding: 0 0.45em; border-radius: 5px; font-weight: 800; line-height: 1.55; }
+.panel.pro .c-number .chip { min-width: 0; max-width: 100%; padding: 0 0.32em; border-radius: 5px; font-weight: 800; line-height: 1.55; }
 .panel.pro .c-number .chip::before { content: '#'; opacity: 0.55; margin-right: 0.05em; }
 .panel.pro .row:not(.head) :is(.c-gap, .c-interval, .c-lastLap, .c-bestLap) { font-weight: 400; }
 .panel.pro .row:not(.head) .c-name { font-weight: 600; }

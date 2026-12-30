@@ -80,7 +80,8 @@ export const laptimes: OverlayDef = {
         const n = Math.max(d.bestSectors.length, d.laps[0]?.sectors.length ?? 0, 1);
         const sectors = s.showSectors !== false;
         const delta = s.showDelta !== false;
-        root.style.setProperty('--lt-cols', `2.6em 5.2em ${sectors ? `repeat(${n}, minmax(3.4em, 1fr))` : ''} ${delta ? '4em' : ''}`);
+        // The columns share what room there is (a narrow window keeps every column, just closer).
+        root.style.setProperty('--lt-cols', `2.2em minmax(4.6em, 1.3fr) ${sectors ? `repeat(${n}, minmax(2.9em, 1fr))` : ''} ${delta ? 'minmax(3.4em, 1fr)' : ''}`);
         // The lap under way: its time so far and the sectors done.
         const sec = d.currentSectors.map((v, i) => `S${i + 1} ${sector(v)}`).join('  ');
         text(cur, d.currentTime == null ? '' : `L${d.currentLap}  ${time(d.currentTime)}${sectors && d.currentSectors.some((v) => v != null) ? `  ·  ${sec}` : ''}`);
@@ -123,14 +124,18 @@ export const laptimes: OverlayDef = {
         }
         if (!d.laps.length) rows.push(h('div', 'lt-empty dim', 'Laps show here as you complete them.'));
         table.replaceChildren(...rows);
+        // Each figure with its label, kept together: a narrow window wraps between them.
+        const fig = (label: string, v: number | null | undefined, cls = '') => {
+          const g = h('span', 'lt-f', `${label} `);
+          g.append(Object.assign(h('b', cls), { textContent: time(v ?? null) }));
+          return g;
+        };
         foot.replaceChildren(
-          h('span', '', 'BEST '),
-          Object.assign(h('b', 'pb'), { textContent: time(d.bestLap) }),
-          h('span', '', '   BEST POSSIBLE '),
-          Object.assign(h('b', ''), { textContent: time(d.theoretical) }),
-          ...(d.classBest != null ? [h('span', '', '   CLASS '), Object.assign(h('b', 'best'), { textContent: time(d.classBest) })] : []),
-          ...(s.showG61 && g61?.status === 'ok' && g61.optimal != null ? [h('span', '', '   G61 OPT '), Object.assign(h('b', ''), { textContent: time(g61.optimal) })] : []),
-          ...(s.showG61 && g61?.status === 'ok' && g61.teamBest ? [h('span', '', '   G61 TEAM '), Object.assign(h('b', ''), { textContent: time(g61.teamBest.lapTime) })] : []),
+          fig('BEST', d.bestLap, 'pb'),
+          fig('BEST POSSIBLE', d.theoretical),
+          ...(d.classBest != null ? [fig('CLASS', d.classBest, 'best')] : []),
+          ...(s.showG61 && g61?.status === 'ok' && g61.optimal != null ? [fig('G61 OPT', g61.optimal)] : []),
+          ...(s.showG61 && g61?.status === 'ok' && g61.teamBest ? [fig('G61 TEAM', g61.teamBest.lapTime)] : []),
         );
       },
     };

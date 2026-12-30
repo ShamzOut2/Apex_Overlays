@@ -278,7 +278,7 @@ export function driverCols<R extends Driver & Partial<Extras>>(s: Values): Col<R
       id: 'license',
       label: 'Lic',
       // Room for your own SR change beside the badge.
-      width: s.srGain !== false ? '5.2em' : '3.4em',
+      width: s.srGain !== false ? '6em' : '3.4em',
       align: 'center',
       // No licence (games other than iRacing): an empty cell rather than a blank chip.
       render: (c, r) => licenceCell(c, r.license, r.licenseColor, s.srGain !== false && r.isPlayer ? r.srDelta : null),

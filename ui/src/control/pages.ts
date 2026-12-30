@@ -161,7 +161,10 @@ document.addEventListener('click', (e) => {
 const ui = { tab: new Map<string, string>(), query: '', changedOnly: false, focus: '', listQuery: '' };
 /** The General page's tab, search and filters, kept while it is drawn again. */
 const gen = { tab: 'Essentials', query: '', changedOnly: false, setOnly: false };
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** Equal values; numbers within a hair (the app stores some as 32-bit floats: 6.9 comes back as
+ *  6.900000095), so a setting left alone never reads as changed. */
+const same = (a: unknown, b: unknown) =>
+  typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b)) : JSON.stringify(a) === JSON.stringify(b);
 /** Parts of every overlay that open their settings from the preview (see OverlayDef.regions). */
 const GENERIC_REGIONS: [string, string][] = [['.header', 'showHeader'], ['.class-head', 'showClassHeader'], ['.row.head', 'showColumnTitles'], ['.table .row', 'columns']];
 
@@ -2957,7 +2960,7 @@ const generalPage: Page = {
     const pitVals = cfg.pitControls as unknown as Values;
     const pitField = (d: SettingDef): Item => ({
       el: dotted(field(d, pitVals, () => save())),
-      changed: () => pitVals[d.key] !== d.default,
+      changed: () => !same(pitVals[d.key], d.default),
       reset: () => {
         pitVals[d.key] = d.default;
         save(true);

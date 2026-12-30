@@ -10,6 +10,11 @@ Each version groups its changes under `### New features`, `### Improvements` and
 - Privacy: General → App → Privacy says in short what the app sends from your PC (no accounts, analytics or tracking; the update check, a licence key if you enter one, shared shift points and pit times if on, Garage 61 and iRacing only if connected), with the full privacy notice (PRIVACY.md) a click away
 - Layout Market: a Report button on each layout, to ask for one that uses your work without permission (or should not be listed) to be taken down. Sharing a layout now asks you to confirm it is yours to share
 
+### Fixes
+- Lap times: the footer keeps each figure with its label (CLASS no longer wraps away from its time), the current lap shortens instead of running off a narrow window, and the columns share the room so a narrow window keeps them all
+- Relative / Standings: the licence column is wide enough for your SR change in the Modern look, and the Professional look's car numbers no longer clip at the edge
+- General: a fresh install no longer shows "1" changed setting on the Hotkeys tab (the tyre pressure step read as changed when it wasn't)
+
 ## 2.2.0
 
 ### New features
