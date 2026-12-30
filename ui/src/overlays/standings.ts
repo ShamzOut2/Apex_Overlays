@@ -97,6 +97,7 @@ export const standings: OverlayDef = {
     const modern = root.classList.contains('modern');
     const close = s.closeGap as number;
     const battles = modern && s.battleLine !== false;
+    root.classList.toggle('battles', battles);
     // Gold, silver and bronze: in the modern look as set, always in the professional one.
     const podium = (modern && s.podium !== false) || root.classList.contains('pro');
     /** Within the "close" gap of the car directly ahead (in the list shown). */
@@ -355,7 +356,22 @@ export const standings: OverlayDef = {
                 p3: podium && pos === 3,
               };
             },
-            (row, r) => row.style.setProperty('--class', stripeColor(r, s)),
+            (row, r) => {
+              row.style.setProperty('--class', stripeColor(r, s));
+              // The gap to the car ahead on the battle bracket (at the line between the two rows).
+              const j = rows.indexOf(r);
+              const on = battles && !!near[j];
+              let tag = row.querySelector(':scope > .bt-gap') as HTMLElement | null;
+              if (!tag && on) {
+                tag = h('span', 'bt-gap');
+                row.append(tag);
+              }
+              if (tag) {
+                const int = overall ? r.intervalOverall : r.interval;
+                text(tag, on && int != null ? int.toFixed(1) : '');
+                if (tag.hidden !== !on) tag.hidden = !on;
+              }
+            },
           );
         });
         if (vertical) fitNames(sections.filter((x) => x.el.style.display !== 'none'));

@@ -1143,10 +1143,14 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* Gap bar: fills from the right behind the row as a car gets closer (--near 0..1). */
 .panel.modern .row.near::after { content: ''; position: absolute; z-index: -1; right: 0; top: 10%; bottom: 10%; width: 45%; transform: scaleX(var(--near, 0)); transform-origin: right; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gapbar) 16%, transparent)); pointer-events: none; }
 .panel.modern .row.near.close::after { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--close) 34%, transparent)); }
-/* Battle lines: join a car to the one ahead when they are within the close gap. */
-.panel.modern .row:is(.bt-up, .bt-down)::after { content: ''; position: absolute; left: 4px; width: 3px; top: 0; bottom: 0; background: var(--close); box-shadow: 0 0 6px color-mix(in srgb, var(--close) 60%, transparent); pointer-events: none; }
-.panel.modern .row.bt-up:not(.bt-down)::after { bottom: 50%; }
-.panel.modern .row.bt-down:not(.bt-up)::after { top: 50%; }
+/* Battles: a bracket at the end of the rows joins a car to the one ahead when they are within
+   the close gap, with the gap between them on the bracket. The rows keep a gutter for it. */
+.panel.modern.battles .row { padding-right: 2.9em; }
+.panel.modern .row:is(.bt-up, .bt-down)::after { content: ''; position: absolute; right: 1.15em; width: 0.45em; top: 0; bottom: 0; border: 0 solid var(--close); border-right-width: 2px; pointer-events: none; }
+.panel.modern .row.bt-down:not(.bt-up)::after { top: 50%; border-top-width: 2px; border-top-right-radius: 4px; }
+.panel.modern .row.bt-up:not(.bt-down)::after { bottom: 50%; border-bottom-width: 2px; border-bottom-right-radius: 4px; }
+.bt-gap { position: absolute; z-index: 2; right: 0.1em; top: 0; transform: translateY(-50%); padding: 0.05em 0.28em; border-radius: 3px; background: var(--bg-solid, #0b0e13); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--close) 70%, transparent); color: var(--close); font-family: var(--fig, inherit); font-size: var(--t-label); font-weight: 800; line-height: 1.25; font-variant-numeric: tabular-nums; pointer-events: none; }
+.bt-gap[hidden] { display: none; }
 /* Podium: gold, silver and bronze positions (class positions; overall in one overall list). */
 .panel.modern:not(.mode-overall) .row.p1 .c-pos, .panel.modern.mode-overall .row.p1 .c-overall { color: #ffd166; }
 .panel.modern:not(.mode-overall) .row.p2 .c-pos, .panel.modern.mode-overall .row.p2 .c-overall { color: #d3dae4; }

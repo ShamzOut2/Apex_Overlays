@@ -767,7 +767,7 @@ export function lookSettings(kind: 'relative' | 'standings'): SettingDef[] {
       group: 'Layout',
       help: 'For positions, numbers, gaps and lap times. Names keep the overlay font',
     },
-    { key: 'closeGap', when: modern, label: 'Close: within', type: 'number', default: 1, min: 0.1, max: 5, step: 0.1, unit: 's', group: 'Colours', help: kind === 'relative' ? 'Cars this close turn the gap bar and the gap the “close” colour' : 'Cars this close to the car ahead are joined by a battle line' },
+    { key: 'closeGap', when: modern, label: 'Close: within', type: 'number', default: 1, min: 0.1, max: 5, step: 0.1, unit: 's', group: 'Colours', help: kind === 'relative' ? 'Cars this close turn the gap bar and the gap the “close” colour' : 'Cars this close to the car ahead are joined by a battle bracket' },
     ...(kind === 'relative'
       ? ([
           { key: 'gapBar', when: modern, label: 'Gap bar (fills as a car gets closer)', type: 'bool', default: true, group: 'Colours' },
@@ -777,8 +777,8 @@ export function lookSettings(kind: 'relative' | 'standings'): SettingDef[] {
           { key: 'gapTrend', when: modern, label: 'Gain/loss arrows by the gap', type: 'bool', default: true, group: 'Colours', help: 'Green when the gap is moving your way (catching a car ahead, pulling away from one behind), red when not' },
         ] as SettingDef[])
       : ([
-          { key: 'battleLine', when: modern, label: 'Battle lines (cars close together)', type: 'bool', default: true, group: 'Colours' },
-          { key: 'closeColor', when: (v) => modern(v) && v.battleLine !== false, label: 'Battle line colour', type: 'color', default: '#3dd6f5', group: 'Colours', help: 'Also the colour of a close interval' },
+          { key: 'battleLine', when: modern, label: 'Battle brackets (cars close together)', type: 'bool', default: true, group: 'Colours', help: 'A bracket at the end of the rows joins two cars within the close gap, with the gap between them on it' },
+          { key: 'closeColor', when: (v) => modern(v) && v.battleLine !== false, label: 'Battle bracket colour', type: 'color', default: '#3dd6f5', group: 'Colours', help: 'Also the colour of a close interval' },
           { key: 'podium', when: modern, label: 'Gold, silver and bronze for the top three', type: 'bool', default: true, group: 'Colours' },
         ] as SettingDef[])),
   ];
