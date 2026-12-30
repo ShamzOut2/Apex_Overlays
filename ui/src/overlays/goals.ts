@@ -14,7 +14,7 @@ const SAMPLE: GoalsLive = {
 
 export const goals: OverlayDef = {
   kind: 'goals',
-  since: '2.2.2',
+  since: '2.3.0',
   cpu: 'low',
   name: 'Practice goals',
   description: 'Your goals for this car and track (Race history → Practice goals): a lap time to beat, consistent clean laps, clean laps in a row, each with how far you are and a tick once you get there.',

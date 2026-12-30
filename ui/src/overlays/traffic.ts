@@ -17,7 +17,7 @@ const mmss = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.roun
 
 export const traffic: OverlayDef = {
   kind: 'traffic',
-  since: '2.2.2',
+  since: '2.3.0',
   cpu: 'low',
   name: 'Traffic',
   description:

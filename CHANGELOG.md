@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 2.3.0
 
 ### New features
 - Race engineer natural voices: eight voices that sound like people, not Windows' robot (Northern English, Cori, Jenny, Southern English, Norman, Bryce, John, Kristin; British and American, male and female). They run on your PC with no internet once downloaded: the first time a voice is used the app downloads it (about 60 MB, Cori 114 MB) and the voice engine (22 MB), each checked before use. Windows' voices speak until then, or should it ever fail, and stay as a choice

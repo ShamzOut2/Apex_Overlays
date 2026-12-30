@@ -46,7 +46,7 @@ let generation = 0;
 
 export const engineer: OverlayDef = {
   kind: 'engineer',
-  since: '2.2.2',
+  since: '2.3.0',
   cpu: 'low',
   name: 'Race engineer (voice)',
   description:

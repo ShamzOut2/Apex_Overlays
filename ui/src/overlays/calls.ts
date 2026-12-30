@@ -24,7 +24,7 @@ const WEATHER: Record<string, string> = { wets: 'Box for wets', slicks: 'Box for
 
 export const calls: OverlayDef = {
   kind: 'calls',
-  since: '2.2.2',
+  since: '2.3.0',
   cpu: 'low',
   name: 'Strategy calls',
   description: 'The race engineer’s figures on screen: an undercut on the car ahead, where you would rejoin if you pitted now (and any faster car arriving), how much fuel to save and where to lift, the tyre call in the rain, and the next stop and driver change. Hidden while there is nothing to say.',
