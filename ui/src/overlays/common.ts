@@ -366,6 +366,8 @@ export function iratingCell(c: HTMLElement, ir: number, delta: number | null | u
       pill.style.removeProperty('--lic-fg');
     }
     toggle(pill, 'lic', !!bg);
+    // Pro's black: a light rim, as on the licence badge.
+    toggle(pill, 'lic-dark', !!bg && 0.299 * parseInt(bg.slice(1, 3), 16) + 0.587 * parseInt(bg.slice(3, 5), 16) + 0.114 * parseInt(bg.slice(5, 7), 16) < 60);
   }
   if (pill.hidden !== !(ir > 0)) pill.hidden = !(ir > 0);
   const v = delta == null ? 0 : Math.round(delta);

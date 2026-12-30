@@ -7,7 +7,7 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ## Unreleased
 
 ### Improvements
-- Pro licence badges have a light rim, so their black stands out from the overlay like the other licence colours
+- Licence badges, and iRating in the licence colour, have a rim in the licence's own colour that follows the badge's shape (slanted in Modern); Pro's black gets a light rim so it stands out too
 
 ## 2.2.1
 

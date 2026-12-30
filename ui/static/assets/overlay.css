@@ -572,11 +572,12 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* In the licence colour (when the licence column is hidden); the ▲▼ take the pill's text colour. */
 /* In the licence colour, but quietly: a tint and a rim of it, the figure in the text colour, so
    the iRating column no longer outshouts position, driver and gap. */
-.ir-pill.lic { background: color-mix(in srgb, var(--lic) 32%, rgba(0, 0, 0, 0.25)); border-color: color-mix(in srgb, var(--lic) 80%, transparent); color: var(--text); font-weight: 700; }
+.ir-pill.lic { background: color-mix(in srgb, var(--lic) 32%, rgba(0, 0, 0, 0.25)); border-color: var(--lic); color: var(--text); font-weight: 700; }
 /* The licence badge the same way: its colour as a tint and rim, the class and rating in the text
    colour (over the colour the chip is given inline). */
-.lic-badge .chip.lic-tint { background: color-mix(in srgb, var(--lic) 32%, rgba(0, 0, 0, 0.25)) !important; color: var(--text) !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lic) 80%, transparent); }
-.lic-badge .chip.lic-tint.lic-dark { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6); }
+.panel .lic-badge .chip.lic-tint { background: color-mix(in srgb, var(--lic) 32%, rgba(0, 0, 0, 0.25)) !important; color: var(--text) !important; box-shadow: inset 0 0 0 1.5px var(--lic); }
+.panel .lic-badge .chip.lic-tint.lic-dark { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.6); }
+.ir-pill.lic.lic-dark { border-color: rgba(255, 255, 255, 0.6); }
 /* Positions stand out: bigger figures, on a line no taller than the row's own (line-height 1),
    so rows and the column keep their size. */
 .row:not(.head) :is(.c-pos, .c-overall) { font-size: 1.3em; font-weight: 800; line-height: 1; }
@@ -1124,6 +1125,12 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
    licence colour filling the whole chip behind the number. */
 .panel.modern .ir-pill { gap: 0.35em; padding: 0 0.7em; border: none; border-radius: 0; box-shadow: none; font-family: var(--fig); font-size: 1.02em; font-weight: 600; line-height: 1.3; clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
 .panel.modern .ir-pill.lic { font-weight: 700; }
+/* Modern's slanted badges: the rim follows the slant. The badge is filled with the rim colour
+   and a slanted inner shape a rim's width in carries the tint (a straight inset shadow would be
+   cut off at the angled ends). */
+.panel.modern .lic-badge .chip.lic-tint:not(.has-tab), .panel.modern .ir-pill.lic { position: relative; isolation: isolate; background: var(--lic) !important; box-shadow: none; border: none; }
+.panel.modern .lic-badge .chip.lic-tint.lic-dark:not(.has-tab), .panel.modern .ir-pill.lic.lic-dark { background: rgba(255, 255, 255, 0.6) !important; }
+.panel.modern .lic-badge .chip.lic-tint:not(.has-tab)::before, .panel.modern .ir-pill.lic::before { content: ''; position: absolute; z-index: -1; left: 0; right: 0; top: 1.5px; bottom: 1.5px; background: color-mix(in srgb, var(--lic) 30%, var(--bg-solid, #0b0e13)); clip-path: polygon(calc(var(--slant) + 1.5px) 0, calc(100% - 1.5px) 0, calc(100% - var(--slant) - 1.5px) 100%, 1.5px 100%); }
 .panel.modern .ir-delta { font-size: 0.82em; }
 .panel.modern :is(.c-license, .c-class, .c-class2) .chip { padding: 0 0.6em; border-radius: 0; font-family: var(--fig); font-size: 1em; line-height: 1.3; clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
 /* The secondary class tab at the end of a car number (League builder): a thin dark gap, then
