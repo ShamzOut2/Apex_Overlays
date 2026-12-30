@@ -98,7 +98,9 @@ export function pageTopics(page: string) {
 const savedListeners: (() => void)[] = [];
 export const onSaved = (fn: () => void) => savedListeners.push(fn);
 
-export function save(immediate = false) {
+/** `quiet`: saved without the "saved" sign (the app noting something for itself, not a change
+ *  you made). */
+export function save(immediate = false, quiet = false) {
   clearTimeout(timer);
   const send = () => {
     timer = 0;
@@ -108,7 +110,7 @@ export function save(immediate = false) {
     const changed = json !== lastSent;
     lastSent = json;
     client.send({ op: 'setConfig', config: state.config });
-    if (changed) savedListeners.forEach((f) => f());
+    if (changed && !quiet) savedListeners.forEach((f) => f());
   };
   if (immediate) send();
   else timer = window.setTimeout(send, 250);

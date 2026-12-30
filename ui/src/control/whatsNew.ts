@@ -23,6 +23,13 @@ export interface TourStop {
 /** The key changes, newest version first. */
 export const STOPS: TourStop[] = [
   {
+    since: '2.2.1',
+    page: 'overlays',
+    target: '.layout-menu summary',
+    title: 'Layouts for your car',
+    text: 'Layouts → 🏎 on a layout: the car classes it is for (GT3, GT4, TCR and more, as many as you like), or particular cars. Getting into one of those cars switches to it, with the session types (P Q W R) too if you tick them: a GT3 race layout, a TCR one, one for qualifying in any car.',
+  },
+  {
     since: '2.2.0',
     page: 'general',
     target: '.field[data-key="overlayWindows"]',
@@ -270,7 +277,7 @@ function markSeen() {
   const seen = cfg.whatsNew?.seen ?? '';
   if (seen === v) return;
   cfg.whatsNew = { seen: v, from: seen && newer(v, seen) ? seen : from() };
-  save(true);
+  save(true, true);
 }
 
 /** The "What's new" screen: this version's key changes, "Show me the changes", and all of its
@@ -337,6 +344,13 @@ export function whatsNewOnStart() {
   const v = current();
   const cfg = state.config;
   if (!v || !cfg || cfg.whatsNew?.seen === v) return false;
+  // A fresh install (never opened before, no overlays yet): nothing is "new" to someone who has
+  // not used it. Noted as seen, quietly; it shows from the next version on.
+  if (!cfg.whatsNew?.seen && !cfg.overlays.length && !(cfg.layouts ?? []).length) {
+    cfg.whatsNew = { seen: v, from: v };
+    save(true, true);
+    return false;
+  }
   void showWhatsNew();
   return true;
 }

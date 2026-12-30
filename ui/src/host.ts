@@ -103,6 +103,26 @@ function layout() {
     if (s.zIndex !== String(i + 1)) s.zIndex = String(i + 1);
   });
   regions();
+  bounds();
+}
+
+/** Tells the app where this window's overlays are drawn (fitted ones at the size they asked
+ *  for), so its window covers them and a margin rather than the whole monitor. */
+let lastBounds = '';
+function bounds() {
+  if (!me) return;
+  let u: Rect | null = null;
+  for (const id of frames.keys()) {
+    const r = rectOf(id);
+    if (!r) continue;
+    u = u ? { x: Math.min(u.x, r.x), y: Math.min(u.y, r.y), width: Math.max(u.x + u.width, r.x + r.width) - Math.min(u.x, r.x), height: Math.max(u.y + u.height, r.y + r.height) - Math.min(u.y, r.y) } : { ...r };
+  }
+  if (!u) return;
+  const rect = [u.x, u.y, u.width, u.height].map(Math.round);
+  const k = rect.join(',');
+  if (k === lastBounds && client.connected) return;
+  lastBounds = k;
+  client.send({ op: 'hostBounds', host: key, rect });
 }
 
 /** Tells the app where this window takes clicks: everywhere while something is being moved,
@@ -125,6 +145,8 @@ function regions() {
 setInterval(() => {
   lastRegions = '';
   regions();
+  lastBounds = '';
+  bounds();
 }, 5000);
 
 /** Messages from the overlays' pages: fitting to content, buttons, moving and resizing. */

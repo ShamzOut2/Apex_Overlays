@@ -668,6 +668,11 @@ enum ClientMsg {
         host: String,
         rects: Vec<[f64; 4]>,
     },
+    /// A host window's overlays' extent (see `HostEvent::HostBounds`).
+    HostBounds {
+        host: String,
+        rect: [f64; 4],
+    },
     SetInteractive {
         id: String,
         value: bool,
@@ -845,6 +850,11 @@ fn handle(s: &AppState, m: ClientMsg, subs: &mut HashSet<String>, send_now: &mut
         ClientMsg::SetRival { user_id } => s.hub.command(Command::SetRival((user_id > 0).then_some(user_id))),
         ClientMsg::Replay { session_num, session_time } => s.hub.command(Command::Replay { session_num, session_time }),
         ClientMsg::SetInteractive { id, value } => s.hub.host(HostEvent::Interactive { id, value }),
+        ClientMsg::HostBounds { host, rect } => {
+            if rect.iter().all(|v| v.is_finite()) && rect[2] > 0.0 && rect[3] > 0.0 {
+                s.hub.host(HostEvent::HostBounds { host, rect });
+            }
+        }
         ClientMsg::HostRegions { host, mut rects } => {
             rects.truncate(256);
             if rects.iter().all(|r| r.iter().all(|v| v.is_finite())) {

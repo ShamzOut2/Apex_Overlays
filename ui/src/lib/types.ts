@@ -9,6 +9,10 @@ export interface ClassInfo {
 }
 
 export interface Session {
+  /** Your car, its class as the game names it, and which of the app's car classes it is. */
+  playerCar?: string;
+  playerClass?: string;
+  playerCarClass?: string | null;
   connected: boolean;
   source: string;
   units: 'metric' | 'imperial';
@@ -987,6 +991,10 @@ export interface SavedLayout {
   overlays: OverlayInstance[];
   /** Session types it is switched to automatically: practice, qualifying, warmup, race. */
   sessions: string[];
+  /** Car classes it is for: ids of CAR_CLASSES (gt3, tcr…) or a game's class name exactly. */
+  classes?: string[];
+  /** Particular cars it is for, by the game's name for them. */
+  cars?: string[];
 }
 
 /** A car ahead causing a yellow or carrying the meatball (see crates/core/src/safety.rs). */

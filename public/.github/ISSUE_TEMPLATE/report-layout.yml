@@ -1,0 +1,36 @@
+name: Report a layout
+description: Ask for a layout in the Layout Market to be taken down
+title: "Report: "
+labels: ["report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this if a listed layout uses your work (a logo, image, name or design) without permission, or
+        should not be listed for another reason. It is looked at and, if it should not be listed, taken off
+        the Layout Market. Reports are public: do not put private details here. To take down your own
+        layout, add the `remove` label to its issue or close it.
+  - type: input
+    id: layout
+    attributes:
+      label: Which layout
+      description: Its name and number as shown in the app, or the link to its issue.
+    validations:
+      required: true
+  - type: dropdown
+    id: reason
+    attributes:
+      label: Why
+      options:
+        - It uses my work (logo, image, name or design) without permission
+        - It is offensive or misleading
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: What in it is yours, or what is wrong with it.
+    validations:
+      required: true

@@ -4,6 +4,36 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## 2.2.1
+
+### New features
+- Layouts for your car: each saved layout can be for car classes (GT3, GT4, TCR, GTP / Hypercar, LMP2, LMP3, GTE, Porsche Cup, MX-5, formula, stock cars; as many as you like), a game's own class name, or particular cars, under Layouts → 🏎. Getting into one of those cars switches to that layout, together with its session types if you tick them. When more than one fits, the most particular wins: that very car, then its class, each with the session type ahead of without. Shared layout files carry the cars and classes too
+- Start with the essentials: a new install's Overlays page adds Relative, Standings, Fuel calculator, Delta bar and Driver inputs in one click, laid out on your main monitor with none over another
+- Privacy: General → App → Privacy says in short what the app sends from your PC (no accounts, analytics or tracking; the update check, a licence key if you enter one, shared shift points and pit times if on, Garage 61 and iRacing only if connected), with the full privacy notice (PRIVACY.md) a click away
+- Layout Market: a Report button on each layout, to ask for one that uses your work without permission (or should not be listed) to be taken down. Sharing a layout now asks you to confirm it is yours to share
+
+### Improvements
+- Standings: cars within the close gap are joined by a bracket at the end of their rows with the gap between them on it, in every look (it was a thin line by the class stripe, Modern only). Colours → Battle brackets
+- Standings and Relative: the top three in each class have their positions in gold, silver and bronze with a glow, in every look (Colours → Gold, silver and bronze)
+- Each overlay design has its own typeface (Theme → Overlay font → As the design, the new default): Classic a broadcast timing screen in Titillium Web, Modern a pit wall in Archivo Narrow with Barlow Condensed figures, Professional an engineer's data sheet in IBM Plex Sans Condensed. All keep their digits one width, and overlays keep their size. The Segoe UI and other fonts are still there to pick
+- Small print is easier to read at a glance: labels and column heads are never smaller than about 9.5 px at the standard size, and notes such as the delta bar's reference a little larger and brighter
+- The licence badge and iRating in the licence colour are now a tint and rim of it, the figures in the text colour, so they no longer outshout position, driver and gap
+- Positions in Standings and Relative are bigger figures (about a third larger), with rows and the column the same size as before
+- An overlay appearing (getting in the car, a session starting) settles in once, its header, rows and footer a beat apart
+- The settings window's text is set in Titillium Web, to go with the Barlow Condensed headings
+- Move & resize says what to do while it is on (drag on your screen, corner to resize, how to finish), and is greyed out until there is an overlay to move
+- With no game running, the overlay preview says why it is empty
+- The number on a settings tab (how many settings differ from the defaults) is no longer red, so it does not read as an alert
+
+### Fixes
+- A new install no longer opens with "What's new" (nothing is new to someone who has not used it yet), and the "Saved" sign shows only after a change you made, not when a page opens
+- Lap times: the footer keeps each figure with its label (CLASS no longer wraps away from its time), the current lap shortens instead of running off a narrow window, and the columns share the room so a narrow window keeps them all
+- Relative / Standings: the licence column is wide enough for your SR change in the Modern look, and the Professional look's car numbers no longer clip at the edge
+- General: a fresh install no longer shows "1" changed setting on the Hotkeys tab (the tyre pressure step read as changed when it wasn't)
+
+### Performance
+- One window for all overlays: each monitor's window now covers only where its overlays are, with a margin, instead of the whole monitor (the whole monitor only while you move them), so Windows has less to draw
+
 ## 2.2.0
 
 ### New features

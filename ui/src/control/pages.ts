@@ -45,6 +45,9 @@ interface ShareFile {
   /** A saved layout's name and the session types it is used for. */
   name?: string;
   sessions?: string[];
+  /** The car classes and cars it is for. */
+  classes?: string[];
+  cars?: string[];
   overlays: SharedOverlay[];
   theme?: Record<string, unknown>;
 }
@@ -56,6 +59,157 @@ const SESSION_TYPES: [string, string, string][] = [
   ['warmup', 'W', 'Warmup'],
   ['race', 'R', 'Race'],
 ];
+
+/** Car classes a layout can be for (the same list as CAR_CLASSES in crates/core/src/config.rs). */
+const CAR_CLASSES: [string, string][] = [
+  ['gt3', 'GT3'],
+  ['gt4', 'GT4'],
+  ['tcr', 'TCR'],
+  ['gtp', 'GTP / Hypercar'],
+  ['lmp2', 'LMP2'],
+  ['lmp3', 'LMP3'],
+  ['gte', 'GTE'],
+  ['cup', 'Porsche Cup'],
+  ['mx5', 'MX-5'],
+  ['formula', 'Formula / open wheel'],
+  ['stock', 'Stock cars / oval'],
+];
+const className = (c: string) => CAR_CLASSES.find(([id]) => id === c)?.[1] ?? c;
+
+/** What a layout is for, in short ("GT3, GT4 · BMW M4 GT3"), or '' for any car. */
+function carsSummary(l: SavedLayout) {
+  return [...(l.classes ?? []).map(className), ...(l.cars ?? [])].join(', ');
+}
+
+/** Same cars and classes (in any order, any case): layouts that share them share session types too. */
+const sameCars = (a: SavedLayout, b: SavedLayout) => {
+  const key = (l: SavedLayout) => [...(l.classes ?? []), ...(l.cars ?? []).map((c) => `car:${c.toLowerCase()}`)].sort().join('|');
+  return key(a) === key(b);
+};
+
+/** Pick the car classes and cars a layout is used for. */
+function layoutCarsDialog(l: SavedLayout, done: () => void) {
+  const back = h('div', 'modal-back');
+  const dlg = h('div', 'modal cars-dialog');
+  const close = () => {
+    back.remove();
+    done();
+  };
+  back.onclick = (e) => {
+    if (e.target === back) close();
+  };
+  l.classes ??= [];
+  l.cars ??= [];
+  const head = h('div', 'modal-head');
+  head.append(h('h2', '', `Cars for “${l.name}”`), button('✕', close, 'subtle'));
+  const body = h('div', 'cars-body');
+  const draw = () => {
+    body.replaceChildren();
+    // The app's car classes: tick as many as the layout is for.
+    const chips = h('div', 'cars-chips');
+    for (const [id, name] of CAR_CLASSES) {
+      const on = l.classes!.includes(id);
+      chips.append(
+        button(
+          name,
+          () => {
+            l.classes = on ? l.classes!.filter((c) => c !== id) : [...l.classes!, id];
+            save(true);
+            draw();
+          },
+          `chip-pick${on ? ' on' : ''}`,
+        ),
+      );
+    }
+    body.append(h('h3', '', 'Car classes'), chips);
+    // The car you are in now: one click for it, or for the game's own name for its class.
+    const sess = state.session;
+    const car = sess?.connected ? (sess.playerCar ?? '') : '';
+    const cls = sess?.connected ? (sess.playerClass ?? '') : '';
+    const known = sess?.playerCarClass ?? null;
+    body.append(h('h3', '', 'Particular cars and classes'));
+    if (car) {
+      const now = h('div', 'cars-now');
+      now.append(h('span', 'dim', `You are in the ${car}${cls ? ` (${cls})` : ''}${known && className(known).toLowerCase() !== cls.toLowerCase() ? `, a ${className(known)} car` : ''}.`));
+      const acts = h('div', 'toolbar');
+      if (!l.cars!.some((c) => c.toLowerCase() === car.toLowerCase()))
+        acts.append(
+          button(`Add this car`, () => {
+            l.cars!.push(car);
+            save(true);
+            draw();
+          }),
+        );
+      // The game's own class name, unless it is just the app's class by another name ("GT3").
+      if (cls && !l.classes!.some((c) => c.toLowerCase() === cls.toLowerCase()) && !(known && className(known).toLowerCase() === cls.toLowerCase()))
+        acts.append(
+          button(`Add its class “${cls}”`, () => {
+            l.classes!.push(cls);
+            save(true);
+            draw();
+          }),
+        );
+      if (known && !l.classes!.includes(known))
+        acts.append(
+          button(`Add ${className(known)}`, () => {
+            l.classes!.push(known);
+            save(true);
+            draw();
+          }),
+        );
+      now.append(acts);
+      body.append(now);
+    } else body.append(h('p', 'dim small', 'Get into a car in the game and you can add it, or its class, with one click. Or type a name below.'));
+    // Typed by hand: a car or a class, as the game names it.
+    const own = [...l.classes!.filter((c) => !CAR_CLASSES.some(([id]) => id === c)).map((c) => ['class', c] as const), ...l.cars!.map((c) => ['car', c] as const)];
+    if (own.length) {
+      const list = h('div', 'cars-list');
+      for (const [kind, name] of own) {
+        const row = h('div', 'cars-item');
+        row.append(
+          h('span', 'cars-kind', kind === 'car' ? 'Car' : 'Class'),
+          h('span', '', name),
+          button(
+            '✕',
+            () => {
+              if (kind === 'car') l.cars = l.cars!.filter((c) => c !== name);
+              else l.classes = l.classes!.filter((c) => c !== name);
+              save(true);
+              draw();
+            },
+            'mini subtle',
+          ),
+        );
+        list.append(row);
+      }
+      body.append(list);
+    }
+    const add = h('div', 'cars-add');
+    const input = h('input') as HTMLInputElement;
+    input.placeholder = 'A car or class, as the game names it (e.g. Ferrari 296 GT3)';
+    const addAs = (kind: 'car' | 'class') => () => {
+      const v = input.value.trim();
+      if (!v) return;
+      if (kind === 'car' && !l.cars!.some((c) => c.toLowerCase() === v.toLowerCase())) l.cars!.push(v);
+      if (kind === 'class' && !l.classes!.some((c) => c.toLowerCase() === v.toLowerCase())) l.classes!.push(v);
+      save(true);
+      draw();
+    };
+    add.append(input, button('Add as a car', addAs('car')), button('Add as a class', addAs('class')));
+    body.append(add);
+    body.append(
+      h(
+        'p',
+        'dim small',
+        'Getting into one of these cars switches to this layout. With session types ticked too (P Q W R), it is used only in those sessions. When more than one layout fits, the most particular wins: a layout for that very car, then for its class, each with the session type ahead of without. Nothing ticked here: any car.',
+      ),
+    );
+  };
+  draw();
+  dlg.append(head, body);
+  back.append(dlg);
+  document.body.append(back);
+}
 
 /** Keeps the overlay preview fitted to the editor (one at a time). */
 let previewObserver: ResizeObserver | null = null;
@@ -101,6 +255,8 @@ async function readShare(): Promise<ShareFile | null> {
     version: String(d.version ?? ''),
     name: typeof d.name === 'string' ? d.name : undefined,
     sessions: Array.isArray(d.sessions) ? d.sessions.filter((x): x is string => typeof x === 'string') : undefined,
+    classes: Array.isArray(d.classes) ? (d.classes as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 40) : undefined,
+    cars: Array.isArray(d.cars) ? (d.cars as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 40) : undefined,
     overlays,
     theme: d.theme as Record<string, unknown> | undefined,
   };
@@ -161,7 +317,10 @@ document.addEventListener('click', (e) => {
 const ui = { tab: new Map<string, string>(), query: '', changedOnly: false, focus: '', listQuery: '' };
 /** The General page's tab, search and filters, kept while it is drawn again. */
 const gen = { tab: 'Essentials', query: '', changedOnly: false, setOnly: false };
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** Equal values; numbers within a hair (the app stores some as 32-bit floats: 6.9 comes back as
+ *  6.900000095), so a setting left alone never reads as changed. */
+const same = (a: unknown, b: unknown) =>
+  typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b)) : JSON.stringify(a) === JSON.stringify(b);
 /** Parts of every overlay that open their settings from the preview (see OverlayDef.regions). */
 const GENERIC_REGIONS: [string, string][] = [['.header', 'showHeader'], ['.class-head', 'showClassHeader'], ['.row.head', 'showColumnTitles'], ['.table .row', 'columns']];
 
@@ -636,7 +795,10 @@ function overlayEditor(o: OverlayInstance, rerender: () => void): HTMLElement {
 
   // The preview: hovering a part outlines it, clicking it opens its settings.
   const regions = [...(def.regions ?? []), ...GENERIC_REGIONS].filter(([, k]) => all.some((e) => e.s.key === k));
-  const idleHint = 'Click a part of the preview to open its settings.';
+  // No game running: most overlays have no cars or laps to show yet, so say why it looks empty.
+  const idleHint = state.status?.connected
+    ? 'Click a part of the preview to open its settings.'
+    : 'No game running, so the preview has no cars or laps yet: it fills in once you are in a session. Click a part of it to open its settings.';
   const hint = h('p', 'dim small preview-hint', regions.length ? idleHint : '');
   hint.hidden = !regions.length;
   const wirePreview = () => {
@@ -718,6 +880,35 @@ const PLACES: Record<string, [number, number]> = {
 };
 
 /** A new overlay's place: its usual spot (fitted to this screen), moved along a little if another overlay is already there. */
+/** The essentials: the overlays most drivers start with (Overlays → Start with the essentials). */
+const STARTER = ['relative', 'standings', 'fuel', 'delta', 'inputs'];
+
+/** Where the essentials go on a screen of this size, none over another: standings top left,
+ *  the delta bar top centre, the relative bottom left, driver inputs bottom centre and fuel bottom
+ *  right, a margin from each edge. */
+function starterPlace(kind: string, w: number, h: number): [number, number] {
+  const m = 20;
+  const size = (k: string) => byKind(k)?.size ?? [300, 200];
+  const [sw] = size('standings');
+  const centre = (k: string) => Math.max(m + sw + m, Math.round((w - size(k)[0]) / 2));
+  const bottom = (k: string) => Math.max(m, h - size(k)[1] - m);
+  const fuelX = Math.max(m, w - size('fuel')[0] - m);
+  // Driver inputs between the relative and fuel along the bottom when there is room (about
+  // 1440 px), else above the fuel on the right.
+  const roomBelow = m + size('relative')[0] + m + size('inputs')[0] + m <= fuelX;
+  const inputs: [number, number] = roomBelow
+    ? [Math.min(centre('inputs'), fuelX - m - size('inputs')[0]), bottom('inputs')]
+    : [Math.max(m, w - size('inputs')[0] - m), Math.max(m, bottom('fuel') - size('inputs')[1] - m)];
+  const at: Record<string, [number, number]> = {
+    standings: [m, m],
+    delta: [centre('delta'), m],
+    relative: [m, bottom('relative')],
+    inputs,
+    fuel: [fuelX, bottom('fuel')],
+  };
+  return at[kind] ?? [m, m];
+}
+
 function placeFor(kind: string, existing: OverlayInstance[]): [number, number] {
   const [px, py] = PLACES[kind] ?? [200, 200];
   const sx = window.screen.width / 1920;
@@ -834,7 +1025,7 @@ const overlaysPage: Page = {
     const layoutList = h('div', 'layout-list');
     const exportSaved = (l: SavedLayout) => {
       const overlays = l.id === cfg.activeLayout ? cfg.overlays : l.overlays;
-      const file: ShareFile = { apexOverlays: 'layout', version, name: l.name, sessions: l.sessions ?? [], overlays: overlays.map(shareable), theme: structuredClone(cfg.theme) };
+      const file: ShareFile = { apexOverlays: 'layout', version, name: l.name, sessions: l.sessions ?? [], classes: l.classes ?? [], cars: l.cars ?? [], overlays: overlays.map(shareable), theme: structuredClone(cfg.theme) };
       download(`apex-layout-${fileName(l.name)}.json`, file);
     };
     for (const l of cfg.layouts) {
@@ -847,8 +1038,9 @@ const overlaysPage: Page = {
         const b = button(
           short,
           () => {
-            // A session type belongs to one layout at most.
-            for (const other of cfg.layouts) other.sessions = (other.sessions ?? []).filter((s) => s !== id);
+            // A session type belongs to one layout at most among layouts for the same cars (a
+            // GT3 race layout and a TCR race layout can both have Race).
+            for (const other of cfg.layouts) if (sameCars(other, l)) other.sessions = (other.sessions ?? []).filter((s) => s !== id);
             if (!on) l.sessions.push(id);
             save(true);
             reopen('layouts');
@@ -858,8 +1050,13 @@ const overlaysPage: Page = {
         b.title = on ? `Used automatically for ${long} sessions — click to stop` : `Use this layout automatically when a ${long} session starts`;
         chips.append(b);
       }
+      const summary = carsSummary(l);
+      const carsBtn = button(summary ? `🏎 ${summary}` : '🏎 Any car', () => layoutCarsDialog(l, () => reopen('layouts')), `mini cars-btn${summary ? ' on' : ''}`);
+      carsBtn.title = summary ? `Used for: ${summary}. Click to change` : 'Pick car classes or cars this layout is used for';
+      const nameCell = h('span', 'layout-name');
+      nameCell.append(`${isActive ? '● ' : ''}${l.name}`, carsBtn);
       item.append(
-        h('span', 'layout-name', `${isActive ? '● ' : ''}${l.name}`),
+        nameCell,
         chips,
         button(
           isActive ? 'In use' : 'Use',
@@ -918,9 +1115,9 @@ const overlaysPage: Page = {
         if (!f) return;
         const name = (prompt('Name for the imported layout', f.name || 'Imported layout') ?? '').trim();
         if (!name) return;
-        const l: SavedLayout = { id: uid('layout'), name, overlays: f.overlays.map(instanceFrom), sessions: [] };
+        const l: SavedLayout = { id: uid('layout'), name, overlays: f.overlays.map(instanceFrom), sessions: [], classes: f.classes ?? [], cars: f.cars ?? [] };
         // Session types from the file, where no layout of yours already has them.
-        for (const s of f.sessions ?? []) if (SESSION_TYPES.some((t) => t[0] === s) && !cfg.layouts.some((o) => o.sessions?.includes(s))) l.sessions.push(s);
+        for (const s of f.sessions ?? []) if (SESSION_TYPES.some((t) => t[0] === s) && !cfg.layouts.some((o) => sameCars(o, l) && o.sessions?.includes(s))) l.sessions.push(s);
         cfg.layouts.push(l);
         if (f.theme && confirm('Also use the colour theme from this layout?')) cfg.theme = f.theme;
         if (confirm(`Use “${name}” now?`)) applyLayout(l.id);
@@ -930,8 +1127,8 @@ const overlaysPage: Page = {
     );
     lpop.append(
       ...(cfg.layouts.length
-        ? [layoutList, h('p', 'dim small', 'P Q W R: use this layout automatically in Practice, Qualifying, Warmup or Race. ⇩ exports it.')]
-        : [h('p', 'dim small', 'Save the overlays you have now as a layout, set up another, and switch between them here, with a hotkey, or automatically by session type.')]),
+        ? [layoutList, h('p', 'dim small', 'P Q W R: use this layout automatically in Practice, Qualifying, Warmup or Race. 🏎: the car classes or cars it is for (GT3, GT4, one car…). ⇩ exports it.')]
+        : [h('p', 'dim small', 'Save the overlays you have now as a layout, set up another, and switch between them here, with a hotkey, or automatically by session type and car class.')]),
       layoutActions,
     );
     layoutsMenu.append(lpop);
@@ -1106,20 +1303,54 @@ const overlaysPage: Page = {
     const main = h('div', 'ov-main');
     if (sel) main.append(overlayEditor(sel, rerender));
     else {
-      // A fresh start: nothing yet, and two ways in.
+      // A fresh start: one click to a working set, or pick your own, or someone's whole layout.
       const empty = h('section', 'card ov-empty');
       const actions = h('div', 'toolbar');
-      actions.append(button('＋ Add overlay', () => addOverlayDialog(addOverlay), 'primary'), button('Browse the Layout Market', () => (location.hash = '#market')));
+      const starter = () => {
+        for (const kind of STARTER) {
+          if (!byKind(kind)) continue;
+          const d = byKind(kind)!;
+          // On the main monitor (the desktop app says where it is), else this screen.
+          const mon = state.monitors?.find((m) => m.primary) ?? state.monitors?.[0];
+          const [w, hh] = mon ? [mon.width, mon.height] : [window.screen.width, window.screen.height];
+          const [x, y] = starterPlace(kind, w, hh);
+          cfg.overlays.push({ id: uid(d.kind), kind: d.kind, name: '', enabled: true, x: x + (mon?.x ?? 0), y: y + (mon?.y ?? 0), width: d.size[0], height: d.size[1], settings: {} });
+        }
+        selected = cfg.overlays[0]?.id ?? '';
+        save();
+        rerender();
+      };
+      actions.append(
+        button('Start with the essentials', starter, 'primary'),
+        button('＋ Pick overlays myself', () => addOverlayDialog(addOverlay)),
+        button('Use a shared layout', () => (location.hash = '#market'), 'subtle'),
+      );
       empty.append(
-        h('h2', '', 'No overlays yet'),
-        h('p', 'dim', 'Add the overlays you want, one at a time, or start from a whole layout someone has shared. You can move and resize them in Edit mode.'),
+        h('h2', '', cfg.overlays.length ? 'Pick an overlay' : 'Your first overlays'),
+        h(
+          'p',
+          'dim',
+          cfg.overlays.length
+            ? 'Choose one on the left to change its settings, or add another.'
+            : `Overlays sit on top of the game. The essentials are the five most drivers race with: ${STARTER.map((k) => byKind(k)?.name ?? k).join(', ')}. You can add, remove and move any of them later.`,
+        ),
         actions,
       );
       main.append(empty);
     }
     const wrap = h('div', 'ov-layout');
     wrap.append(list, main);
-    el.replaceChildren(...gameStrip(rerender), wrap);
+    // Moving overlays: what to do, where (on the screen, not in this window), and how to stop.
+    const moving = editing
+      ? [
+          h(
+            'div',
+            'notice edit-notice',
+            `Moving overlays: drag one on your screen to move it, drag its corner to resize. ${state.config?.moveAllTogether ? 'They all move together (Move & share). ' : ''}Press Done moving${(state.config?.hotkeys?.toggleEdit ?? '') ? ` or ${(state.config?.hotkeys?.toggleEdit ?? '').replace('CmdOrCtrl', 'Ctrl')}` : ''} when you are finished.`,
+          ),
+        ]
+      : [];
+    el.replaceChildren(...moving, ...gameStrip(rerender), wrap);
   },
 };
 
@@ -1593,6 +1824,22 @@ interface LicenceStatus {
 }
 
 /** The optional Apex Labs key: free during early access, the same key as Apex Commentator. */
+/** What the app sends from this PC, in short, and the full notice on GitHub. */
+function privacyCard(): HTMLElement {
+  const c = h('div', 'form');
+  const list = h('ul', 'small');
+  for (const line of [
+    'No accounts, no analytics, no tracking, no ads. Your settings, laps, logs and layouts stay on this PC.',
+    'Update check: a download request to GitHub when the app starts (off under Updates).',
+    'Licence key, if you enter one: the key, a random PC id and the app version, to the Apex Labs key service.',
+    'Shift points and pit stop times, if shared (Racing data): the game, the car and the numbers only; no name, ID or IP address is kept.',
+    'Garage 61 and iRacing league import, only if you connect them, through their own sign-in.',
+  ])
+    list.append(h('li', '', line));
+  c.append(list, button('Read the privacy notice', () => client.send({ op: 'openUrl', url: 'https://github.com/ShamzOut2/Overlay-Releases/blob/main/PRIVACY.md' }), 'subtle'));
+  return c;
+}
+
 function licenceCard(): HTMLElement {
   const c = card('Licence');
   const status = h('div', 'notice', 'Checking…');
@@ -2941,7 +3188,7 @@ const generalPage: Page = {
     const pitVals = cfg.pitControls as unknown as Values;
     const pitField = (d: SettingDef): Item => ({
       el: dotted(field(d, pitVals, () => save())),
-      changed: () => pitVals[d.key] !== d.default,
+      changed: () => !same(pitVals[d.key], d.default),
       reset: () => {
         pitVals[d.key] = d.default;
         save(true);
@@ -3164,6 +3411,7 @@ const generalPage: Page = {
     section('App', 'simhub', 'SimHub', [], cardBody(simhubCard()));
     section('App', 'simhub-dash', 'SimHub dashboards', [], cardBody(simhubDashCard()));
     section('App', 'logs', 'Logs', [], cardBody(logsCard()));
+    section('App', 'privacy', 'Privacy', [], cardBody(privacyCard()));
 
     // Tabs, search, "Set only" (hotkeys) and "Changed only".
     const TABS_GEN = ['Essentials', 'Racing data', 'Performance', 'Hotkeys', 'VR', 'App'];
@@ -3214,7 +3462,7 @@ const generalPage: Page = {
           b.setAttribute('role', 'tab');
           b.setAttribute('aria-selected', String(t === gen.tab && !filtering));
           const n = changedCount(t);
-          if (n) b.append(h('span', 'tab-count', String(n)));
+          if (n) b.append(Object.assign(h('span', 'tab-count', String(n)), { title: `${n} setting${n === 1 ? '' : 's'} changed from the defaults` }));
           return b;
         }),
       );
@@ -3341,9 +3589,11 @@ export const PAGES: Page[] = [overlaysPage, themePage, strategyPage, generalPage
 /** The edit-mode button with its hotkey ("Move & resize", or "Done moving" while moving). */
 function editButton(editing: boolean) {
   const key = (state.config?.hotkeys?.toggleEdit ?? '').replace('CmdOrCtrl', 'Ctrl').replace('Shift', '⇧').split('+').join(' ');
-  const b = button(editing ? 'Done moving' : 'Move & resize', () => client.send({ op: 'setEditMode', value: !editing }), editing ? 'primary active' : 'primary');
+  const none = !editing && !(state.config?.overlays ?? []).some((o) => o.enabled);
+  const b = button(editing ? 'Done moving' : 'Move & resize', () => client.send({ op: 'setEditMode', value: !editing }), editing ? 'primary active' : none ? '' : 'primary');
   if (key) b.append(' ', h('kbd', '', key));
-  b.title = 'Drag overlays to move them, their corner to resize';
+  b.disabled = none;
+  b.title = none ? 'Add an overlay first: there is nothing on screen to move yet' : 'Drag overlays on your screen to move them, their corner to resize';
   return b;
 }
 

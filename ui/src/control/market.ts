@@ -527,6 +527,11 @@ export const marketPage: Page = {
           if (newer) add.title = 'Made with a newer version: update Apex Overlays (General → Updates) to use it';
           actions.append(add, button('Preview', () => previewDialog(l), 'subtle'));
           if (l.issue?.startsWith(`${REPO}/`)) actions.append(button('Page', () => openPage(l.issue), 'subtle'));
+          // A takedown request (someone's work shared without permission, or anything that
+          // should not be listed): the repository's "Report a layout" form, about this one.
+          const report = button('Report', () => openPage(`${REPO}/issues/new?${new URLSearchParams({ template: 'report-layout.yml', title: `Report: ${l.name} (#${l.id})` })}`), 'subtle');
+          report.title = 'Ask for this layout to be taken down (it uses your work without permission, or should not be listed)';
+          actions.append(report);
           item.append(t, top, tags, meta);
           if (l.description) item.append(h('p', 'mk-desc', l.description));
           item.append(kinds, actions);

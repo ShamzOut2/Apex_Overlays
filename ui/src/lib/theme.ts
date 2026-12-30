@@ -8,6 +8,7 @@ const STANDARD_FONT = "'Segoe UI', 'Inter', system-ui, sans-serif";
 /** Fonts for the overlays (the settings window keeps its own). `stretch` picks a width of a
  *  variable font, e.g. Bahnschrift's condensed cut. */
 export const FONTS: { id: string; label: string; family: string; stretch?: string }[] = [
+  { id: 'design', label: 'As the design (Titillium Web, Archivo Narrow or IBM Plex)', family: STANDARD_FONT },
   { id: 'standard', label: 'Standard (Segoe UI)', family: STANDARD_FONT },
   { id: 'bahnschrift', label: 'Bahnschrift Condensed', family: "'Bahnschrift', 'Segoe UI', system-ui, sans-serif", stretch: 'condensed' },
   // Bundled with the app (ui/static/assets/fonts/overlay, SIL Open Font License).
@@ -51,7 +52,7 @@ export const THEME: SettingDef[] = [
     key: 'font',
     label: 'Overlay font',
     type: 'select',
-    default: 'standard',
+    default: 'design',
     options: [...FONTS.map((f): [string, string] => [f.id, f.label]), ['custom', 'Custom (type a font name)']],
     help: 'Every overlay uses it; the settings window keeps its own font',
     group: 'Text',
@@ -199,8 +200,15 @@ function fitFont(el: HTMLElement, id: string, family: string, stretch: string) {
 }
 
 /** CSS font family and width for the overlays. */
+/** Each design's own typeface, all bundled and all with digits of one width (times and gaps
+ *  that change every frame do not shift about): Classic is a broadcast timing screen in Titillium
+ *  Web, Modern a pit wall in Archivo Narrow (with Barlow Condensed figures), Professional an
+ *  engineer's data sheet in IBM Plex Sans Condensed. */
+const DESIGN_FONT: Record<Design, string> = { classic: 'titillium-web', modern: 'archivo-narrow', pro: 'ibm-plex-sans-condensed' };
+
 export function overlayFont(t: Values): { family: string; stretch: string } {
-  const f = FONTS.find((x) => x.id === t.font);
+  const id = t.font === 'design' || t.font == null ? DESIGN_FONT[designOf(t)] : t.font;
+  const f = FONTS.find((x) => x.id === id);
   if (f) return { family: withCjk(f.family), stretch: f.stretch ?? 'normal' };
   return { family: withCjk((t.fontFamily as string) || STANDARD_FONT), stretch: 'normal' };
 }

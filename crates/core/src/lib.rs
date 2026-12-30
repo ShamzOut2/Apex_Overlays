@@ -193,6 +193,8 @@ fn run(
     let mut cfg_rx = config.subscribe();
     let mut keys = Keys::default();
     let mut last_session_layout: (i64, i32, &'static str) = (0, -1, "");
+    // The car (class, name) the layout was last picked for.
+    let mut last_layout_car: (String, String) = Default::default();
     let mut logged_session: (i64, String) = (0, String::new());
     // What each log line says is going on: session and lap.
     let mut log_context: (String, i32) = (String::new(), i32::MIN);
@@ -466,18 +468,27 @@ fn run(
                 }
                 // Session layouts: when a new event or a different kind of session starts, switch
                 // to the layout set for it (once — the user can still pick another by hand).
+                // Car layouts too: getting into another car (or class) switches to the layout set
+                // for it, again once.
                 let category = e.session_def().map(|s| crate::config::session_category(&s.kind)).unwrap_or("");
+                let me = usize::try_from(e.info.player_car_idx).ok().and_then(|i| e.info.driver(i));
+                let car = me.map(|d| (d.class_name.clone(), d.car_name.clone())).unwrap_or_default();
                 let session_key = (e.info.subsession_id, e.tel.session_num, category);
-                if session_key != last_session_layout && !category.is_empty() {
-                    if last_session_layout.0 != session_key.0 || last_session_layout.2 != category {
+                let car_changed = !car.1.is_empty() && car != last_layout_car;
+                if (session_key != last_session_layout && !category.is_empty()) || car_changed {
+                    if last_session_layout.0 != session_key.0 || last_session_layout.2 != category || car_changed {
                         config.update(|c| {
-                            if let Some(id) = c.layout_for_session(category).filter(|id| *id != c.active_layout) {
-                                log::info!("{category} session: switching to layout {id}");
+                            if let Some(id) = c.layout_for(category, &car.0, &car.1).filter(|id| *id != c.active_layout) {
+                                let name = c.layouts.iter().find(|l| l.id == id).map(|l| l.name.clone()).unwrap_or_default();
+                                log::info!("{} session in the {} ({}): switching to layout {name}", if category.is_empty() { "a" } else { category }, car.1, car.0);
                                 c.apply_layout(&id);
                             }
                         });
                     }
                     last_session_layout = session_key;
+                    if !car.1.is_empty() {
+                        last_layout_car = car;
+                    }
                 }
                 // Le Mans Ultimate builds its outline from the cars' positions (iRacing's is recorded
                 // by the engine from the player's driving).
