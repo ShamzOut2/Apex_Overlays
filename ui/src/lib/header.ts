@@ -1,6 +1,6 @@
 // Customisable session header for table overlays (relative, standings).
 
-import { h, show, text } from './dom';
+import { h, show, text, steady } from './dom';
 import type { Units } from './format';
 import { fieldIcon } from './fieldIcons';
 import { fieldValue, flagKind, headerFields, incidentColorSettings, incidentField, lapSettings, sessionType, type TimedLaps } from './sessionFields';
@@ -66,6 +66,8 @@ export function sessionHeader(s: Values, fallbackTitle: string, units: () => Uni
   left.append(title, badge);
   show(badge, s.sessionBadge as boolean);
   const info = h('span', 'info');
+  /** The widest each detail has been (see `steady`). */
+  const widest = new Map<string, { w: number; h: number; vw?: number }>();
   el.append(left, info);
   show(el, s.showHeader as boolean);
   // Its own text size and height.
@@ -111,7 +113,11 @@ export function sessionHeader(s: Values, fallbackTitle: string, units: () => Uni
           wrap.append(icon, el);
           return wrap;
         };
-        info.replaceChildren(...parts.flatMap(([id, p], i) => (i ? [h('span', 'hd-sep', sep), piece(id, p)] : [piece(id, p)])));
+        const pieces = parts.map(([id, p]) => [id, piece(id, p)] as const);
+        info.replaceChildren(...pieces.flatMap(([, el], i) => (i ? [h('span', 'hd-sep', sep), el] : [el])));
+        // Each detail keeps the widest it has been (the clock ticking in a font whose digits
+        // differ in width): the details beside it stay put.
+        for (const [id, el] of pieces) widest.set(id, steady(el, 'w', widest.get(id)));
       }
       info.dataset.flag = fields.includes('flags') ? flagKind(d) : '';
     },

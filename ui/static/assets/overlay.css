@@ -289,7 +289,9 @@ canvas.trace.grid { background-image: linear-gradient(var(--trace-grid), var(--t
 .inputs .barcol.abs .bar { box-shadow: 0 0 0.5em var(--abs-color, #ffd84d); }
 .inputs .barcol.abs .val { color: var(--abs-color, #ffd84d) !important; }
 .inputs .val { font-variant-numeric: tabular-nums; text-align: center; }
-.inputs .val.top { min-width: 1.9em; font-size: 0.72em; font-weight: 700; line-height: 1.15; }
+/* Every live readout has a fixed width: its text (0 to 100, a gear, a speed) never changes the
+   row's layout, so the graph and the wheel never resize (and jump) as the values change. */
+.inputs .val.top { width: 2.2em; font-size: 0.72em; font-weight: 700; line-height: 1.15; white-space: nowrap; display: flex; justify-content: center; }
 .inputs .val.inside { position: absolute; bottom: 2px; width: 100%; font-size: 0.65em; }
 /* The wheel takes the room the other readouts leave (up to its full size), so nothing is cut off. */
 .inputs .side { display: flex; align-items: center; justify-content: center; gap: 0.55em; min-height: 0; min-width: 0; }
@@ -306,20 +308,20 @@ canvas.trace.grid { background-image: linear-gradient(var(--trace-grid), var(--t
 .inputs .wheel.photo { display: flex; align-items: center; justify-content: center; }
 .inputs .wheel-photo { height: auto; display: block; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7)); }
 .inputs .wheel svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.6)); }
-.inputs .gear { min-width: 1.1em; color: var(--text); font-size: 2.6em; font-weight: 800; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+.inputs .gear { width: 1.2em; display: flex; justify-content: center; white-space: nowrap; color: var(--text); font-size: 2.6em; font-weight: 800; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
 .inputs .side.col .gear { font-size: 1.7em; }
 /* The speeds: three boxes outlined in their colour, top speed in, your speed, lowest through. */
-.inputs .speeds { display: flex; flex-direction: column; justify-content: center; gap: 0.22em; }
-.inputs .spd-box { min-width: 3.1em; padding: 0.06em 0.4em; border: 2px solid var(--box); border-radius: 0.4em; background: rgba(0, 0, 0, 0.35); color: var(--box); font-size: 0.82em; font-weight: 700; line-height: 1.2; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.inputs .speeds { display: flex; flex-direction: column; justify-content: center; gap: 0.22em; width: 4.9em; }
+.inputs .spd-box { width: 100%; box-sizing: border-box; overflow: hidden; padding: 0.06em 0.4em; border: 2px solid var(--box); border-radius: 0.4em; background: rgba(0, 0, 0, 0.35); color: var(--box); font-size: 0.82em; font-weight: 700; line-height: 1.2; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .inputs .spd-box.speed { color: var(--text); font-size: 0.95em; }
 .inputs .spd-box.speed::after { content: ' ' attr(data-unit); color: var(--dim); font-size: 0.7em; font-weight: 600; }
 .inputs .spd-box.stale { opacity: 0.45; }
-.inputs .side.col .speeds { gap: 0.15em; }
+.inputs .side.col .speeds { gap: 0.15em; width: 100%; }
 /* RPM: its own line under the shift lights, bold on a dark pill so it reads over anything. */
-.inputs .rpm, .shiftlights .rpm { flex: none; align-self: center; margin: -0.1em 0; padding: 0.02em 0.65em; border-radius: 999px; background: rgba(0, 0, 0, 0.45); font-size: 1.15em; font-weight: 800; line-height: 1.2; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.inputs .rpm, .shiftlights .rpm { flex: none; align-self: center; min-width: 6.6em; box-sizing: border-box; text-align: center; margin: -0.1em 0; padding: 0.02em 0.65em; border-radius: 999px; background: rgba(0, 0, 0, 0.45); font-size: 1.15em; font-weight: 800; line-height: 1.2; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
 .inputs .rpm::after, .shiftlights .rpm::after { content: ' RPM'; font-size: 0.62em; font-weight: 700; color: var(--dim); letter-spacing: 0.06em; }
 .inputs .rpm.shift, .shiftlights .rpm.shift { color: var(--rpm-shift); text-shadow: 0 0 0.5em var(--rpm-shift); }
-.inputs .steer-angle { flex: none; font-size: 0.8em; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.inputs .steer-angle { flex: none; align-self: stretch; contain: inline-size; display: flex; justify-content: center; font-size: 0.8em; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Battle box */
 .panel.battle { padding: 0.35em; gap: 0.35em; }
@@ -1596,3 +1598,8 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .st-plan-note:empty { display: none; }
 .st-plan-note.warn { color: var(--warn); }
 .st-plan-note.good { color: var(--good); }
+
+/* Stream chat: the Streamlabs chat box */
+.panel.chat.ch-streamlabs { padding: 0; }
+.ch-frame { flex: 1; width: 100%; height: 100%; border: 0; background: transparent; color-scheme: normal; }
+.panel.chat.ch-streamlabs .ch-status { padding: 0.5em 0.6em; }

@@ -285,7 +285,10 @@ export const carsettings: OverlayDef = {
         pop.style.fontSize = `${k * 100}%`;
       }
     };
-    new ResizeObserver(() => fitPop()).observe(root);
+    // The panel outlives this build (it is built again when its settings change): once this
+    // build's popup is gone, it stops watching.
+    const popWatch = new ResizeObserver(() => (pop.isConnected ? fitPop() : popWatch.disconnect()));
+    popWatch.observe(root);
 
     const popup = (it: CarSetting, was: number) => {
       fillPop(it, was);

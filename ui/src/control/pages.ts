@@ -239,7 +239,14 @@ let previewObserver: ResizeObserver | null = null;
 /** A menu to show open again after the page redraws. */
 let openMenu = '';
 
-export const shareable = (o: OverlayInstance): SharedOverlay => ({ kind: o.kind, name: o.name, enabled: o.enabled, x: o.x, y: o.y, width: o.width, height: o.height, settings: structuredClone(o.settings) });
+/** Settings that hold something private (a key in a URL): never in a shared or exported file. */
+const PRIVATE_SETTINGS = ['streamlabsUrl'];
+
+export const shareable = (o: OverlayInstance): SharedOverlay => {
+  const settings = structuredClone(o.settings);
+  for (const k of PRIVATE_SETTINGS) delete (settings as Record<string, unknown>)[k];
+  return { kind: o.kind, name: o.name, enabled: o.enabled, x: o.x, y: o.y, width: o.width, height: o.height, settings };
+};
 const fileName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'overlay';
 
 function exportOverlay(o: OverlayInstance) {

@@ -1,4 +1,4 @@
-import { h, text, toggle } from '../lib/dom';
+import { h, text, toggle, steady } from '../lib/dom';
 import { fieldIcon } from '../lib/fieldIcons';
 import type { OverlayDef } from '../lib/overlay';
 import { FIELD_LABELS, fieldValue, flagKind, headerFields, incidentColorSettings, incidentField, lapSettings, type TimedLaps } from '../lib/sessionFields';
@@ -27,6 +27,7 @@ export const session: OverlayDef = {
     const s = ctx.settings;
     root.classList.add('session-info', `layout-${s.layout}`);
     const cells: Record<string, HTMLElement> = {};
+    const items: Record<string, HTMLElement> = {};
     for (const id of enabledColumns(s.fields)) {
       const item = h('div', `item f-${id}`);
       const icon = s.showIcons !== false ? fieldIcon(id) : null;
@@ -45,6 +46,7 @@ export const session: OverlayDef = {
       }
       root.append(item);
       cells[id] = v;
+      items[id] = item;
     }
     return {
       update(topic, data) {
@@ -64,6 +66,9 @@ export const session: OverlayDef = {
           toggle(cells.wetness, 'damp', d.wetness === 2 || d.wetness === 3);
         }
         if (cells.flags) cells.flags.dataset.flag = flagKind(d);
+        // Each item keeps the widest it has been: the ones after it do not shift as a value
+        // gets narrower.
+        for (const it of Object.values(items)) steady(it);
       },
     };
   },

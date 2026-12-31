@@ -58,3 +58,35 @@ export function fitCanvas(c: HTMLCanvasElement): boolean {
   }
   return false;
 }
+
+/** Keeps a live readout at least as wide (`w`) and/or tall (`h`) as it has been: when its text
+ *  gets narrower (a 1 after an 8 in a font whose digits are not all one width, "Dry" after
+ *  "Lightly wet"), what sits beside it does not shift back and forth. `held` carries the size
+ *  over when the element itself is made anew. Returns the size held. */
+export function steady(el: HTMLElement, dims: 'w' | 'h' | 'wh' = 'w', held?: { w: number; h: number; vw?: number }): { w: number; h: number; vw?: number } {
+  const e = el as HTMLElement & { _steady?: { w: number; h: number; vw?: number } };
+  const keep = (e._steady ??= held ? { ...held } : { w: 0, h: 0 });
+  if (!el.isConnected) return keep;
+  // The overlay resized (made smaller by hand, a new scale): what was held no longer applies.
+  const vw = window.innerWidth * 10000 + window.innerHeight;
+  if (keep.vw !== vw) {
+    keep.vw = vw;
+    keep.w = 0;
+    keep.h = 0;
+    el.style.minWidth = '';
+    el.style.minHeight = '';
+  }
+  if (getComputedStyle(el).display === 'inline') el.style.display = 'inline-block';
+  el.style.boxSizing = 'border-box';
+  if (dims.includes('w')) {
+    const w = el.offsetWidth;
+    if (w > keep.w) keep.w = w;
+    if (keep.w) el.style.minWidth = `${keep.w}px`;
+  }
+  if (dims.includes('h')) {
+    const hh = el.offsetHeight;
+    if (hh > keep.h) keep.h = hh;
+    if (keep.h) el.style.minHeight = `${keep.h}px`;
+  }
+  return keep;
+}
