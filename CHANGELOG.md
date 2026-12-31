@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### Fixes
+- Driver inputs: the graph and the whole overlay jolted when changing gear (and with the speed, the throttle's 0 to 100 and the steering angle), most with wider overlay fonts (Orbitron, Kanit, Chakra Petch...). The gear, speeds, pedal values and steering angle each have a fixed width now, so their text can no longer resize the graph or the wheel. The RPM readout keeps one width too
+
 ## 2.3.2
 
 ### New features
