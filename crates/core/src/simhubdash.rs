@@ -1307,12 +1307,15 @@ fn pit_items() -> Vec<Value> {
         items.push(r);
     }
     let half = split(fx, fw, 2);
+    let third = split(fx, fw, 3);
     let y2 = y0 + 172.0;
-    key(&mut items, "FuelPlan", [half[0].0, y2, half[0].1, 84.0], "TO THE FINISH", None, "fuelPlan", None);
+    key(&mut items, "FuelPlan", [third[0].0, y2, third[0].1, 84.0], "TO THE FINISH", None, "fuelPlan", None);
     if let Some(v) = items.iter_mut().find(|i| i["Name"] == "FuelPlanCell") {
         v["BackgroundColor"] = json!(BRAND);
     }
-    key(&mut items, "FuelFull", [half[1].0, y2, half[1].1, 84.0], "FILL UP", None, "fuelFull", None);
+    // The stint planner's next stop: its fuel and tyres in one press.
+    key(&mut items, "PlanStop", [third[1].0, y2, third[1].1, 84.0], "PLANNED STOP", None, "planStop", None);
+    key(&mut items, "FuelFull", [third[2].0, y2, third[2].1, 84.0], "FILL UP", None, "fuelFull", None);
     let y3 = y2 + 88.0;
     key(&mut items, "Clear", [half[0].0, y3, half[0].1, H - 4.0 - y3], "CLEAR ALL", None, "pitClear", None);
     cell(

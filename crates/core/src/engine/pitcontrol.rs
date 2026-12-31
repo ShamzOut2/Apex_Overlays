@@ -102,6 +102,9 @@ pub struct PitState {
     pub imperial: bool,
     /// iRacing's auto fuel is on.
     pub auto_fuel: bool,
+    /// The stint planner's next stop: litres to add and new tyres (None: no plan, or no more
+    /// stops in it).
+    pub plan_stop: Option<(f32, bool)>,
 }
 
 /// Auto fuel on / off: iRacing has it only as a chat command.
@@ -115,6 +118,7 @@ const CORNERS: [&str; 4] = ["LF", "RF", "LR", "RR"];
 /// The pit stop actions: id, name, group (for hotkey lists and SimHub).
 pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("fuelPlan", "Fuel: the calculator's amount", "fuel"),
+    ("planStop", "Next stop as planned (stint planner): fuel and tyres", "fuel"),
     ("fuelAdd", "Fuel: add more", "fuel"),
     ("fuelRemove", "Fuel: add less", "fuel"),
     ("fuelFull", "Fuel: fill up", "fuel"),
@@ -211,6 +215,17 @@ pub fn plan(action: &str, st: &PitState, cfg: &PitControls) -> Option<(Vec<PitCm
                 set_fuel((p + extra).ceil(), "Fuel to finish")
             }
             None => (vec![], "Fuel: the calculator has no amount yet (a lap or two of fuel use first)".into()),
+        },
+        "planStop" => match st.plan_stop {
+            Some((fuel, new_tyres)) => {
+                // Fuel as planned (rounded up, never short), and all four tyres or none, kept
+                // at their pressures.
+                let (mut cmds, msg) = set_fuel(fuel.ceil(), "Planned stop");
+                let set = [new_tyres; 4];
+                cmds.extend(tyres_to(set, None));
+                (cmds, format!("{msg}, tyres: {}", tyre_names(set)))
+            }
+            None => (vec![], "Planned stop: no plan in use, or no more stops in it".into()),
         },
         "fuelAdd" => set_fuel(if fuel_on { st.fuel } else { st.fuel.max(0.0) } + cfg.fuel_step.max(0.1), "Fuel"),
         "fuelRemove" => set_fuel(st.fuel - cfg.fuel_step.max(0.1), "Fuel"),
@@ -323,6 +338,7 @@ mod tests {
             per_lap: Some(3.0),
             imperial: false,
             auto_fuel: false,
+            plan_stop: Some((61.2, true)),
         }
     }
 
@@ -330,6 +346,19 @@ mod tests {
         let (cmds, msg) = plan(action, st, &PitControls::default()).unwrap();
         apply(st, &cmds);
         msg
+    }
+
+    #[test]
+    fn the_planned_stop() {
+        let cfg = PitControls::default();
+        let (cmds, msg) = plan("planStop", &state(), &cfg).unwrap();
+        assert_eq!(cmds, vec![PitCmd::Fuel(62.0), PitCmd::ClearTyres, PitCmd::Tyre(0, 0.0), PitCmd::Tyre(1, 0.0), PitCmd::Tyre(2, 0.0), PitCmd::Tyre(3, 0.0)]);
+        assert_eq!(msg, "Planned stop: 62.0 L, tyres: all four");
+        let (cmds, msg) = plan("planStop", &PitState { plan_stop: Some((10.0, false)), ..state() }, &cfg).unwrap();
+        assert_eq!(cmds, vec![PitCmd::Fuel(10.0), PitCmd::ClearTyres]);
+        assert!(msg.ends_with("tyres: none"));
+        let (cmds, _) = plan("planStop", &PitState { plan_stop: None, ..state() }, &cfg).unwrap();
+        assert!(cmds.is_empty());
     }
 
     #[test]

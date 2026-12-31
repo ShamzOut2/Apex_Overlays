@@ -789,6 +789,9 @@ export interface Config {
   overlayWindows?: string;
   /** Practice goals, per car and track. */
   goals?: Goal[];
+  /** Race plans (Stint planner), and the one in use ('': the one for the car and track). */
+  stintPlans?: RacePlan[];
+  activeStintPlan?: string;
   shortClassNames: boolean;
   /** Track map outline: iRacing's official map when available, or the one recorded from your driving. */
   trackOutline: 'iracing' | 'recorded';
@@ -1443,6 +1446,134 @@ export interface RivalData {
   rival: RivalCar | null;
 }
 
+export interface PlanDriver {
+  name: string;
+  minMinutes: number;
+  maxMinutes: number;
+}
+
+export interface StintEdit {
+  driver?: number | null;
+  laps?: number | null;
+  tyres?: boolean | null;
+}
+
+/** A race plan (crates/core/src/engine/stintplan.rs). */
+export interface RacePlan {
+  id: string;
+  name: string;
+  car: string;
+  trackId: number;
+  track: string;
+  length: 'time' | 'laps';
+  minutes: number;
+  laps: number;
+  start: string;
+  /** A timed race's finish: the overall leader's lap time (0: yours), and the white flag lap
+   *  after the clock runs out (iRacing) or not (Le Mans Ultimate). */
+  leaderLapTime: number;
+  lapAfterTime: boolean;
+  lapTime: number;
+  fuelPerLap: number;
+  tank: number;
+  reserveLaps: number;
+  laneLoss: number;
+  fuelRate: number;
+  tyreSecs: number;
+  tyresParallel: boolean;
+  stopBase: number;
+  driverChangeSecs: number;
+  tyreEvery: number;
+  maxStintMinutes: number;
+  stintsInARow: number;
+  stintCount: number;
+  drivers: PlanDriver[];
+  edits: StintEdit[];
+}
+
+export interface PlannedStint {
+  index: number;
+  driver: number;
+  driverName: string;
+  laps: number;
+  locked: boolean;
+  startLap: number;
+  endLap: number;
+  startSecs: number;
+  endSecs: number;
+  fuel: number;
+  tyres: boolean;
+  stopSecs: number;
+  driverChange: boolean;
+  current: boolean;
+}
+
+export interface PlanDriverTotal {
+  name: string;
+  secs: number;
+  laps: number;
+  stints: number;
+  share: number;
+  short: boolean;
+  over: boolean;
+}
+
+export interface BuiltPlan {
+  ok: boolean;
+  totalLaps: number;
+  raceSecs: number;
+  maxLaps: number;
+  stints: PlannedStint[];
+  drivers: PlanDriverTotal[];
+  pitSecs: number;
+  fuelTotal: number;
+  warnings: string[];
+}
+
+export interface PlanFigures {
+  car: string;
+  trackId: number;
+  track: string;
+  raceMinutes: number | null;
+  raceLaps: number | null;
+  lapAfterTime: boolean;
+  leaderLapTime: number | null;
+  lapTime: number | null;
+  fuelPerLap: number | null;
+  tank: number | null;
+  reserveLaps: number;
+  laneLoss: number;
+  laneMeasured: number;
+  fuelRate: number | null;
+  tyreSecs: number | null;
+  tyresParallel: boolean | null;
+  stopBase: number | null;
+  stopsMeasured: number;
+  drivers: string[];
+}
+
+/** The plan in use, worked out again from the race (`live`), else as made. */
+export interface StintPlanLive {
+  active: boolean;
+  id: string;
+  name: string;
+  live: boolean;
+  plan: {
+    built: BuiltPlan;
+    stint: number;
+    stintsTotal: number;
+    stintsPlanned: number;
+    boxLap: number | null;
+    boxIn: number | null;
+    boxFuel: number | null;
+    boxTyres: boolean;
+    nextDriver: string | null;
+    plannedBoxLap: number | null;
+    saveForFewer: number | null;
+  };
+  here: PlanFigures | null;
+}
+
 export interface StintData {
   available: boolean;
   teamRacing: boolean;
@@ -1510,6 +1641,7 @@ export interface TopicMap {
   pitcmd: PitCmd;
   rival: RivalData;
   stint: StintData;
+  stintplan: StintPlanLive;
   bookmarks: { list: Bookmark[] };
   prep: Prep;
   traffic: Traffic;

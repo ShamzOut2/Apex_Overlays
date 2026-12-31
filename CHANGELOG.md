@@ -4,6 +4,17 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## 2.3.2
+
+### New features
+- Stint planner (Settings → Race weekend → Stint planner): plan a race before it starts. The race length (minutes or laps) and start time, your lap time, fuel a lap, tank and fuel kept spare, the pit lane, fuelling and tyre times, the drivers with their minimum and maximum drive times, the longest stint, stints in a row each and new tyres every so many stops. The app lays out the stints as evenly as the tank allows, with each stint's laps, race time and clock time, the fuel to start on and to add at each stop, tyres, stop times and driver changes, each driver's total and share, and warnings when a rule or the tank is broken. Change any stint's driver, laps or tyres and the rest fit around it. A timed race ends as the app's chequered flag has it: the overall leader (its lap time filled in from the fastest class here, as in multiclass) crosses the line after the clock runs out, in iRacing runs the white flag lap, takes the flag, and your race ends at your next crossing. "Use this session's figures" fills in your lap time, fuel use, tank, the measured pit lane and this car's measured stop times. A plan for a car and track is used by itself there (or choose one)
+- The live stint planner follows your plan: the Stint planner overlay works it out again from your real laps and fuel as the race goes, with the stint you are on, when to box, who takes over, the fuel to add and tyres, how that compares with the plan, and a warning when the fuel will not reach the planned stop or a stop more is needed, or a note when one stop fewer is within reach
+- The race engineer calls the stops from the plan ("Box next lap. Hartmann takes over. 45 litres, four tyres"), answers "when do I pit" from it, tells you when the plan changes, and reads the plan in the pre-race briefing
+- "Next stop as planned": a pit hotkey, wheel button and SimHub button (PLANNED STOP) that sets iRacing's pit menu to the plan's next stop, its fuel and tyres
+
+### Fixes
+- Fuel calculator, laps to go and the race's length in iRacing timed races: one lap short. When the clock runs out, iRacing shows the white flag at the leader's next crossing and the race runs one more lap (as the app's chequered flag already had it); the fuel to the finish, laps to go, stops and the estimated laps ("Lap 12/~43") now count that lap, and once the white flag is out, the lap the leader is on is the last. Le Mans Ultimate (the race ends at that crossing) is unchanged
+
 ## 2.3.1
 
 ### New features

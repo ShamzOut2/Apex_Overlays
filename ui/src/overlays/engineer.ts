@@ -8,7 +8,7 @@
 import { h, text, toggle } from '../lib/dom';
 import type { OverlayDef } from '../lib/overlay';
 import { parseSpellings, speakName } from '../lib/speakName';
-import type { EngCar, Engineer, GoalsLive, Player, Session, Status, Traffic } from '../lib/types';
+import type { EngCar, Engineer, GoalsLive, Player, Session, Status, Traffic, StintPlanLive } from '../lib/types';
 
 /** A lap time as said aloud: "1 19.7" (the voice reads "1:19.683" badly). */
 /** Units for what is said: the app's (Settings → Units, the game's when automatic). */
@@ -51,7 +51,7 @@ export const engineer: OverlayDef = {
   name: 'Race engineer (voice)',
   description:
     'Your race engineer on the radio, telling you your incidents and who with, and you can ask it questions (a hotkey or wheel button for each, or push to talk and ask out loud: Settings → Hotkeys → Race engineer): traffic, where you would rejoin if you pitted now, drivers worth knowing about (they dived on you before, they go off a lot), the corner your last lap lost most in, fuel saving, tyre calls in the rain, stops, driver changes and undercuts, spoken in a natural voice (eight to choose from, offline) or Windows’ own. Names said the way you set. A subtitle shows while it speaks.',
-  topics: ['engineer', 'traffic', 'goals', 'session', 'player', 'status', 'ask'],
+  topics: ['engineer', 'traffic', 'goals', 'session', 'player', 'status', 'ask', 'stintplan'],
   rates: { player: 10 },
   size: [460, 70],
   commonDefaults: { hideWhenNotDriving: true },
@@ -414,12 +414,19 @@ export const engineer: OverlayDef = {
           const aim = (d.stint.stops ?? 0) <= 1 ? 'to go to the end without stopping' : 'to save a stop';
           radio('fuel', `Fuel. Save ${fuelSaid(d.fuelSave.savePerLap, 2)} a lap ${aim}. Lift ${d.fuelSave.liftPerLap.toFixed(1)} seconds a lap${where ? `, into ${where}` : ''}.`, 2, 180);
         }
-        // The lap before a stop (races only): box next lap, and where you would come out.
-        const toStop = d.stint.nextStopLap != null ? d.stint.nextStopLap - d.lap : null;
+        // The lap before a stop (races only): box next lap (with the plan's driver, fuel and
+        // tyres when racing to one), and where you would come out.
+        const lp = planNow?.active && planNow.live ? planNow.plan : null;
+        const toStop = lp ? lp.boxIn : d.stint.nextStopLap != null ? d.stint.nextStopLap - d.lap : null;
         if (d.race && toStop === 1) {
-          if (s.sayStint !== false) radio('box', 'Box next lap.', 3, 120);
+          if (s.sayStint !== false) radio('box', lp ? `Box next lap.${planStopSaid(lp)}` : 'Box next lap.', 3, 120);
           if (s.sayRejoin !== false) rejoin(d, 'If you box now');
         }
+        // The plan no longer fits (the fuel will not reach the stop, a stop more): said once
+        // each time it changes.
+        const warning = lp?.built.warnings[0] ?? '';
+        if (s.sayStint !== false && warning && warning !== planWarned) radio('planWarn', `Plan change. ${warning}`, 3, 60);
+        planWarned = warning;
         // Undercuts.
         if (s.sayUndercut !== false) {
           const u = d.undercut.find((x) => x.kind === 'undercut' && x.car && x.margin > 0);
@@ -442,6 +449,16 @@ export const engineer: OverlayDef = {
     let session: Session | null = null;
     let traffic: Traffic | null = null;
     let goalsNow: GoalsLive | null = null;
+    let planNow: StintPlanLive | null = null;
+    let planWarned = '';
+    /** The plan's next stop said: " Lena takes over. 84 litres, four tyres." */
+    const planStopSaid = (lp: StintPlanLive['plan']) => {
+      const parts: string[] = [];
+      const stint = lp.built.stints.find((x) => !x.current);
+      if (stint?.driverChange && lp.nextDriver) parts.push(`${say({ name: lp.nextDriver, number: '' })} takes over.`);
+      if (lp.boxFuel != null) parts.push(`${fuelSaid(lp.boxFuel, 0)}${lp.boxTyres ? ', four tyres' : ', no tyres'}.`);
+      return parts.length ? ` ${parts.join(' ')}` : '';
+    };
 
     const rejoin = (d: Engineer, lead: string, prio = 2) => {
       const r = d.rejoin;
@@ -509,10 +526,20 @@ export const engineer: OverlayDef = {
           return reply(f.lastLap ? `Last lap ${lapSaid(f.lastLap)}${f.bestLap && f.lastLap > f.bestLap ? `, ${tenths(f.lastLap - f.bestLap)} off your best` : f.bestLap && f.lastLap <= f.bestLap ? ', your best' : ''}.` : 'No lap time yet.');
         case 'best':
           return reply(f.bestLap ? `Best lap ${lapSaid(f.bestLap)}.` : 'No lap time yet.');
-        case 'pit':
+        case 'pit': {
+          // Racing to a plan: its next stop as the race now stands.
+          const lp = planNow?.active && planNow.live ? planNow.plan : null;
+          if (lp) {
+            if (lp.boxLap == null) return reply('No more stops. This tank takes you to the flag.');
+            const when = lp.boxIn === 0 ? 'Box this lap.' : `Box on lap ${lp.boxLap}, in ${lp.boxIn} lap${lp.boxIn === 1 ? '' : 's'}.`;
+            const vsPlan = lp.plannedBoxLap != null && lp.plannedBoxLap !== lp.boxLap ? ` The plan had lap ${lp.plannedBoxLap}.` : '';
+            const left = lp.stintsTotal - lp.stint - 1;
+            return reply(`${when}${planStopSaid(lp)}${vsPlan} ${left === 1 ? 'That is the last stop.' : `${left} stops to go.`}`);
+          }
           if (!d.stint.available) return reply('Pit figures need a lap or two of fuel use first.');
           if (!d.stint.stops) return reply('No more stops needed. Fuel to the end.');
           return reply(`${d.stint.stops === 1 ? 'One stop' : `${d.stint.stops} stops`} to go.${d.stint.nextStopLap != null ? `${d.stint.nextStopLap - d.lap <= 0 ? ' Box this lap.' : ` Box on lap ${d.stint.nextStopLap}, in ${d.stint.nextStopLap - d.lap} lap${d.stint.nextStopLap - d.lap === 1 ? '' : 's'}.`}` : ''}${d.stint.nextDriver ? ` ${d.stint.nextDriver} is next in the car.` : ''}`);
+        }
         case 'rejoin':
           lastSaid.delete('rejoin');
           return d.rejoin.at == null ? reply('I cannot work out the rejoin yet.') : rejoin(d, 'If you box now', 4);
@@ -574,8 +601,17 @@ export const engineer: OverlayDef = {
       if (f.classPosition > 0) parts.push(`You start P${f.classPosition}${f.classCars > 1 ? ` of ${f.classCars} in class` : ''}${w.sof ? `, strength of field ${Math.round(w.sof / 100) / 10} K` : ''}.`);
       else if (field) parts.push(`${field[0].toUpperCase()}${field.slice(1)}.`);
       parts.push(`Air ${tempSaid(w.airTemp, false)}, track ${tempSaid(w.trackTemp)}, ${w.wetnessLabel.toLowerCase()}${w.precipitation > 0 ? `, rain ${Math.round(w.precipitation * 100)} percent` : ''}${w.weatherTrend !== 'stable' ? `, ${w.weatherTrend}` : ''}.`);
-      // The plan: fuel a lap, stops and when.
-      if (f.fuelPerLap && d.stint.lapsPerStint) {
+      // The plan: the race plan made for it (Stint planner), else fuel a lap, stops and when.
+      // (Before the race: the plan as made; once racing the live plan is the pit question's.)
+      const made = planNow?.active && !planNow.live ? planNow.plan.built : null;
+      if (made?.ok && made.stints.length) {
+        const st = made.stints;
+        let plan = `Strategy, from the plan ${planNow?.name ? `"${planNow.name}"` : ''}. ${st.length === 1 ? 'One stint, no stops.' : `${st.length} stints, ${st.length - 1} stop${st.length === 2 ? '' : 's'}.`} ${st[0].driverName} starts on ${fuelSaid(st[0].fuel, 0)}.`;
+        if (st[1]) plan += ` First stop at the end of lap ${st[1].startLap}${st[1].driverChange ? `, ${st[1].driverName} takes over` : ''}.`;
+        if (made.warnings.length) plan += ` Note: ${made.warnings[0]}`;
+        if (d.weather.call) plan += { wets: ' And it is wet: start on wets.', slicks: ' Slicks will do.', wetsSoon: ' Rain is coming: be ready to box for wets.', slicksSoon: ' The track is drying: slicks soon.', '': '' }[d.weather.call];
+        parts.push(plan);
+      } else if (f.fuelPerLap && d.stint.lapsPerStint) {
         const stops = d.stint.stops ?? 0;
         let plan = `Strategy. You use ${fuelSaid(f.fuelPerLap, 2)} a lap, ${Math.floor(d.stint.lapsPerStint)} laps a tank.`;
         if (!stops) plan += ' No stop needed: fuel to the end.';
@@ -648,6 +684,10 @@ export const engineer: OverlayDef = {
         if (topic === 'traffic' && s.sayTraffic !== false) {
           const c = (data as Traffic).cars.find((x) => x.behind && x.meetIn <= 12);
           if (c) radio(`traffic${c.idx}`, `${c.className} ${say(c)} behind, with you in ${secs(c.meetIn)}${c.corner ? `, at ${corner(c.corner)}` : ''}.`, 2, 40);
+          return;
+        }
+        if (topic === 'stintplan') {
+          planNow = data as StintPlanLive;
           return;
         }
         if (topic === 'goals') goalsNow = data as GoalsLive;

@@ -97,6 +97,9 @@ pub struct Config {
     pub overlay_windows: String,
     /// Practice goals, per car and track.
     pub goals: Vec<Goal>,
+    /// Race plans (Stint planner), and the one in use ("": the one for the car and track).
+    pub stint_plans: Vec<crate::engine::stintplan::RacePlan>,
+    pub active_stint_plan: String,
     /// Seconds a lap on new tyres is quicker than on worn ones, for the undercut (Race engineer).
     pub tyre_gain: f32,
     /// Animations in the settings window (the lights at connecting, pages settling in...).
@@ -245,6 +248,8 @@ impl Default for Config {
             gpu_drawing: false,
             overlay_windows: "single".into(),
             goals: Vec::new(),
+            stint_plans: Vec::new(),
+            active_stint_plan: String::new(),
             tyre_gain: 1.5,
             ui_animations: true,
             startup_splash: true,

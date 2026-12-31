@@ -1585,3 +1585,14 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ch-row.ch-mention { background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: inset 3px 0 var(--accent); }
 .ch-status { display: none; font-size: var(--t-note); }
 .panel.chat.ch-has-status .ch-status { display: block; }
+
+/* Stint planner: the race plan */
+.st-plan { display: flex; flex-direction: column; gap: 0.15em; padding-top: 0.35em; border-top: 1px solid var(--line, rgba(255,255,255,0.08)); }
+.st-plan-head { font-size: var(--t-label); font-weight: 800; letter-spacing: var(--label-track); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-plan.more .st-plan-head { color: var(--warn); }
+.st-plan-line { font-weight: 700; font-variant-numeric: tabular-nums; }
+.st-plan-line.now { color: var(--accent); }
+.st-plan-note { font-size: var(--t-note); color: var(--dim); }
+.st-plan-note:empty { display: none; }
+.st-plan-note.warn { color: var(--warn); }
+.st-plan-note.good { color: var(--good); }

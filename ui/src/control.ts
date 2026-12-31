@@ -13,13 +13,14 @@ import { client, listen, onSaved, pageTopics, save, state } from './control/stat
 import { applyUiTheme } from './lib/theme';
 import { labsLogo } from './control/brand';
 import { historyPage } from './control/history';
+import { plannerPage } from './control/planner';
 import { pageBody, pageHead, setPageHead } from './control/chrome';
 import { sessionType } from './lib/sessionFields';
 
 // In groups: what is on screen (the overlays first, the page the window opens on), the race
 // weekend, and the app itself.
 const byId = (id: string) => PAGES.find((p) => p.id === id)!;
-const pages: Page[] = [byId('overlays'), marketPage, byId('theme'), byId('strategy'), historyPage, leaguesPage, raceControlPage, byId('general'), byId('streaming'), byId('garage61')];
+const pages: Page[] = [byId('overlays'), marketPage, byId('theme'), byId('strategy'), plannerPage, historyPage, leaguesPage, raceControlPage, byId('general'), byId('streaming'), byId('garage61')];
 
 const nav = h('nav');
 const brand = h('div', 'brand');
@@ -50,7 +51,7 @@ main.append(pageHead, pageBody);
 nav.append(brand, conn);
 // Pages in groups; a heading before the first page of each group.
 const GROUPS: Record<string, string> = { overlays: 'On screen', strategy: 'Race weekend', general: 'App' };
-const GROUP_OF: Record<string, string> = { overlays: 'On screen', market: 'On screen', theme: 'On screen', strategy: 'Race weekend', history: 'Race weekend', leagues: 'Race weekend', teams: 'Race weekend', racecontrol: 'Race weekend', general: 'App settings', streaming: 'App', garage61: 'App' };
+const GROUP_OF: Record<string, string> = { overlays: 'On screen', market: 'On screen', theme: 'On screen', strategy: 'Race weekend', planner: 'Race weekend', history: 'Race weekend', leagues: 'Race weekend', teams: 'Race weekend', racecontrol: 'Race weekend', general: 'App settings', streaming: 'App', garage61: 'App' };
 const links = new Map<string, HTMLAnchorElement>();
 // Line icons for the sidebar (24×24, drawn with the current text colour).
 const ICONS: Record<string, string> = {
@@ -61,6 +62,7 @@ const ICONS: Record<string, string> = {
   leagues: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
   racecontrol: '<path d="M4 22V4"/><path d="M4 4h14l-2 4 2 4H4"/>',
   history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+  planner: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h7M15 13h2"/>',
   garage61: '<path d="M3 21V9l9-6 9 6v12"/><path d="M7 21v-8h10v8M7 17h10"/>',
   market: '<path d="M4 7h16l-1.5 11a2 2 0 0 1-2 1.7h-9a2 2 0 0 1-2-1.7L4 7Z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/><path d="M12 11v5m-2.5-2.5L12 16l2.5-2.5"/>',
   streaming: '<rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3"/>',
@@ -268,6 +270,7 @@ let lastG61 = '';
 // "What's new": once per new version, when the settings open (not in the small pop-ups).
 let whatsNewChecked = false;
 let lastCarTrack = '';
+let lastPlan = '';
 listen((t) => {
   if (!whatsNewChecked && !promptMode && (t === 'status' || t === 'config') && state.status?.version && state.config) {
     whatsNewChecked = true;
@@ -284,6 +287,17 @@ listen((t) => {
     const k = `${state.session?.connected}|${state.session?.playerCar}|${state.session?.trackId}`;
     if (k !== lastCarTrack && !(document.activeElement instanceof HTMLInputElement)) {
       lastCarTrack = k;
+      render();
+    }
+  }
+  // The stint planner: redrawn when the session's figures arrive or the plan in use changes
+  // (not while typing in it).
+  if (t === 'stintplan' && current().id === 'planner') {
+    const sp = state.stintplan;
+    const k = `${!!sp?.here}|${sp?.here?.trackId}|${sp?.here?.car}|${sp?.active}|${sp?.id}|${sp?.live}`;
+    const busy = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement;
+    if (k !== lastPlan && !busy) {
+      lastPlan = k;
       render();
     }
   }

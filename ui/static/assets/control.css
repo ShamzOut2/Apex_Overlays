@@ -965,3 +965,38 @@ table.hist-laps tr.dirty td { color: var(--dim); }
 .prog-row .good { color: var(--good); }
 .prog-row .bad { color: var(--bad); }
 .prog-target { color: var(--accent); font-weight: 700; }
+
+/* Stint planner */
+.plan-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+button.plan-chip { padding: 6px 12px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-weight: 600; }
+button.plan-chip.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+button.plan-chip.live { color: var(--good); }
+button.plan-chip.add { border-style: dashed; color: var(--dim); }
+.plan-use { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--dim); }
+.plan-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; align-items: end; }
+.plan-field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--dim); min-width: 0; }
+.plan-field.wide { grid-column: span 2; }
+.plan-field input.bad { border-color: var(--bad); }
+.plan-check { display: flex; align-items: center; gap: 8px; font-size: 13px; padding-bottom: 6px; }
+.plan-from { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.plan-drivers { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.plan-driver { display: grid; grid-template-columns: minmax(10em, 2fr) 1fr 1fr auto; gap: 10px; align-items: end; }
+.plan-row { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 8px; }
+.plan-summary { margin: 8px 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.plan-warn { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; color: var(--warn); font-size: 13px; }
+.plan-table { display: flex; flex-direction: column; gap: 3px; overflow-x: auto; }
+.plan-tr { display: grid; grid-template-columns: 2em minmax(9em, 1.4fr) 6em 6.5em 11em 5.5em 7.5em 3.5em 7.5em; gap: 8px; align-items: center; padding: 5px 8px; border-radius: var(--r-sm); background: var(--panel-2); font-variant-numeric: tabular-nums; font-size: 13px; min-width: 760px; }
+.plan-tr.plan-th { background: none; color: var(--dim); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.plan-tr.change { box-shadow: inset 3px 0 var(--accent); }
+.plan-tr select { min-width: 0; }
+.plan-n { font-weight: 800; color: var(--dim); }
+.plan-lapcell { display: flex; align-items: center; }
+input.plan-laps { width: 4em; text-align: right; }
+input.plan-laps.bad { border-color: var(--bad); }
+.plan-totals { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-top: 12px; }
+.plan-dtotal { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 12px; border-radius: var(--r-sm); background: var(--panel-2); font-size: 12.5px; overflow: hidden; }
+.plan-dname { font-weight: 700; font-size: 13.5px; }
+.plan-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: var(--w); background: var(--accent); }
+.plan-dtotal.short .plan-bar, .plan-dtotal.over .plan-bar { background: var(--warn); }
+.plan-dtotal.short .plan-dname::after { content: ' · under the minimum'; color: var(--warn); font-weight: 600; font-size: 12px; }
+.plan-dtotal.over .plan-dname::after { content: ' · over the maximum'; color: var(--warn); font-weight: 600; font-size: 12px; }

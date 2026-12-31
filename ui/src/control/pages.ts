@@ -2645,6 +2645,7 @@ function logViewer(): { el: HTMLElement; toggle: () => void } {
 /** The pit stop actions: id, name, group, what it does. */
 const PIT_ACTIONS: [string, string, 'fuel' | 'tyres', string][] = [
   ['fuelPlan', 'Fuel: the calculator’s amount', 'fuel', 'Sets the fuel to add to what the Fuel calculator says gets you to the finish'],
+  ['planStop', 'Next stop as planned', 'fuel', 'Sets the next stop to your race plan’s (Stint planner): the fuel it adds, worked out again from the race, and new tyres or none'],
   ['fuelAdd', 'Fuel: add more', 'fuel', ''],
   ['fuelRemove', 'Fuel: add less', 'fuel', 'Down to none: fuel unticked'],
   ['fuelFull', 'Fuel: fill up', 'fuel', ''],
