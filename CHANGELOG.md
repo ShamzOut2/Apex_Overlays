@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 2.3.2
 
 ### New features
 - Stint planner (Settings → Race weekend → Stint planner): plan a race before it starts. The race length (minutes or laps) and start time, your lap time, fuel a lap, tank and fuel kept spare, the pit lane, fuelling and tyre times, the drivers with their minimum and maximum drive times, the longest stint, stints in a row each and new tyres every so many stops. The app lays out the stints as evenly as the tank allows, with each stint's laps, race time and clock time, the fuel to start on and to add at each stop, tyres, stop times and driver changes, each driver's total and share, and warnings when a rule or the tank is broken. Change any stint's driver, laps or tyres and the rest fit around it. A timed race ends as the app's chequered flag has it: the overall leader (its lap time filled in from the fastest class here, as in multiclass) crosses the line after the clock runs out, in iRacing runs the white flag lap, takes the flag, and your race ends at your next crossing. "Use this session's figures" fills in your lap time, fuel use, tank, the measured pit lane and this car's measured stop times. A plan for a car and track is used by itself there (or choose one)
