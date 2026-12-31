@@ -242,11 +242,14 @@ let openMenu = '';
 /** Settings that hold something private (a key in a URL): never in a shared or exported file. */
 const PRIVATE_SETTINGS = ['streamlabsUrl'];
 
-export const shareable = (o: OverlayInstance): SharedOverlay => {
-  const settings = structuredClone(o.settings);
-  for (const k of PRIVATE_SETTINGS) delete (settings as Record<string, unknown>)[k];
-  return { kind: o.kind, name: o.name, enabled: o.enabled, x: o.x, y: o.y, width: o.width, height: o.height, settings };
+/** An overlay's settings without the private ones. */
+const publicSettings = (settings: OverlayInstance['settings']) => {
+  const out = structuredClone(settings);
+  for (const k of PRIVATE_SETTINGS) delete (out as Record<string, unknown>)[k];
+  return out;
 };
+
+export const shareable = (o: OverlayInstance): SharedOverlay => ({ kind: o.kind, name: o.name, enabled: o.enabled, x: o.x, y: o.y, width: o.width, height: o.height, settings: publicSettings(o.settings) });
 const fileName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'overlay';
 
 function exportOverlay(o: OverlayInstance) {
@@ -2787,7 +2790,9 @@ const generalPage: Page = {
   title: 'General',
   render(el) {
     const cfg = state.config!;
-    const backup = () => download('apex-overlays.json', { ...cfg, garage61: { ...cfg.garage61, token: '' } });
+    // A backup keeps everything but what is private: the Garage 61 token and the overlays'
+    // private settings (a Streamlabs URL), set again after restoring.
+    const backup = () => download('apex-overlays.json', { ...cfg, garage61: { ...cfg.garage61, token: '' }, overlays: cfg.overlays.map((o) => ({ ...o, settings: publicSettings(o.settings) })) });
     pageActions(button('Open logs', () => client.send({ op: 'openLogs' })), button('Back up settings', backup));
     const opts = {
       units: cfg.units,

@@ -114,16 +114,24 @@ const SAMPLE: Line[] = [
   { id: 's4', user: 'racefan', name: 'RaceFan', color: '#c58bff', badges: [], parts: [], action: false, kind: 'event', event: 'RaceFan subscribed for 6 months!' },
 ];
 
-/** The current build of each chat overlay (it is built again when its settings change): an
- *  older build's connection closes. */
+/** The current build of each chat overlay (it is built again when its settings change), and
+ *  its Twitch connection: a new build (another channel, or another source) closes the old one
+ *  at once. */
 const builds = new Map<string, number>();
+const sockets = new Map<string, WebSocket>();
+
+/** A highlight word found in a message as a whole word ("ash" not in "crash"). */
+export function hasWord(text: string, word: string): boolean {
+  const w = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[^\\p{L}\\p{N}_])${w}(?:$|[^\\p{L}\\p{N}_])`, 'iu').test(text);
+}
 
 export const chat: OverlayDef = {
   kind: 'chat',
   since: '2.3.1',
   cpu: 'low',
   name: 'Stream chat',
-  description: 'Your chat on screen while you drive. Twitch: just your channel name, no login; messages fade after a while and the overlay hides when chat is quiet; deleted messages and timed-out users vanish as on Twitch; subs, raids and cheers, first-time chatters and your highlight words stand out. Or your Streamlabs chat box URL, for YouTube chat (and Twitch and more), looking as you set it up in Streamlabs.',
+  description: 'Your chat on screen while you drive. Twitch: just your channel name, no login; messages fade after a while and the overlay hides when chat is quiet; deleted messages and timed-out users vanish as on Twitch; subs, raids and cheers, first-time chatters and your highlight words stand out. Or your Streamlabs chat box URL, for YouTube chat (and Twitch and more), looking as you set it up in Streamlabs. Or a Kick channel, in Kick’s own chat.',
   topics: ['status'],
   size: [380, 260],
   fill: true,
@@ -139,7 +147,7 @@ export const chat: OverlayDef = {
         ['kick', 'Kick channel'],
       ],
       group: 'Chat',
-      help: 'Streamlabs: the chat box widget you use in OBS, its look, fading and filters as set in Streamlabs',
+      help: 'Streamlabs: the chat box widget you use in OBS, its look, fading and filters as set in Streamlabs. Kick: Kick’s own chat, as in an OBS browser source. The options below (fading, badges, hiding bots…) are for Twitch',
     },
     {
       key: 'streamlabsUrl',
@@ -149,7 +157,7 @@ export const chat: OverlayDef = {
       default: '',
       placeholder: 'https://streamlabs.com/widgets/chat-box/v1/…',
       group: 'Chat',
-      help: 'Streamlabs → Chat box → the widget URL (as for OBS). It holds a private key: kept on this PC, never in shared layouts or exported files',
+      help: 'Streamlabs → Chat box → the widget URL (as for OBS). It holds a private key: kept on this PC, never in shared layouts, exported overlays or settings backups (paste it again after restoring one)',
     },
     {
       key: 'kickChannel',
@@ -188,18 +196,22 @@ export const chat: OverlayDef = {
   ],
   create(root, ctx) {
     const s = ctx.settings;
-    if (s.source === 'streamlabs') return streamlabs(root, ctx);
-    if (s.source === 'kick') return kick(root, ctx);
+    // A new build: the last one's Twitch connection (if any) closes now, whatever the source.
     const build = (builds.get(ctx.id) ?? 0) + 1;
     builds.set(ctx.id, build);
     const current = () => builds.get(ctx.id) === build;
+    sockets.get(ctx.id)?.close();
+    sockets.delete(ctx.id);
+    if (s.source === 'streamlabs') return streamlabs(root, ctx);
+    if (s.source === 'kick') return kick(root, ctx);
     root.classList.add('chat');
     const list = h('div', 'ch-list');
     const status = h('div', 'ch-status dim');
     root.append(list, status);
     const newestTop = s.order === 'top';
     toggle(root, 'ch-top', newestTop);
-    const channel = String(s.channel ?? '').trim().replace(/^.*twitch\.tv\//i, '').replace(/^#/, '').replace(/[/?].*$/, '').toLowerCase();
+    const typed = String(s.channel ?? '').trim();
+    const channel = twitchLogin(typed);
     const max = Math.max(3, Number(s.max) || 12);
     const fade = Math.max(0, Number(s.fade) || 0);
     const words = (v: unknown) =>
@@ -365,7 +377,7 @@ export const chat: OverlayDef = {
               ? 'event'
               : m.tags['msg-id'] === 'highlighted-message'
                 ? 'highlight'
-                : highlights.some((w) => lower.includes(w))
+                : highlights.some((w) => hasWord(lower, w))
                   ? 'mention'
                   : m.tags['first-msg'] === '1'
                     ? 'first'
@@ -393,6 +405,7 @@ export const chat: OverlayDef = {
       say(`Connecting to twitch.tv/${channel}…`);
       const sock = new WebSocket('wss://irc-ws.chat.twitch.tv:443');
       ws = sock;
+      sockets.set(ctx.id, sock);
       let keep = 0;
       sock.onopen = () => {
         if (!current()) return sock.close();
@@ -416,6 +429,7 @@ export const chat: OverlayDef = {
         clearInterval(keep);
         clearTimeout(pong);
         if (ws === sock) ws = null;
+        if (sockets.get(ctx.id) === sock) sockets.delete(ctx.id);
         if (!current()) return;
         say(`Reconnecting to twitch.tv/${channel}…`);
         window.setTimeout(connect, retry);
@@ -423,7 +437,7 @@ export const chat: OverlayDef = {
       };
     };
 
-    if (!channel) say('Set your Twitch channel in this overlay’s settings');
+    if (!channel) say(typed ? 'That is not a Twitch channel name (letters, digits and _)' : 'Set your Twitch channel in this overlay’s settings');
     if (preview) showSample();
     connect();
     visible();
@@ -444,6 +458,13 @@ export const chat: OverlayDef = {
     };
   },
 };
+
+/** A Twitch login from what was typed (twitch.tv/Name, #name, Name), else '' (Twitch logins
+ *  are 1 to 25 letters, digits and _). */
+export function twitchLogin(raw: string): string {
+  const s = raw.trim().replace(/^.*twitch\.tv\//i, '').replace(/^#/, '').replace(/[/?#].*$/, '').toLowerCase();
+  return /^[a-z0-9_]{1,25}$/.test(s) ? s : '';
+}
 
 /** A Streamlabs widget URL (https, on streamlabs.com), else null: nothing else is loaded. */
 export function streamlabsUrl(raw: unknown): string | null {

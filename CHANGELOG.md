@@ -9,6 +9,12 @@ Each version groups its changes under `### New features`, `### Improvements` and
 ### New features
 - Stream chat: Kick. Chat from → Kick channel, and your channel name: Kick's own pop-out chat shown in the overlay (as an OBS browser source shows it), its header, top-gifter card and message box trimmed off so only the messages show (both trims adjustable, for a pinned message or if Kick changes its page). Kick's chat is only for Kick's own pages, so its look and filters are Kick's
 
+### Fixes
+- Stream chat: switching from Twitch to another source (or to another Twitch channel) left the old Twitch connection running in the background, reconnecting for good; it now closes the moment the settings change
+- Stream chat: highlight words matched inside other words ("ash" lit up "crash"); now whole words only
+- Stream chat: a Twitch channel name with a typo (a space, a stray character) was sent to Twitch as it was, leaving it trying to connect forever; it now says the name is not valid
+- Settings backups kept the Streamlabs chat box URL (it holds a private key), unlike shared layouts; backups leave it out now, as they do the Garage 61 token (paste it again after restoring)
+
 ## 2.3.3
 
 ### New features
