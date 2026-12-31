@@ -1603,3 +1603,10 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .panel.chat.ch-streamlabs { padding: 0; }
 .ch-frame { flex: 1; width: 100%; height: 100%; border: 0; background: transparent; color-scheme: normal; }
 .panel.chat.ch-streamlabs .ch-status { padding: 0.5em 0.6em; }
+
+/* Stream chat: Kick's pop-out chat, trimmed (its page moved up and made taller, the overlay
+   showing the middle: the messages) */
+.panel.chat.ch-embed { padding: 0; }
+.ch-clip { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.ch-clip > .ch-frame { position: absolute; left: 0; width: 100%; border: 0; background: transparent; }
+.panel.chat.ch-embed .ch-status { padding: 0.5em 0.6em; }
