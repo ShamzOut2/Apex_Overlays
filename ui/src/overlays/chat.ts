@@ -3,7 +3,9 @@
 // token is needed, just the channel name; messages fade after a while and the overlay hides
 // when there is nothing to show; deleted messages and timed-out users vanish as on Twitch. Or
 // your Streamlabs chat box (YouTube, Twitch and more, as styled in Streamlabs): its widget page
-// shown in the overlay, as OBS shows it.
+// shown in the overlay, as OBS shows it. Or a Kick channel: Kick's own pop-out chat, shown in
+// the overlay as an OBS browser source shows it (Kick's chat is only for Kick's own pages, so
+// its own chat page is the way), its header and message box trimmed off.
 
 import { h, text, toggle } from '../lib/dom';
 import type { OverlayDef } from '../lib/overlay';
@@ -134,6 +136,7 @@ export const chat: OverlayDef = {
       options: [
         ['twitch', 'Twitch channel'],
         ['streamlabs', 'Streamlabs chat box (YouTube, Twitch and more)'],
+        ['kick', 'Kick channel'],
       ],
       group: 'Chat',
       help: 'Streamlabs: the chat box widget you use in OBS, its look, fading and filters as set in Streamlabs',
@@ -148,12 +151,24 @@ export const chat: OverlayDef = {
       group: 'Chat',
       help: 'Streamlabs → Chat box → the widget URL (as for OBS). It holds a private key: kept on this PC, never in shared layouts or exported files',
     },
-    { key: 'channel', when: (v) => v.source !== 'streamlabs', label: 'Twitch channel', type: 'text', default: '', placeholder: 'your channel name', group: 'Chat', help: 'The name in your channel’s address (twitch.tv/name). Chat is read without logging in: nothing is posted' },
-    { key: 'max', when: (v) => v.source !== 'streamlabs', label: 'Messages on screen (at most)', type: 'number', default: 12, min: 3, max: 50, step: 1, group: 'Chat' },
-    { key: 'fade', when: (v) => v.source !== 'streamlabs', label: 'Messages fade after', type: 'number', default: 45, min: 0, max: 600, step: 5, unit: 's', group: 'Chat', help: '0: they stay until newer ones push them out' },
+    {
+      key: 'kickChannel',
+      when: (v) => v.source === 'kick',
+      label: 'Kick channel',
+      type: 'text',
+      default: '',
+      placeholder: 'your channel name',
+      group: 'Chat',
+      help: 'The name in your channel’s address (kick.com/name). Shown with Kick’s own chat page, as in OBS: its look, and nothing posted',
+    },
+    { key: 'kickTrimTop', when: (v) => v.source === 'kick', label: 'Trim off the top', type: 'number', default: 110, min: 0, max: 300, step: 2, unit: 'px', group: 'Chat', help: 'Hides Kick’s chat header and the card under it (top gifters); less if your channel has no card, more for a pinned message (0: show it all)' },
+    { key: 'kickTrimBottom', when: (v) => v.source === 'kick', label: 'Trim off the bottom', type: 'number', default: 130, min: 0, max: 300, step: 2, unit: 'px', group: 'Chat', help: 'Hides Kick’s message box, its buttons and the chat mode line (0: show them)' },
+    { key: 'channel', when: (v) => v.source === 'twitch' || v.source == null, label: 'Twitch channel', type: 'text', default: '', placeholder: 'your channel name', group: 'Chat', help: 'The name in your channel’s address (twitch.tv/name). Chat is read without logging in: nothing is posted' },
+    { key: 'max', when: (v) => v.source !== 'streamlabs' && v.source !== 'kick', label: 'Messages on screen (at most)', type: 'number', default: 12, min: 3, max: 50, step: 1, group: 'Chat' },
+    { key: 'fade', when: (v) => v.source !== 'streamlabs' && v.source !== 'kick', label: 'Messages fade after', type: 'number', default: 45, min: 0, max: 600, step: 5, unit: 's', group: 'Chat', help: '0: they stay until newer ones push them out' },
     {
       key: 'order',
-      when: (v) => v.source !== 'streamlabs',
+      when: (v) => v.source !== 'streamlabs' && v.source !== 'kick',
       label: 'Newest',
       type: 'select',
       default: 'bottom',
@@ -163,17 +178,18 @@ export const chat: OverlayDef = {
       ],
       group: 'Chat',
     },
-    { key: 'emotes', when: (v) => v.source !== 'streamlabs', label: 'Show emotes', type: 'bool', default: true, group: 'What to show', help: 'Twitch emotes as pictures (from Twitch); off: their names as text' },
-    { key: 'badges', when: (v) => v.source !== 'streamlabs', label: 'Show badges (streamer, mod, VIP, sub)', type: 'bool', default: true, group: 'What to show' },
-    { key: 'events', when: (v) => v.source !== 'streamlabs', label: 'Subs, raids and cheers', type: 'bool', default: true, group: 'What to show' },
-    { key: 'hideCommands', when: (v) => v.source !== 'streamlabs', label: 'Hide commands (messages starting with !)', type: 'bool', default: true, group: 'What to show' },
-    { key: 'hideBots', when: (v) => v.source !== 'streamlabs', label: 'Hide chat bots (Nightbot, StreamElements, Streamlabs…)', type: 'bool', default: true, group: 'What to show' },
-    { key: 'hideUsers', when: (v) => v.source !== 'streamlabs', label: 'Also hide', type: 'text', default: '', placeholder: 'names, comma separated', group: 'What to show' },
-    { key: 'highlight', when: (v) => v.source !== 'streamlabs', label: 'Highlight messages with', type: 'text', default: '', placeholder: 'your name, words, comma separated', group: 'What to show', help: 'Messages naming any of these stand out' },
+    { key: 'emotes', when: (v) => v.source !== 'streamlabs' && v.source !== 'kick', label: 'Show emotes', type: 'bool', default: true, group: 'What to show', help: 'Twitch emotes as pictures (from Twitch); off: their names as text' },
+    { key: 'badges', when: (v) => v.source !== 'streamlabs' && v.source !== 'kick', label: 'Show badges (streamer, mod, VIP, sub)', type: 'bool', default: true, group: 'What to show' },
+    { key: 'events', when: (v) => v.source !== 'streamlabs' && v.source !== 'kick', label: 'Subs, raids and cheers', type: 'bool', default: true, group: 'What to show' },
+    { key: 'hideCommands', when: (v) => v.source !== 'streamlabs' && v.source !== 'kick', label: 'Hide commands (messages starting with !)', type: 'bool', default: true, group: 'What to show' },
+    { key: 'hideBots', when: (v) => v.source !== 'streamlabs' && v.source !== 'kick', label: 'Hide chat bots (Nightbot, StreamElements, Streamlabs…)', type: 'bool', default: true, group: 'What to show' },
+    { key: 'hideUsers', when: (v) => v.source !== 'streamlabs' && v.source !== 'kick', label: 'Also hide', type: 'text', default: '', placeholder: 'names, comma separated', group: 'What to show' },
+    { key: 'highlight', when: (v) => v.source !== 'streamlabs' && v.source !== 'kick', label: 'Highlight messages with', type: 'text', default: '', placeholder: 'your name, words, comma separated', group: 'What to show', help: 'Messages naming any of these stand out' },
   ],
   create(root, ctx) {
     const s = ctx.settings;
     if (s.source === 'streamlabs') return streamlabs(root, ctx);
+    if (s.source === 'kick') return kick(root, ctx);
     const build = (builds.get(ctx.id) ?? 0) + 1;
     builds.set(ctx.id, build);
     const current = () => builds.get(ctx.id) === build;
@@ -467,5 +483,45 @@ function streamlabs(root: HTMLElement, ctx: Parameters<OverlayDef['create']>[1])
   frame.setAttribute('allowtransparency', 'true');
   frame.onload = () => ctx.log?.('chat: Streamlabs chat box loaded');
   root.append(frame);
+  return { update() {} };
+}
+
+/** A Kick channel name (kick.com/Name, Name), else null. */
+export function kickSlug(raw: unknown): string | null {
+  const t = String(raw ?? '').trim();
+  const s = (t.split('kick.com/').pop() ?? '').split(/[/?#]/)[0].trim().toLowerCase();
+  return s && s.length <= 64 && /^[a-z0-9_-]+$/.test(s) ? s : null;
+}
+
+/** Kick's own pop-out chat in the overlay (as an OBS browser source shows it), its header and
+ *  message box trimmed off by moving the page up and making it taller than the overlay. */
+function kick(root: HTMLElement, ctx: Parameters<OverlayDef['create']>[1]): ReturnType<OverlayDef['create']> {
+  const s = ctx.settings;
+  root.classList.add('chat', 'ch-embed');
+  const preview = document.body.classList.contains('preview');
+  const slug = kickSlug(s.kickChannel);
+  const note = h('div', 'ch-status dim');
+  root.append(note);
+  if (preview || !slug) {
+    root.classList.add('ch-has-status');
+    text(note, !slug ? (String(s.kickChannel ?? '').trim() ? 'That is not a Kick channel name' : 'Set your Kick channel in this overlay’s settings') : `kick.com/${slug}’s chat shows here`);
+    return { update() {} };
+  }
+  const top = Math.max(0, Number(s.kickTrimTop) || 0);
+  const bottom = Math.max(0, Number(s.kickTrimBottom) || 0);
+  const clip = h('div', 'ch-clip');
+  const frame = document.createElement('iframe');
+  frame.className = 'ch-frame';
+  frame.src = `https://kick.com/popout/${encodeURIComponent(slug)}/chat`;
+  frame.title = `Kick chat: ${slug}`;
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+  frame.referrerPolicy = 'no-referrer';
+  // Kick's page reads the keyboard layout (it has a message box): allowed, so it does not fail.
+  frame.allow = 'keyboard-map';
+  frame.style.top = `-${top}px`;
+  frame.style.height = `calc(100% + ${top + bottom}px)`;
+  frame.onload = () => ctx.log?.(`chat: Kick chat for ${slug} loaded`);
+  clip.append(frame);
+  root.append(clip);
   return { update() {} };
 }

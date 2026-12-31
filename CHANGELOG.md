@@ -4,6 +4,11 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### New features
+- Stream chat: Kick. Chat from → Kick channel, and your channel name: Kick's own pop-out chat shown in the overlay (as an OBS browser source shows it), its header, top-gifter card and message box trimmed off so only the messages show (both trims adjustable, for a pinned message or if Kick changes its page). Kick's chat is only for Kick's own pages, so its look and filters are Kick's
+
 ## 2.3.3
 
 ### New features
