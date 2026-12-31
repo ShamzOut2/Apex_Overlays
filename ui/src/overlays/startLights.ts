@@ -139,7 +139,10 @@ export const startLights: OverlayDef = {
       const k = root.classList.contains('auto-height') ? roomW / needW : Math.min(roomW / needW, roomH / needH);
       stage.style.fontSize = `${Math.floor(k * 1000) / 10}%`;
     };
-    new ResizeObserver(fit).observe(root);
+    // The panel outlives this build (built again when its settings change): stops watching
+    // once this build's lights are gone.
+    const watch = new ResizeObserver(() => (stage.isConnected ? fit() : watch.disconnect()));
+    watch.observe(root);
     void document.fonts?.ready.then(fit);
     let shownWords = '';
 
