@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 2.3.3
 
 ### New features
 - Stream chat: YouTube chat (and Twitch and more) through your Streamlabs chat box. Chat from → Streamlabs chat box, and paste the widget URL you use in OBS: the overlay shows it as OBS does, styled, faded and filtered as set in Streamlabs. Only streamlabs.com widget addresses are loaded, and the URL (it holds a private key) stays on this PC: never in shared layouts, exported files or the Layout Market. The overlay is now called Stream chat
