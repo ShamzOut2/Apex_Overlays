@@ -8,6 +8,9 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ### Fixes
 - Driver inputs: the graph and the whole overlay jolted when changing gear (and with the speed, the throttle's 0 to 100 and the steering angle), most with wider overlay fonts (Orbitron, Kanit, Chakra Petch...). The gear, speeds, pedal values and steering angle each have a fixed width now, so their text can no longer resize the graph or the wheel. The RPM readout keeps one width too
+- Standings (fit the width to the columns): the whole overlay jumped wider and back as a pit tag, a penalty or a long name came and went. The driver column grows at once when something needs the room and narrows only after two minutes without it
+- Live readouts that shifted what sits beside them as their text got narrower (in fonts whose digits are not all one width): the session details in the Standings and Relative headers (which could also drop to a second line and back, changing the overlay's height), the Session overlay's items, the Fuel calculator's tank and coach figures, and the Delta bar's top line (a 1 px jiggle of the bar). Each keeps the widest it has been (reset when the overlay is resized)
+- Stint planner: during a pit stop the live plan worked from the stint just ended while the tank filled, so the next stop's fuel and lap moved about (and "Next stop as planned" pressed in the box set the wrong fuel). In the pit lane the stop under way is now the next stop, its fuel what is still to go in; the overlay shows "This stop" and the race engineer "This is the stop"
 
 ## 2.3.2
 

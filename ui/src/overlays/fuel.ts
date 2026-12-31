@@ -1,4 +1,4 @@
-import { h, show, style, text, toggle } from '../lib/dom';
+import { h, show, style, text, toggle, steady } from '../lib/dom';
 import * as f from '../lib/format';
 import type { OverlayDef } from '../lib/overlay';
 import { onColor } from '../lib/theme';
@@ -303,6 +303,7 @@ export const fuel: OverlayDef = {
           const tone = c.delta >= -tol ? (c.delta > tol ? 'under' : 'even') : 'over';
           coach.dataset.tone = tone;
           text(coachVal, signed(c.delta, true));
+          steady(coachVal);
           // A tenth of a lap's fuel either way fills the meter.
           const span = Math.max(0.05, c.perLap * 0.1);
           const p = Math.max(-1, Math.min(1, c.delta / span));
@@ -345,7 +346,10 @@ export const fuel: OverlayDef = {
           toggle(pill, 'neutral', state === 'none');
           pill.title = state === 'short' && d.fuelToAdd != null ? 'Includes your safety margin (Strategy → Fuel)' : '';
         }
-        if (tank) text(tank.v, f.fuel(d.level, u()).toFixed(1));
+        if (tank) {
+          text(tank.v, f.fuel(d.level, u()).toFixed(1));
+          steady(tank.el);
+        }
 
         const set = (cells: Record<string, ReturnType<typeof stat>>, k: string, v: string) => cells[k] && text(cells[k].v, v);
         set(stats, 'perLapAvg', perLap == null ? '–' : `${vol(perLap)}${d.estimateFrom === 'history' || d.estimateFrom === 'garage61' ? '*' : ''}`);

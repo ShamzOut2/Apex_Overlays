@@ -55,23 +55,25 @@ export class Table<R> {
 
   /**
    * Auto-width: the stretchy columns (driver, team, car) get the width of their widest cell,
-   * the same in every table, so the panel's natural width shows them in full.
+   * the same in every table, so the panel's natural width shows them in full. `hold`: the
+   * widths to use given the ones measured now (see `columnFitter`).
    */
-  static fitColumns<R>(tables: Table<R>[]) {
+  static fitColumns<R>(tables: Table<R>[], hold: (measured: number[]) => number[] = (m) => m) {
     if (!tables.length) return;
     const flex = tables[0].cols.map((c) => c.width.includes('fr'));
     if (!flex.some(Boolean)) return;
     for (const t of tables) t.el.style.setProperty('--cols', t.cols.map((c, i) => (flex[i] ? 'max-content' : c.width)).join(' '));
-    const widths = flex.map(() => 0);
+    const measured = flex.map(() => 0);
     for (const t of tables) {
       for (const cells of [t.headCells, ...t.rows.map((r) => r.cells)]) {
         flex.forEach((f, i) => {
-          if (f && cells[i]) widths[i] = Math.max(widths[i], Math.ceil(cells[i].getBoundingClientRect().width));
+          if (f && cells[i]) measured[i] = Math.max(measured[i], Math.ceil(cells[i].getBoundingClientRect().width));
         });
       }
     }
+    const widths = hold(measured);
     const min = (w: string) => /minmax\(([^,]+),/.exec(w)?.[1] ?? '0px';
-    for (const t of tables) t.el.style.setProperty('--cols', t.cols.map((c, i) => (flex[i] ? `minmax(${min(c.width)}, ${widths[i] + 2}px)` : c.width)).join(' '));
+    for (const t of tables) t.el.style.setProperty('--cols', t.cols.map((c, i) => (flex[i] ? `minmax(${min(c.width)}, ${(widths[i] ?? measured[i]) + 2}px)` : c.width)).join(' '));
   }
 
   /** Render `data` into the table; `null` entries become empty placeholder rows. */
@@ -92,14 +94,40 @@ export class Table<R> {
   }
 }
 
-/** Auto-width: re-fits the tables' stretchy columns at most once a second. */
-export function columnFitter() {
+/** Auto-width: re-fits the tables' stretchy columns at most once a second. A column grows at
+ *  once when something needs more room, but narrows only once it has been wider than needed
+ *  for two minutes: a pit tag, a penalty or a long name passing through no longer makes the
+ *  whole overlay (and its window) jump wider and back. */
+export function columnFitter(shrinkAfterMs = 120_000) {
   let last = 0;
+  let held: number[] = [];
+  let roomySince: number[] = [];
   return <R>(tables: Table<R>[]) => {
     const now = performance.now();
     if (now - last < 1000) return;
     last = now;
-    Table.fitColumns(tables);
+    Table.fitColumns(tables, (measured) => {
+      if (held.length !== measured.length) {
+        held = [...measured];
+        roomySince = measured.map(() => 0);
+        return held;
+      }
+      held = held.map((h, i) => {
+        const m = measured[i];
+        if (m >= h) {
+          roomySince[i] = 0;
+          return m;
+        }
+        // Wider than needed: narrowed only once it has been for a while.
+        if (!roomySince[i]) roomySince[i] = now;
+        if (now - roomySince[i] >= shrinkAfterMs) {
+          roomySince[i] = 0;
+          return m;
+        }
+        return h;
+      });
+      return held;
+    });
   };
 }
 

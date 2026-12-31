@@ -1,4 +1,4 @@
-import { h, show, style, text, toggle } from '../lib/dom';
+import { h, show, style, text, toggle, steady } from '../lib/dom';
 import * as f from '../lib/format';
 import type { OverlayDef } from '../lib/overlay';
 import type { DeltaRefs, G61Reference, Garage61, Player, Status } from '../lib/types';
@@ -253,6 +253,9 @@ export const delta: OverlayDef = {
       while (history.length && now - history[0][0] > (s.trendSeconds as number)) history.shift();
       const change = live != null && history.length > 1 ? live - history[0][1] : 0;
       text(trend, Math.abs(change) < 0.01 ? '' : change < 0 ? '▼' : '▲');
+      // The arrow and the predicted lap come and go: the line keeps its height (no 1 px jiggle
+      // of the bar under it).
+      steady(top, 'h');
       toggle(trend, 'gain', change < 0);
       toggle(trend, 'loss', change > 0);
       const flashing = flashText && performance.now() < flashUntil;

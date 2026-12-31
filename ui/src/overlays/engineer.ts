@@ -531,6 +531,7 @@ export const engineer: OverlayDef = {
           const lp = planNow?.active && planNow.live ? planNow.plan : null;
           if (lp) {
             if (lp.boxLap == null) return reply('No more stops. This tank takes you to the flag.');
+            if (lp.stopping) return reply(`This is the stop.${planStopSaid(lp)}`);
             const when = lp.boxIn === 0 ? 'Box this lap.' : `Box on lap ${lp.boxLap}, in ${lp.boxIn} lap${lp.boxIn === 1 ? '' : 's'}.`;
             const vsPlan = lp.plannedBoxLap != null && lp.plannedBoxLap !== lp.boxLap ? ` The plan had lap ${lp.plannedBoxLap}.` : '';
             const left = lp.stintsTotal - lp.stint - 1;

@@ -1570,6 +1570,7 @@ export interface StintPlanLive {
     nextDriver: string | null;
     plannedBoxLap: number | null;
     saveForFewer: number | null;
+    stopping: boolean;
   };
   here: PlanFigures | null;
 }

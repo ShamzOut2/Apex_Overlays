@@ -476,6 +476,8 @@ pub struct LivePlan {
     pub next_driver: Option<String>,
     /// The lap the plan before the race had that stop at (to compare).
     pub planned_box_lap: Option<u32>,
+    /// In the pit lane now: the next stop is this one (its fuel: what is still to go in).
+    pub stopping: bool,
     /// One stop fewer than the plan would do if you saved this much fuel a lap (0: no saving
     /// needed; None: out of reach, more than a tenth of your use).
     pub save_for_fewer: Option<f32>,
@@ -503,7 +505,12 @@ impl RacePlan {
         let can = ((live.fuel / fpl) - reserve).floor().max(0.0) as u32;
         let plan_end = planned.stints.get(i).map_or(planned.total_laps, |s| s.end_lap);
         let last = i + 1 >= planned.stints.len();
-        let cur = if left <= can {
+        // In the pit lane during the race: this is the stop (the stint ends here; the stop's
+        // fuel is what is still to go in). The count of stops moves on as you leave.
+        let stopping = live.in_pits && live.laps_done > 0 && left > 0;
+        let cur = if stopping {
+            0
+        } else if left <= can {
             // This tank makes the flag: no more stops.
             left
         } else if last {
@@ -543,7 +550,7 @@ impl RacePlan {
             let more = after.len() - remaining_planned;
             built.warnings.insert(0, if more == 1 { "One stop more than planned.".to_string() } else { format!("{more} stops more than planned.") });
         }
-        if cur < plan_end.saturating_sub(live.laps_done) && rest > 0 {
+        if !stopping && cur < plan_end.saturating_sub(live.laps_done) && rest > 0 {
             built.warnings.insert(0, format!("Box {} lap{} earlier than planned: the fuel lasts to lap {}.", plan_end - live.laps_done - cur, if plan_end - live.laps_done - cur == 1 { "" } else { "s" }, now_stint.end_lap));
         }
         // One stop fewer: what a lap would have to save for the laps left to fit one stint less.
@@ -559,6 +566,7 @@ impl RacePlan {
                 out.save_for_fewer = Some(round3(fpl - target));
             }
         }
+        out.stopping = stopping;
         out.box_lap = after.first().map(|_| now_stint.end_lap);
         out.box_in = after.first().map(|_| cur);
         out.box_fuel = after.first().map(|s| s.fuel);
@@ -722,6 +730,15 @@ mod tests {
         assert_eq!(l.box_lap, Some(92), "40 L / 3 less half a lap: 12 more laps");
         assert_eq!(l.built.stints.len(), 2);
         assert!(l.built.warnings.iter().any(|w| w == "One stop more than planned."), "{:?}", l.built.warnings);
+        // In the box at the end of stint 1 (lap 25), the tank half filled: the stop is now, its
+        // fuel what is still to go in, and the stints after keep their plan.
+        let p4 = plan();
+        let pit = Live { laps_done: 25, stops: 0, fuel: 40.0, lap: 100.0, fuel_per_lap: 3.0, laps_left: Some(75.0), in_pits: true, driver: "Ana".into(), ..Default::default() };
+        let l = p4.replan(&pit);
+        assert_eq!((l.box_lap, l.box_in), (Some(25), Some(0)));
+        assert_eq!(l.box_fuel, Some(36.5), "25.5 laps of fuel (76.5 L) less the 40 L in");
+        assert_eq!(l.next_driver.as_deref(), Some("Ben Ward"));
+        assert_eq!(l.built.stints.iter().skip(1).map(|s| s.laps).collect::<Vec<_>>(), vec![25, 25, 25]);
         // Last stint: to the flag on this tank, no more stops.
         let live = Live { laps_done: 80, stops: 3, fuel: 70.0, lap: 100.0, fuel_per_lap: 3.0, laps_left: Some(20.0), ..Default::default() };
         let l = p.replan(&live);

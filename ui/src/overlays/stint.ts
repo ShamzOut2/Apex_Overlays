@@ -20,7 +20,7 @@ const SAMPLE_PLAN: StintPlanLive = {
   active: true, id: 'sample', name: 'Spa 6 Hours', live: true, here: null,
   plan: {
     built: { ok: true, totalLaps: 120, raceSecs: 21600, maxLaps: 31, stints: [], drivers: [], pitSecs: 0, fuelTotal: 0, warnings: [] },
-    stint: 2, stintsTotal: 6, stintsPlanned: 6, boxLap: 79, boxIn: 4, boxFuel: 84.5, boxTyres: true, nextDriver: 'Lena Hartmann', plannedBoxLap: 80, saveForFewer: null,
+    stint: 2, stintsTotal: 6, stintsPlanned: 6, boxLap: 79, boxIn: 4, boxFuel: 84.5, boxTyres: true, nextDriver: 'Lena Hartmann', plannedBoxLap: 80, saveForFewer: null, stopping: false,
   },
 };
 
@@ -99,10 +99,15 @@ export const stint: OverlayDef = {
       if (lp.boxLap == null) {
         text(planLine, 'To the flag on this tank');
       } else {
-        const when = lp.boxIn === 0 ? 'Box this lap' : `Box lap ${lp.boxLap} (in ${lp.boxIn})`;
-        const diff = lp.plannedBoxLap != null && lp.plannedBoxLap !== lp.boxLap ? ` · plan ${lp.plannedBoxLap}` : '';
         const who = lp.nextDriver ? ` · ${lp.nextDriver}` : '';
-        text(planLine, `${when}${diff}${who} · +${vol(lp.boxFuel ?? 0)}${lp.boxTyres ? ' · tyres' : ''}`);
+        if (lp.stopping) {
+          // In the pit lane: this stop, with the fuel still to go in.
+          text(planLine, `This stop${who} · ${lp.boxFuel ? `+${vol(lp.boxFuel)} to go` : 'fuel in'}${lp.boxTyres ? ' · tyres' : ''}`);
+        } else {
+          const when = lp.boxIn === 0 ? 'Box this lap' : `Box lap ${lp.boxLap} (in ${lp.boxIn})`;
+          const diff = lp.plannedBoxLap != null && lp.plannedBoxLap !== lp.boxLap ? ` · plan ${lp.plannedBoxLap}` : '';
+          text(planLine, `${when}${diff}${who} · +${vol(lp.boxFuel ?? 0)}${lp.boxTyres ? ' · tyres' : ''}`);
+        }
       }
       toggle(planLine, 'now', lp.boxIn != null && lp.boxIn <= 1);
       const note = lp.built.warnings[0] ?? (lp.saveForFewer === 0 ? 'One stop fewer is possible now' : lp.saveForFewer != null ? `One stop fewer: save ${imp ? `${(lp.saveForFewer / 3.785).toFixed(3)} gal` : `${lp.saveForFewer.toFixed(2)} L`} a lap` : '');
