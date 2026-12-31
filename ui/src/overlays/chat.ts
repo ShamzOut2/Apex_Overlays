@@ -1,7 +1,9 @@
-// Stream chat: your Twitch channel's chat on screen while you drive. Read-only and anonymous
-// (Twitch's chat lets anyone read a channel without logging in), so no account or token is
-// needed: just the channel name. Messages fade after a while and the overlay hides when there
-// is nothing to show; deleted messages and timed-out users vanish as they do on Twitch.
+// Stream chat: your chat on screen while you drive. From Twitch directly: read-only and
+// anonymous (Twitch's chat lets anyone read a channel without logging in), so no account or
+// token is needed, just the channel name; messages fade after a while and the overlay hides
+// when there is nothing to show; deleted messages and timed-out users vanish as on Twitch. Or
+// your Streamlabs chat box (YouTube, Twitch and more, as styled in Streamlabs): its widget page
+// shown in the overlay, as OBS shows it.
 
 import { h, text, toggle } from '../lib/dom';
 import type { OverlayDef } from '../lib/overlay';
@@ -118,17 +120,40 @@ export const chat: OverlayDef = {
   kind: 'chat',
   since: '2.3.1',
   cpu: 'low',
-  name: 'Stream chat (Twitch)',
-  description: 'Your Twitch chat on screen while you drive: just your channel name, no login. Messages fade after a while and the overlay hides when chat is quiet; deleted messages and timed-out users vanish as on Twitch. Subs, raids and cheers, first-time chatters and your highlight words stand out.',
+  name: 'Stream chat',
+  description: 'Your chat on screen while you drive. Twitch: just your channel name, no login; messages fade after a while and the overlay hides when chat is quiet; deleted messages and timed-out users vanish as on Twitch; subs, raids and cheers, first-time chatters and your highlight words stand out. Or your Streamlabs chat box URL, for YouTube chat (and Twitch and more), looking as you set it up in Streamlabs.',
   topics: ['status'],
   size: [380, 260],
   fill: true,
   settings: [
-    { key: 'channel', label: 'Twitch channel', type: 'text', default: '', placeholder: 'your channel name', group: 'Chat', help: 'The name in your channel’s address (twitch.tv/name). Chat is read without logging in: nothing is posted' },
-    { key: 'max', label: 'Messages on screen (at most)', type: 'number', default: 12, min: 3, max: 50, step: 1, group: 'Chat' },
-    { key: 'fade', label: 'Messages fade after', type: 'number', default: 45, min: 0, max: 600, step: 5, unit: 's', group: 'Chat', help: '0: they stay until newer ones push them out' },
+    {
+      key: 'source',
+      label: 'Chat from',
+      type: 'select',
+      default: 'twitch',
+      options: [
+        ['twitch', 'Twitch channel'],
+        ['streamlabs', 'Streamlabs chat box (YouTube, Twitch and more)'],
+      ],
+      group: 'Chat',
+      help: 'Streamlabs: the chat box widget you use in OBS, its look, fading and filters as set in Streamlabs',
+    },
+    {
+      key: 'streamlabsUrl',
+      when: (v) => v.source === 'streamlabs',
+      label: 'Streamlabs chat box URL',
+      type: 'text',
+      default: '',
+      placeholder: 'https://streamlabs.com/widgets/chat-box/v1/…',
+      group: 'Chat',
+      help: 'Streamlabs → Chat box → the widget URL (as for OBS). It holds a private key: kept on this PC, never in shared layouts or exported files',
+    },
+    { key: 'channel', when: (v) => v.source !== 'streamlabs', label: 'Twitch channel', type: 'text', default: '', placeholder: 'your channel name', group: 'Chat', help: 'The name in your channel’s address (twitch.tv/name). Chat is read without logging in: nothing is posted' },
+    { key: 'max', when: (v) => v.source !== 'streamlabs', label: 'Messages on screen (at most)', type: 'number', default: 12, min: 3, max: 50, step: 1, group: 'Chat' },
+    { key: 'fade', when: (v) => v.source !== 'streamlabs', label: 'Messages fade after', type: 'number', default: 45, min: 0, max: 600, step: 5, unit: 's', group: 'Chat', help: '0: they stay until newer ones push them out' },
     {
       key: 'order',
+      when: (v) => v.source !== 'streamlabs',
       label: 'Newest',
       type: 'select',
       default: 'bottom',
@@ -138,16 +163,17 @@ export const chat: OverlayDef = {
       ],
       group: 'Chat',
     },
-    { key: 'emotes', label: 'Show emotes', type: 'bool', default: true, group: 'What to show', help: 'Twitch emotes as pictures (from Twitch); off: their names as text' },
-    { key: 'badges', label: 'Show badges (streamer, mod, VIP, sub)', type: 'bool', default: true, group: 'What to show' },
-    { key: 'events', label: 'Subs, raids and cheers', type: 'bool', default: true, group: 'What to show' },
-    { key: 'hideCommands', label: 'Hide commands (messages starting with !)', type: 'bool', default: true, group: 'What to show' },
-    { key: 'hideBots', label: 'Hide chat bots (Nightbot, StreamElements, Streamlabs…)', type: 'bool', default: true, group: 'What to show' },
-    { key: 'hideUsers', label: 'Also hide', type: 'text', default: '', placeholder: 'names, comma separated', group: 'What to show' },
-    { key: 'highlight', label: 'Highlight messages with', type: 'text', default: '', placeholder: 'your name, words, comma separated', group: 'What to show', help: 'Messages naming any of these stand out' },
+    { key: 'emotes', when: (v) => v.source !== 'streamlabs', label: 'Show emotes', type: 'bool', default: true, group: 'What to show', help: 'Twitch emotes as pictures (from Twitch); off: their names as text' },
+    { key: 'badges', when: (v) => v.source !== 'streamlabs', label: 'Show badges (streamer, mod, VIP, sub)', type: 'bool', default: true, group: 'What to show' },
+    { key: 'events', when: (v) => v.source !== 'streamlabs', label: 'Subs, raids and cheers', type: 'bool', default: true, group: 'What to show' },
+    { key: 'hideCommands', when: (v) => v.source !== 'streamlabs', label: 'Hide commands (messages starting with !)', type: 'bool', default: true, group: 'What to show' },
+    { key: 'hideBots', when: (v) => v.source !== 'streamlabs', label: 'Hide chat bots (Nightbot, StreamElements, Streamlabs…)', type: 'bool', default: true, group: 'What to show' },
+    { key: 'hideUsers', when: (v) => v.source !== 'streamlabs', label: 'Also hide', type: 'text', default: '', placeholder: 'names, comma separated', group: 'What to show' },
+    { key: 'highlight', when: (v) => v.source !== 'streamlabs', label: 'Highlight messages with', type: 'text', default: '', placeholder: 'your name, words, comma separated', group: 'What to show', help: 'Messages naming any of these stand out' },
   ],
   create(root, ctx) {
     const s = ctx.settings;
+    if (s.source === 'streamlabs') return streamlabs(root, ctx);
     const build = (builds.get(ctx.id) ?? 0) + 1;
     builds.set(ctx.id, build);
     const current = () => builds.get(ctx.id) === build;
@@ -402,3 +428,44 @@ export const chat: OverlayDef = {
     };
   },
 };
+
+/** A Streamlabs widget URL (https, on streamlabs.com), else null: nothing else is loaded. */
+export function streamlabsUrl(raw: unknown): string | null {
+  try {
+    const u = new URL(String(raw ?? '').trim());
+    const host = u.hostname.toLowerCase();
+    if (u.protocol !== 'https:' || !(host === 'streamlabs.com' || host.endsWith('.streamlabs.com'))) return null;
+    if (!u.pathname.startsWith('/widgets/')) return null;
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+/** The Streamlabs chat box: its widget page in the overlay (as OBS shows it). */
+function streamlabs(root: HTMLElement, ctx: Parameters<OverlayDef['create']>[1]): ReturnType<OverlayDef['create']> {
+  const s = ctx.settings;
+  root.classList.add('chat', 'ch-streamlabs');
+  const preview = document.body.classList.contains('preview');
+  const url = streamlabsUrl(s.streamlabsUrl);
+  const note = h('div', 'ch-status dim');
+  root.append(note);
+  if (preview || !url) {
+    // The settings preview (built again at every key typed) does not load the widget.
+    root.classList.add('ch-has-status');
+    text(note, !url ? (String(s.streamlabsUrl ?? '').trim() ? 'That is not a Streamlabs widget URL (https://streamlabs.com/widgets/…)' : 'Paste your Streamlabs chat box URL in this overlay’s settings') : 'Your Streamlabs chat box shows here');
+    if (!preview && String(s.streamlabsUrl ?? '').trim()) ctx.log?.('chat: the Streamlabs URL is not a streamlabs.com widget address');
+    return { update() {} };
+  }
+  const frame = document.createElement('iframe');
+  frame.className = 'ch-frame';
+  frame.src = url;
+  frame.title = 'Streamlabs chat box';
+  // Its own page, scripts on (the widget runs on them), nothing it may open or navigate to.
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+  frame.referrerPolicy = 'no-referrer';
+  frame.setAttribute('allowtransparency', 'true');
+  frame.onload = () => ctx.log?.('chat: Streamlabs chat box loaded');
+  root.append(frame);
+  return { update() {} };
+}

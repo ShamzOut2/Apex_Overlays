@@ -6,6 +6,9 @@ Each version groups its changes under `### New features`, `### Improvements` and
 
 ## Unreleased
 
+### New features
+- Stream chat: YouTube chat (and Twitch and more) through your Streamlabs chat box. Chat from → Streamlabs chat box, and paste the widget URL you use in OBS: the overlay shows it as OBS does, styled, faded and filtered as set in Streamlabs. Only streamlabs.com widget addresses are loaded, and the URL (it holds a private key) stays on this PC: never in shared layouts, exported files or the Layout Market. The overlay is now called Stream chat
+
 ### Fixes
 - Driver inputs: the graph and the whole overlay jolted when changing gear (and with the speed, the throttle's 0 to 100 and the steering angle), most with wider overlay fonts (Orbitron, Kanit, Chakra Petch...). The gear, speeds, pedal values and steering angle each have a fixed width now, so their text can no longer resize the graph or the wheel. The RPM readout keeps one width too
 - Standings (fit the width to the columns): the whole overlay jumped wider and back as a pit tag, a penalty or a long name came and went. The driver column grows at once when something needs the room and narrows only after two minutes without it
