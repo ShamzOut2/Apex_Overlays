@@ -4,7 +4,7 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
-## Unreleased
+## 2.3.5
 
 ### New features
 - Race engineer: a team radio sound for the natural voices (the voice band of a radio, a little grit and compression, and a squelch as the key is pressed and released), which also hides the synthetic edge of the voice. Radio sound: Team radio (the default), Light or Off, at the same volume as the clean voice
