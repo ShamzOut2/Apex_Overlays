@@ -58,6 +58,9 @@ async fn tts_download(s: State<AppState>, Path(id): Path<String>) -> StatusCode 
 struct SpeakQuery {
     voice: String,
     text: String,
+    /// "calm", "natural" or "lively" (see `tts::style`).
+    #[serde(default)]
+    style: String,
 }
 
 /// A callout in a natural voice: a WAV. 409 while the voice is not downloaded (its download
@@ -72,7 +75,7 @@ async fn tts_speak(s: State<AppState>, axum::extract::Query(q): axum::extract::Q
         p.ensure(&q.voice, false);
         return StatusCode::CONFLICT.into_response();
     }
-    match tokio::task::spawn_blocking(move || p.speak(&q.voice, &q.text)).await {
+    match tokio::task::spawn_blocking(move || p.speak(&q.voice, &q.text, &q.style)).await {
         Ok(Ok(wav)) => ([(axum::http::header::CONTENT_TYPE, "audio/wav"), (axum::http::header::CACHE_CONTROL, "no-store")], wav).into_response(),
         Ok(Err(e)) => {
             log::warn!("piper: {e}");

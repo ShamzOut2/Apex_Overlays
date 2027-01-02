@@ -181,9 +181,21 @@ enum State {
     Failed(String, std::time::Instant),
 }
 
+/// How a voice speaks: how much its pitch and tone vary (noise scale), how much its rhythm
+/// varies (noise width), and the pause after each sentence. Piper's defaults (0.667, 0.8, 0.2 s)
+/// are flat; a little more variation sounds less like a machine.
+pub fn style(name: &str) -> (&'static str, f32, f32, f32) {
+    match name {
+        "calm" => ("calm", 0.6, 0.7, 0.2),
+        "lively" => ("lively", 0.8, 1.0, 0.12),
+        _ => ("natural", 0.72, 0.9, 0.15),
+    }
+}
+
 /// A running engine with one voice loaded.
 struct Loaded {
     voice: &'static str,
+    style: &'static str,
     child: Child,
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
@@ -356,7 +368,7 @@ impl Piper {
 
     /// Says `text` in voice `id`: a WAV file's bytes (the speed is the player's: the engine
     /// takes one speed per voice loaded, not per line).
-    pub fn speak(&self, id: &str, text: &str) -> Result<Vec<u8>, String> {
+    pub fn speak(&self, id: &str, text: &str, style_name: &str) -> Result<Vec<u8>, String> {
         let v = voice(id).ok_or("no such voice")?;
         if !self.ready(id) {
             return Err("voice not downloaded".into());
@@ -367,9 +379,10 @@ impl Piper {
         }
         let mut loaded = self.loaded.lock().unwrap_or_else(|e| e.into_inner());
         // The engine with this voice (a different voice: the old one is closed, freeing its memory).
-        if loaded.as_ref().is_none_or(|l| l.voice != v.id) {
+        let st = style(style_name);
+        if loaded.as_ref().is_none_or(|l| l.voice != v.id || l.style != st.0) {
             *loaded = None;
-            *loaded = Some(self.start(v)?);
+            *loaded = Some(self.start(v, st)?);
         }
         let out = self.dir.join("out").join(format!("{}.wav", self.seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 8));
         let _ = std::fs::create_dir_all(out.parent().unwrap_or(&self.dir));
@@ -394,11 +407,12 @@ impl Piper {
         Ok(wav)
     }
 
-    fn start(&self, v: &Voice) -> Result<Loaded, String> {
+    fn start(&self, v: &Voice, st: (&'static str, f32, f32, f32)) -> Result<Loaded, String> {
         let exe = self.engine_exe().ok_or("no voice engine for this system")?;
         let (onnx, json) = self.voice_files(v);
         let mut cmd = Command::new(&exe);
         cmd.arg("--model").arg(&onnx).arg("--config").arg(&json).arg("--json-input").arg("--quiet");
+        cmd.arg("--noise_scale").arg(st.1.to_string()).arg("--noise_w").arg(st.2.to_string()).arg("--sentence_silence").arg(st.3.to_string());
         cmd.current_dir(exe.parent().unwrap_or(&self.dir)).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         #[cfg(windows)]
         {
@@ -410,7 +424,7 @@ impl Piper {
         let stdin = child.stdin.take().ok_or("no input to the voice engine")?;
         let stdout = BufReader::new(child.stdout.take().ok_or("no output from the voice engine")?);
         log::info!("piper: voice {} loaded", v.name);
-        Ok(Loaded { voice: v.id, child, stdin, stdout })
+        Ok(Loaded { voice: v.id, style: st.0, child, stdin, stdout })
     }
 }
 
@@ -427,7 +441,9 @@ fn source(url: &str) -> String {
 /// Downloads `url` to `to`, checking its SHA-256; `progress` gets 0–1 as it comes.
 fn download(url: &str, sha: &str, to: &Path, progress: impl Fn(f32)) -> Result<(), String> {
     let url = &source(url);
-    let r = ureq::AgentBuilder::new()
+    // From the app's agent builder: Windows' TLS is handed to it there (a bare one cannot
+    // make https requests on Windows at all).
+    let r = crate::net::builder()
         .timeout_connect(std::time::Duration::from_secs(15))
         .timeout_read(std::time::Duration::from_secs(60))
         .build()
@@ -510,7 +526,7 @@ mod tests {
         let p = Piper::new(dir);
         for (i, text) in ["Box this lap.", "Contact with Kovalchik at turn 5."].iter().enumerate() {
             let t = std::time::Instant::now();
-            let wav = p.speak("norman", text).unwrap();
+            let wav = p.speak("norman", text, "natural").unwrap();
             assert!(wav.starts_with(b"RIFF") && wav.len() > 20_000, "a WAV");
             eprintln!("callout {i}: {:?}, {} bytes", t.elapsed(), wav.len());
         }
