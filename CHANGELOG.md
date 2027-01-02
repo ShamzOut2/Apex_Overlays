@@ -4,6 +4,19 @@ The section for each version is shown in the in-app update pop-up and on the Git
 Each version groups its changes under `### New features`, `### Improvements` and `### Fixes`
 (plus `### Performance` or `### Removed` when needed).
 
+## Unreleased
+
+### New features
+- Race engineer: a team radio sound for the natural voices (the voice band of a radio, a little grit and compression, and a squelch as the key is pressed and released), which also hides the synthetic edge of the voice. Radio sound: Team radio (the default), Light or Off, at the same volume as the clean voice
+- Race engineer: Delivery (Calm, Natural, Lively), how much the natural voice varies its pitch and rhythm; Natural (the default) is livelier than before, with shorter pauses between sentences
+
+### Improvements
+- Race engineer: talks more like a person. Callouts and answers reworded ("Box next lap, box next lap. We'll put in 45 litres and four new tyres", "That's a 4x, contact with Kovalchik at turn 5. You're on 6 of 17", "Moreau's ahead by four tenths"), with a few ways of saying the common ones so it does not repeat itself word for word
+
+### Fixes
+- Race engineer: the natural voices never downloaded on Windows ("no TLS backend is configured"), so Windows' own voice spoke instead. Downloads now use Windows' secure connections as the rest of the app does
+- Overlays may play sound without being clicked first (the race engineer's voice could otherwise be held back by WebView2's autoplay rule)
+
 ## 2.3.4
 
 ### New features

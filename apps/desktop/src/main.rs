@@ -34,11 +34,13 @@ type Geometry = (Option<(i32, i32)>, Option<(u32, u32)>);
 /// fixed as the app starts.
 static BROWSER_ARGS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// wry's own default (Edge's pop-ups and SmartScreen off).
+/// wry's own default (Edge's pop-ups and SmartScreen off), and sound without a click first: the
+/// overlays are never clicked, and the race engineer speaks from them (WebView2's autoplay
+/// rule would otherwise hold its voice and the radio sound back).
 fn browser_args() -> &'static str {
     BROWSER_ARGS.get().map(String::as_str).unwrap_or(DEFAULT_BROWSER_ARGS)
 }
-const DEFAULT_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+const DEFAULT_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
 
 struct Core {
     /// The settings window was opened while driving on track: it stays open until you next
